@@ -2533,6 +2533,7 @@
           const prevH = State.map.height;
           const wasSample = State.map.isSample;
           const hadFoundryPending = Boolean(State.map.foundryPendingMedia);
+          if (!fromSync) this.saveUndoSnapshot();
 
           this.clearVideo();
 
@@ -2705,7 +2706,66 @@
           return off;
         },
 
+        undoStack: [],
+
+        saveUndoSnapshot(label = null) {
+          if (!State.map.image || typeof SessionManager === "undefined") return;
+          try {
+            if (State.lighting.enabled && FogEngine.dirty && State.map.image) {
+              FogEngine.recompute();
+            }
+            this.undoStack.push({
+              label: label || State.map.name || "Previous Map",
+              sceneId: SceneManager.activeSceneId,
+              snapshot: SessionManager.serialize({ includeMap: true, includeFog: true }),
+              videoBlob: State.map.isVideo ? State.map.videoBlob : null,
+              camera: { x: State.camera.x, y: State.camera.y, zoom: State.camera.zoom }
+            });
+            if (this.undoStack.length > 3) this.undoStack.shift();
+          } catch (err) {
+            console.warn("Could not capture map undo snapshot:", err);
+          }
+        },
+
+        async undoLastMapChange() {
+          if (this.undoStack.length === 0) {
+            UI.showToast("Nothing to undo.");
+            return false;
+          }
+          const entry = this.undoStack.pop();
+          await SessionManager.importFromObject(entry.snapshot, { fromSync: true });
+          if (entry.videoBlob && entry.snapshot?.map?.isVideo && !entry.snapshot?.map?.videoUrl) {
+            await new Promise((resolve) => {
+              this.loadVideoFromFile(entry.videoBlob, {
+                fromSync: true,
+                overrideName: entry.snapshot.map.name,
+                onReady: resolve
+              });
+            });
+            FogEngine.markDirty(true);
+            FogEngine.recompute();
+          }
+          if (entry.camera && entry.camera.zoom) {
+            State.camera.x = entry.camera.x;
+            State.camera.y = entry.camera.y;
+            State.camera.zoom = entry.camera.zoom;
+            UI.updateCameraReadouts();
+          }
+          const activeSc = SceneManager.getActiveScene();
+          if (activeSc) {
+            activeSc.name = (entry.snapshot?.map?.name || activeSc.name).slice(0, 32);
+            SceneManager.captureCurrentIntoActive();
+            SceneManager.renderSceneBar();
+          }
+          UI.renderInspector();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: true, includeFog: true });
+          UI.showToast(`↩ Restored "${entry.label}" (map, walls, tokens & fog)`);
+          return true;
+        },
+
         loadSampleDungeon() {
+          this.saveUndoSnapshot();
           this.clearVideo();
           State.map.foundryPendingMedia = null;
           const sampleCanvas = SampleDungeon.generate();
@@ -2766,6 +2826,7 @@
               const prevH = State.map.height;
               const wasSample = State.map.isSample;
               const hadFoundryPending = Boolean(State.map.foundryPendingMedia);
+              this.saveUndoSnapshot();
 
               this.clearVideo();
               State.map.name = file.name;
@@ -2815,8 +2876,8 @@
               UI.showToast(hadFoundryPending
                 ? `Attached "${file.name}" to Foundry walls & lights (${img.naturalWidth}×${img.naturalHeight}px)`
                 : (hadOldWalls
-                  ? `Loaded "${file.name}" (cleared previous walls & lights)`
-                  : `Loaded "${file.name}" (${img.naturalWidth}×${img.naturalHeight}px)`));
+                  ? `Loaded "${file.name}" (cleared previous walls — press Ctrl+Z to Undo)`
+                  : `Loaded "${file.name}" (${img.naturalWidth}×${img.naturalHeight}px) — Ctrl+Z to Undo`));
             };
             img.onerror = () => UI.showToast("Failed to decode map image.");
             img.src = dataUrl;
@@ -3656,7 +3717,49 @@
           return null;
         },
 
+        CLIPBOARD_KEY: "arcanetable_token_clipboard_v1",
         clipboard: [],
+
+        getClipboard() {
+          if (this.clipboard && this.clipboard.length > 0) return this.clipboard;
+          try {
+            const raw = localStorage.getItem(this.CLIPBOARD_KEY);
+            if (raw) {
+              const arr = JSON.parse(raw);
+              if (Array.isArray(arr) && arr.length > 0) {
+                this.clipboard = arr;
+                return arr;
+              }
+            }
+          } catch (_) {}
+          return [];
+        },
+
+        saveClipboard(items) {
+          this.clipboard = items || [];
+          try {
+            localStorage.setItem(this.CLIPBOARD_KEY, JSON.stringify(this.clipboard));
+          } catch (_) {}
+        },
+
+        copyTokensList(picked, labelDesc = null) {
+          if (!picked || picked.length === 0) return 0;
+          const s = State.grid.cellSize || 70;
+          const cx = picked.reduce((sum, t) => sum + t.x, 0) / picked.length;
+          const cy = picked.reduce((sum, t) => sum + t.y, 0) / picked.length;
+          const items = picked.map(t => ({
+            ...t,
+            statuses: [...(t.statuses || [])],
+            relCols: (t.x - cx) / s,
+            relRows: (t.y - cy) / s
+          }));
+          this.saveClipboard(items);
+          UI.renderInspector();
+          UI.showToast(labelDesc || (picked.length === 1
+            ? `Copied "${picked[0].name}" — switch to any scene and press Ctrl+V to paste`
+            : `Copied ${picked.length} tokens — switch to any scene and press Ctrl+V to paste`));
+          return picked.length;
+        },
 
         copySelected() {
           const ids = SelectionManager.getIds("tokens");
@@ -3666,24 +3769,21 @@
           }
           const idSet = new Set(ids);
           const picked = State.tokens.filter(t => idSet.has(t.id));
-          if (picked.length === 0) return 0;
-          const cx = picked.reduce((sum, t) => sum + t.x, 0) / picked.length;
-          const cy = picked.reduce((sum, t) => sum + t.y, 0) / picked.length;
-          this.clipboard = picked.map(t => ({
-            ...t,
-            statuses: [...(t.statuses || [])],
-            relX: t.x - cx,
-            relY: t.y - cy
-          }));
-          UI.renderInspector();
-          UI.showToast(picked.length === 1
-            ? `Copied token "${picked[0].name}" (Ctrl+V to paste)`
-            : `Copied ${picked.length} tokens (Ctrl+V to paste anywhere or in another scene)`);
-          return picked.length;
+          return this.copyTokensList(picked);
+        },
+
+        copyParty() {
+          const pcs = State.tokens.filter(t => t.type === "player");
+          if (pcs.length === 0) {
+            UI.showToast("No Player (PC) tokens on this scene to copy.");
+            return 0;
+          }
+          return this.copyTokensList(pcs, `Copied party (${pcs.length} PC${pcs.length > 1 ? "s" : ""}) — switch scenes & click Paste or press Ctrl+V!`);
         },
 
         pasteClipboard() {
-          if (!this.clipboard || this.clipboard.length === 0) {
+          const clip = this.getClipboard();
+          if (!clip || clip.length === 0) {
             UI.showToast("Clipboard is empty — select token(s) and press Ctrl+C first.");
             return 0;
           }
@@ -3697,10 +3797,12 @@
               })();
 
           const pastedIds = [];
-          for (const src of this.clipboard) {
+          for (const src of clip) {
             const size = Math.max(1, Math.min(4, Number(src.size) || 1));
-            let tx = anchor.x + (src.relX || 0);
-            let ty = anchor.y + (src.relY || 0);
+            const offX = src.relCols != null ? src.relCols * s : (src.relX || 0);
+            const offY = src.relRows != null ? src.relRows * s : (src.relY || 0);
+            let tx = anchor.x + offX;
+            let ty = anchor.y + offY;
             tx = Math.max(s * size * 0.5, Math.min(State.map.width - s * size * 0.5, tx));
             ty = Math.max(s * size * 0.5, Math.min(State.map.height - s * size * 0.5, ty));
             let snapped = Coords.snapTokenCenter(tx, ty, size);
@@ -3736,6 +3838,7 @@
           UI.setLayer("tokens");
           UI.setTool("select");
           FogEngine.markDirty();
+          SceneManager.captureCurrentIntoActive();
           UI.renderInspector();
           Renderer.requestRender();
           SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
@@ -3814,7 +3917,7 @@
           img.src = url;
         },
 
-        spawnCustomPortraitToken(file, type = "monster") {
+        spawnCustomPortraitToken(file, type = "monster", { worldX = null, worldY = null } = {}) {
           if (!file || !file.type.startsWith("image/")) {
             UI.showToast("Please choose a PNG, JPG, WebP, or SVG image.");
             return;
@@ -3828,9 +3931,11 @@
               let finalUrl = rawUrl;
               try { finalUrl = this.resizeImageToAvatarDataUrl(img, 256); } catch (_) {}
               const s = State.grid.cellSize || 70;
-              const centerW = Coords.screenToWorld(Viewport.width / 2, Viewport.height / 2);
-              const wx = Math.max(s, Math.min(State.map.width - s, centerW.x));
-              const wy = Math.max(s, Math.min(State.map.height - s, centerW.y));
+              const fallbackCenter = Coords.screenToWorld(Viewport.width / 2, Viewport.height / 2);
+              const rawX = worldX != null ? worldX : fallbackCenter.x;
+              const rawY = worldY != null ? worldY : fallbackCenter.y;
+              const wx = Math.max(s * 0.5, Math.min(State.map.width - s * 0.5, rawX));
+              const wy = Math.max(s * 0.5, Math.min(State.map.height - s * 0.5, rawY));
               const tok = this.createToken({
                 name: cleanName.slice(0, 28),
                 type,
@@ -3844,6 +3949,7 @@
               SelectionManager.setSelection("tokens", [tok.id]);
               UI.setLayer("tokens");
               UI.setTool("select");
+              SceneManager.captureCurrentIntoActive();
               UI.renderInspector();
               Renderer.requestRender();
               SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
@@ -11274,17 +11380,46 @@
           Viewport.zoomByFactor(factor, sx, sy);
         }, { passive: false });
 
-        // Drag-and-drop image upload directly onto viewport
+        // Layer-aware drag-and-drop:
+        // - On Tokens (2) layer: dropping image file(s) creates Token(s) right at your cursor!
+        // - On Map (1) or other layers (or JSON/ZIP/UVTT/Video on any layer): imports as Battlemap / Scene!
         const dropOverlay = document.getElementById("drop-overlay");
+        const dropTitle = dropOverlay.querySelector("h3");
+        const dropDesc = dropOverlay.querySelector("p");
         let dragCounter = 0;
+
+        const updateDropOverlayCopy = (clientX = null, clientY = null) => {
+          if (State.viewMode === "dm" && State.activeLayer === "tokens") {
+            let hoverTok = null;
+            if (clientX != null && clientY != null) {
+              const rect = viewportEl.getBoundingClientRect();
+              const w = Coords.screenToWorld(clientX - rect.left, clientY - rect.top);
+              hoverTok = TokenManager.hitTest(w.x, w.y);
+            }
+            if (hoverTok) {
+              dropTitle.textContent = `Drop Image to Set Portrait for "${hoverTok.name}"`;
+              dropDesc.textContent = "Replaces this token's portrait immediately · Drop on empty space to create a new token";
+            } else {
+              dropTitle.textContent = "Drop Image(s) to Create Token Here";
+              dropDesc.textContent = "Drop onto an existing token to set its portrait, or empty space to spawn new token(s) · Switch to Map (1) to replace battlemap";
+            }
+          } else {
+            dropTitle.textContent = "Drop Map, Video, Foundry JSON / ZIP or UVTT";
+            dropDesc.textContent = "Supports PNG/JPG/WebP, Animated .webm/.mp4, Foundry Scene JSON / Module .zip, .dd2vtt/.uvtt & sessions";
+          }
+        };
 
         viewportEl.addEventListener("dragenter", (e) => {
           e.preventDefault();
           dragCounter++;
+          updateDropOverlayCopy(e.clientX, e.clientY);
           dropOverlay.classList.add("visible");
         });
         viewportEl.addEventListener("dragover", (e) => {
           e.preventDefault();
+          if (State.viewMode === "dm" && State.activeLayer === "tokens") {
+            updateDropOverlayCopy(e.clientX, e.clientY);
+          }
         });
         viewportEl.addEventListener("dragleave", () => {
           dragCounter = Math.max(0, dragCounter - 1);
@@ -11294,8 +11429,31 @@
           e.preventDefault();
           dragCounter = 0;
           dropOverlay.classList.remove("visible");
-          const file = e.dataTransfer?.files?.[0];
-          if (file) MapManager.loadFromFile(file);
+          const files = Array.from(e.dataTransfer?.files || []);
+          if (files.length === 0) return;
+
+          const first = files[0];
+          const isImageFile = (f) => f && ((f.type && f.type.startsWith("image/")) || /\.(png|jpg|jpeg|webp|svg)$/i.test(f.name));
+          if (State.viewMode === "dm" && State.activeLayer === "tokens" && isImageFile(first)) {
+            const rect = viewportEl.getBoundingClientRect();
+            const w = Coords.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+            const imgFiles = files.filter(isImageFile);
+            const hitTok = TokenManager.hitTest(w.x, w.y);
+            if (imgFiles.length === 1 && hitTok) {
+              SelectionManager.setSelection("tokens", [hitTok.id]);
+              TokenManager.loadAvatarFile(imgFiles[0], hitTok.id);
+              return;
+            }
+            const s = State.grid.cellSize || 70;
+            imgFiles.forEach((f, idx) => {
+              TokenManager.spawnCustomPortraitToken(f, "monster", {
+                worldX: w.x + (idx % 4) * s,
+                worldY: w.y + Math.floor(idx / 4) * s
+              });
+            });
+            return;
+          }
+          MapManager.loadFromFile(first);
         });
 
         // Keyboard shortcuts
@@ -11373,10 +11531,13 @@
               UI.showToast(mode === "reveal" ? "Revealed polygon area" : "Drew Fog of War polygon");
               Renderer.requestRender();
             }
+          } else if (State.viewMode === "dm" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !State.tokenDrag.active && !State.ruler.active && MapManager.undoStack.length > 0) {
+            e.preventDefault();
+            MapManager.undoLastMapChange();
           } else if (State.viewMode === "dm" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && State.activeLayer === "tokens" && SelectionManager.count("tokens") > 0) {
             e.preventDefault();
             TokenManager.copySelected();
-          } else if (State.viewMode === "dm" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v" && TokenManager.clipboard.length > 0) {
+          } else if (State.viewMode === "dm" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v" && TokenManager.getClipboard().length > 0) {
             e.preventDefault();
             TokenManager.pasteClipboard();
           } else if (State.viewMode === "dm" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && ["tokens", "walls", "fog"].includes(State.activeLayer)) {
@@ -11885,6 +12046,7 @@
 
                 <div class="btn-row">
                   <button class="btn" id="insp-sample-btn">Load Sample Dungeon</button>
+                  ${MapManager.undoStack.length > 0 ? `<button class="btn btn-primary" id="insp-undo-map-btn" title="Restore previous map, walls, tokens &amp; fog (Ctrl+Z)">↩ Undo Map</button>` : ""}
                 </div>
               </div>
 
@@ -12085,6 +12247,10 @@
             document.getElementById("insp-sample-btn").addEventListener("click", () => {
               MapManager.loadSampleDungeon();
             });
+            const undoMapBtn = document.getElementById("insp-undo-map-btn");
+            if (undoMapBtn) {
+              undoMapBtn.addEventListener("click", () => MapManager.undoLastMapChange());
+            }
             document.querySelectorAll("[data-map-global-light]").forEach((btn) => {
               btn.addEventListener("click", () => this.setGlobalLighting(btn.dataset.mapGlobalLight));
             });
@@ -12293,8 +12459,13 @@
                 </div>
                 <div class="btn-row">
                   <button class="btn" id="btn-add-custom-portrait" title="Upload a PNG/JPG/WebP image to spawn a brand-new custom token">+ Custom Portrait</button>
-                  ${TokenManager.clipboard.length > 0 ? `<button class="btn btn-blue" id="btn-paste-tokens" title="Paste copied tokens (Ctrl+V)">Paste (${TokenManager.clipboard.length})</button>` : ""}
+                  ${players.length > 0 ? `<button class="btn" id="btn-copy-party" title="Copy all Player (PC) tokens so you can paste them into another scene">Copy Party</button>` : ""}
                 </div>
+                ${TokenManager.getClipboard().length > 0 ? `
+                  <button class="btn btn-blue" id="btn-paste-tokens" style="width:100%;" title="Paste copied tokens into this scene (Ctrl+V)">
+                    Paste Copied Tokens (${TokenManager.getClipboard().length}) · Ctrl+V
+                  </button>
+                ` : ""}
                 <button class="btn ${TokenManager.bestiaryOpen ? "btn-blue" : ""}" id="btn-toggle-bestiary" style="width:100%;">
                   ${TokenManager.bestiaryOpen ? "▾ Hide 5e Bestiary" : `📖 Add from 5e Bestiary (${MapAssistant.BESTIARY.length} Monsters)`}
                 </button>
@@ -12327,6 +12498,8 @@
               avInput.dataset.tokenId = "";
               avInput.click();
             });
+            const copyPartyBtn = document.getElementById("btn-copy-party");
+            if (copyPartyBtn) copyPartyBtn.addEventListener("click", () => TokenManager.copyParty());
             const pasteBtn = document.getElementById("btn-paste-tokens");
             if (pasteBtn) pasteBtn.addEventListener("click", () => TokenManager.pasteClipboard());
             document.getElementById("btn-toggle-bestiary").addEventListener("click", () => {
