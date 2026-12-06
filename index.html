@@ -1043,6 +1043,18 @@
       color: #6fe3a8;
     }
 
+    #btn-toggle-fog.fog-on {
+      border-color: rgba(164, 120, 240, 0.45);
+      background: rgba(164, 120, 240, 0.14);
+      color: #d5baff;
+    }
+
+    #btn-toggle-fog.fog-off {
+      border-color: rgba(217, 155, 56, 0.55);
+      background: rgba(217, 155, 56, 0.16);
+      color: #f7ca78;
+    }
+
     .fog-tool-btn {
       display: flex;
       flex-direction: column;
@@ -1700,6 +1712,10 @@
           <button class="topbar-seg" id="btn-light-dim">🌆 Dim</button>
           <button class="topbar-seg" id="btn-light-dark">🌙 Dark</button>
         </div>
+
+        <button class="btn dm-only fog-on" id="btn-toggle-fog" title="Enable or disable Fog of War &amp; Dynamic LoS for this scene">
+          ☁ Fog: On
+        </button>
 
         <div class="topbar-sep dm-only"></div>
 
@@ -9427,9 +9443,9 @@
                 ctx.fillRect(0, 0, State.map.width, State.map.height);
                 ctx.restore();
               }
-              // Phase 2: Strictly Square 5ft Grid Overlay
+              // Phase 2: Strictly Square 5ft Grid Overlay (subtle thin lines on Player TV when Fog is disabled)
               if (State.grid.visible || State.activeTool === "align-grid") {
-                this.drawSquareGrid();
+                this.drawSquareGrid({ playerSubtle: isPlayerPOV && State.activeTool !== "align-grid" });
               }
               // Phase 5: Semi-transparent DM Fog Overlay (below tokens, walls & doors so DM sees everything clearly)
               if (State.lighting.enabled && FogEngine.dmFogOverlayCanvas) {
@@ -10720,7 +10736,7 @@
           ctx.restore();
         },
 
-        drawSquareGrid() {
+        drawSquareGrid({ playerSubtle = false } = {}) {
           const s = State.grid.cellSize;
           if (!s || s < 4) return;
           const W = State.map.width;
@@ -10731,7 +10747,7 @@
           // Ensure grid stays clearly visible during active Align-to-Grid calibration
           const alpha = State.activeTool === "align-grid"
             ? Math.max(State.grid.opacity, 0.45)
-            : State.grid.opacity;
+            : (playerSubtle ? State.grid.opacity * 0.28 : State.grid.opacity);
 
           if (alpha <= 0.005) return;
 
@@ -10742,7 +10758,7 @@
 
           ctx.strokeStyle = State.grid.color;
           ctx.globalAlpha = alpha;
-          ctx.lineWidth = 1 / State.camera.zoom;
+          ctx.lineWidth = (playerSubtle ? 0.65 : 1) / State.camera.zoom;
 
           ctx.beginPath();
           for (let x = ox; x <= W + 0.5; x += s) {
@@ -12463,6 +12479,18 @@
           }
         },
 
+        setFogEnabled(enabled) {
+          State.lighting.enabled = Boolean(enabled);
+          this.syncTopbarLighting();
+          FogEngine.markDirty();
+          if (State.activeLayer === "fog" || State.activeLayer === "map") this.renderInspector();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+          UI.showToast(State.lighting.enabled
+            ? "Fog of War enabled for this scene"
+            : "Fog of War disabled for this scene — full map & tokens visible to players");
+        },
+
         setGlobalLighting(mode) {
           State.lighting.globalMode = mode === "darkness" ? "darkness" : mode === "dim" ? "dim" : "bright";
           this.syncTopbarLighting();
@@ -12500,11 +12528,17 @@
           const bBright = document.getElementById("btn-light-bright");
           const bDim = document.getElementById("btn-light-dim");
           const bDark = document.getElementById("btn-light-dark");
+          const bFog = document.getElementById("btn-toggle-fog");
           const bViewDm = document.getElementById("btn-view-dm");
           const bViewPl = document.getElementById("btn-view-player");
           if (bBright) bBright.classList.toggle("active-bright", State.lighting.globalMode === "bright");
           if (bDim) bDim.classList.toggle("active-dim", State.lighting.globalMode === "dim");
           if (bDark) bDark.classList.toggle("active-dark", State.lighting.globalMode === "darkness");
+          if (bFog) {
+            bFog.textContent = State.lighting.enabled ? "☁ Fog: On" : "☁ Fog: Off";
+            bFog.classList.toggle("fog-on", State.lighting.enabled);
+            bFog.classList.toggle("fog-off", !State.lighting.enabled);
+          }
           if (bViewDm) bViewDm.classList.toggle("active-dm", State.viewMode === "dm");
           if (bViewPl) bViewPl.classList.toggle("active-player", State.viewMode === "player");
         },
@@ -12762,6 +12796,10 @@
                     <button class="btn ${State.lighting.globalMode === "darkness" ? "btn-blue" : ""}" data-map-global-light="darkness">🌙 Dark</button>
                   </div>
                 </div>
+                <label class="toggle-row" style="margin-top:6px;">
+                  <span>Fog of War Enabled (This Scene)</span>
+                  <input type="checkbox" id="chk-map-fog-enabled" ${State.lighting.enabled ? "checked" : ""} />
+                </label>
               </div>
 
               <div class="card">
@@ -12941,6 +12979,9 @@
             }
             document.querySelectorAll("[data-map-global-light]").forEach((btn) => {
               btn.addEventListener("click", () => this.setGlobalLighting(btn.dataset.mapGlobalLight));
+            });
+            document.getElementById("chk-map-fog-enabled").addEventListener("change", (e) => {
+              this.setFogEnabled(e.target.checked);
             });
             document.getElementById("insp-fit-btn").addEventListener("click", () => {
               Viewport.fitToMap();
@@ -13971,9 +14012,14 @@
                   </div>
                 </div>
                 <label class="toggle-row">
-                  <span>Dynamic LoS &amp; Fog Active</span>
+                  <span>Fog of War Enabled (This Scene)</span>
                   <input type="checkbox" id="chk-los-enabled" ${State.lighting.enabled ? "checked" : ""} />
                 </label>
+                ${!State.lighting.enabled ? `
+                  <div style="font-size:11px; color:#f7ca78; background:rgba(217,155,56,0.12); border:1px solid rgba(217,155,56,0.35); border-radius:6px; padding:6px 8px; line-height:1.4;">
+                    Fog of War is <strong>OFF</strong> for this scene — players see the entire map and all tokens. Explored areas are preserved if you re-enable it.
+                  </div>
+                ` : ""}
                 <label class="toggle-row">
                   <span>Preview Fog as Player POV</span>
                   <input type="checkbox" id="chk-preview-player" ${State.lighting.previewPlayerFog ? "checked" : ""} />
@@ -14055,9 +14101,7 @@
               btn.addEventListener("click", () => this.setAmbientTint(btn.dataset.ambientTint || null));
             });
             document.getElementById("chk-los-enabled").addEventListener("change", (e) => {
-              State.lighting.enabled = e.target.checked;
-              FogEngine.markDirty();
-              Renderer.requestRender();
+              this.setFogEnabled(e.target.checked);
             });
             document.getElementById("chk-preview-player").addEventListener("change", (e) => {
               this.setPreviewPlayerFog(e.target.checked);
@@ -14472,6 +14516,7 @@
           document.getElementById("btn-light-bright").addEventListener("click", () => this.setGlobalLighting("bright"));
           document.getElementById("btn-light-dim").addEventListener("click", () => this.setGlobalLighting("dim"));
           document.getElementById("btn-light-dark").addEventListener("click", () => this.setGlobalLighting("darkness"));
+          document.getElementById("btn-toggle-fog").addEventListener("click", () => this.setFogEnabled(!State.lighting.enabled));
 
           document.getElementById("btn-popout-player").addEventListener("click", () => SyncManager.openPlayerWindow());
           document.getElementById("btn-online-room").addEventListener("click", () => OnlineRoom.openModal("host"));
