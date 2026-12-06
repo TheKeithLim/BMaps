@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>ArcaneTable — D&amp;D 5e Virtual Tabletop</title>
   <style>
     :root {
@@ -42,11 +42,15 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
       background: var(--bg-app);
       color: var(--text-primary);
       font-family: var(--font-sans);
       font-size: 13px;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
       -webkit-font-smoothing: antialiased;
     }
 
@@ -57,6 +61,7 @@
       grid-template-columns: var(--leftbar-w) 1fr var(--rightbar-w);
       width: 100vw;
       height: 100vh;
+      height: 100dvh;
       transition: grid-template-columns 0.18s ease;
     }
 
@@ -358,6 +363,8 @@
     .viewport {
       position: relative;
       overflow: hidden;
+      touch-action: none;
+      overscroll-behavior: none;
       background:
         radial-gradient(circle at 50% 50%, #191d26 0%, #0e1015 100%);
       cursor: default;
@@ -371,6 +378,7 @@
       display: block;
       width: 100%;
       height: 100%;
+      touch-action: none;
     }
 
     /* Drop Overlay */
@@ -1523,6 +1531,135 @@
     .hidden-input {
       display: none;
     }
+
+    /* Floating Touch / Tap-to-Move Action Bar */
+    .touch-move-bar {
+      position: absolute;
+      left: 50%;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: rgba(18, 22, 31, 0.95);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(217, 155, 56, 0.65);
+      border-radius: 11px;
+      padding: 8px 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      z-index: 35;
+      max-width: calc(100% - 20px);
+    }
+
+    .touch-move-bar.visible {
+      display: flex;
+    }
+
+    .touch-move-bar.hint-only {
+      pointer-events: none;
+      border-color: rgba(76, 139, 245, 0.65);
+    }
+
+    .touch-move-info {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .touch-move-info.blocked {
+      color: #ff8b8b;
+    }
+
+    .touch-move-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .touch-action-btn {
+      min-height: 36px;
+      padding: 0 13px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 7px;
+      touch-action: manipulation;
+    }
+
+    /* Touch & Mobile Responsive Enhancements */
+    @media (hover: none) {
+      .tool-btn[data-tooltip]:hover::after {
+        display: none;
+      }
+    }
+
+    @media (max-width: 768px) {
+      :root {
+        --topbar-h: 44px;
+        --leftbar-w: 48px;
+      }
+
+      .topbar {
+        padding: 0 6px;
+        gap: 6px;
+      }
+
+      .topbar-left, .topbar-center, .topbar-right {
+        gap: 5px;
+      }
+
+      .brand span {
+        display: none;
+      }
+
+      .phase-badge,
+      .coord-hud,
+      .controls-hint,
+      #zoom-readout,
+      #btn-zoom-in,
+      #btn-zoom-out {
+        display: none !important;
+      }
+
+      .layer-pill {
+        font-size: 11px;
+        padding: 3px 7px;
+        max-width: 145px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .btn {
+        height: 32px;
+        padding: 0 8px;
+        font-size: 11px;
+      }
+
+      .tool-btn {
+        width: 40px;
+        height: 40px;
+      }
+
+      .touch-move-bar {
+        width: calc(100% - 16px);
+        max-width: 440px;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        padding: 7px 10px;
+      }
+
+      .touch-move-info {
+        width: 100%;
+        text-align: center;
+        font-size: 11.5px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1689,6 +1826,16 @@
         </svg>
       </button>
 
+      <button class="tool-btn" data-tool="tap-path" data-tooltip="Tap-to-Move Path — Mobile / One-Handed Waypoints (P)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="5" cy="19" r="2.5"></circle>
+          <circle cx="12" cy="11" r="2.2"></circle>
+          <circle cx="19" cy="5" r="2.5"></circle>
+          <path d="M7 17l3.5-4.2"></path>
+          <path d="M13.8 9.4L17.2 6.6"></path>
+        </svg>
+      </button>
+
       <button class="tool-btn" data-tool="pan" data-tooltip="Pan Canvas (H or hold Space)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 11V6a2 2 0 0 0-4 0v4"></path>
@@ -1750,6 +1897,16 @@
 
       <div class="toast" id="toast"></div>
 
+      <!-- Mobile / One-Handed Tap-to-Move & Touch Waypoint Bar -->
+      <div class="touch-move-bar" id="touch-move-bar">
+        <span class="touch-move-info" id="touch-move-info">Tap a token, then tap squares</span>
+        <div class="touch-move-actions">
+          <button class="btn btn-green touch-action-btn" id="btn-touch-move-confirm" style="display:none;">✓ Move</button>
+          <button class="btn touch-action-btn" id="btn-touch-move-undo" style="display:none;">↩ Undo</button>
+          <button class="btn touch-action-btn" id="btn-touch-move-cancel" style="display:none;">✕ Cancel</button>
+        </div>
+      </div>
+
       <!-- Coordinate Readout HUD -->
       <div class="coord-hud" id="coord-hud">
         <div class="coord-item"><span class="lbl">Screen</span><span class="val" id="hud-screen">—</span></div>
@@ -1797,7 +1954,7 @@
         phase: 10,
         viewMode: "dm", // "dm" | "player"
         activeLayer: "tokens", // "map" | "tokens" | "walls" | "fog" | "assistant"
-        activeTool: "select", // "select" | "pan" | "align-grid" | "ruler" | "draw-wall" | "draw-door" | "draw-window" | "draw-opaque-window" | "fog-reveal" | "fog-hide" | "place-light"
+        activeTool: "select", // "select" | "tap-path" | "pan" | "align-grid" | "ruler" | "draw-wall" | "draw-door" | "draw-window" | "draw-opaque-window" | "fog-reveal" | "fog-hide" | "place-light"
 
         map: {
           name: "Sunken Keep (Sample)",
@@ -1885,6 +2042,27 @@
           panStartCamY: 0,
           spaceDown: false,
           rightBtnHeld: false
+        },
+
+        // Mobile & Tablet Multi-Touch state
+        touch: {
+          pointers: new Map(), // pointerId -> { sx, sy }
+          pinching: false,
+          pinchStartDist: 0,
+          pinchStartZoom: 1,
+          pinchStartMidX: 0,
+          pinchStartMidY: 0,
+          pinchStartCamX: 0,
+          pinchStartCamY: 0,
+          dragPointerId: null,
+          panPointerId: null,
+          tapCandidate: null // { pointerId, sx, sy, w, moved }
+        },
+
+        // One-handed Tap-to-Move ("tap-path") waypoint plotting state
+        tapPath: {
+          tokenId: null,
+          points: [] // [{ x, y }, ...] where points[0] is token's origin
         },
 
         // Phase 3: Tokens store
@@ -5806,6 +5984,10 @@
             State.tokens.forEach(t => { if (t.avatarDataUrl) TokenManager.getAvatarImage(t.avatarDataUrl); });
           }
 
+          if (typeof TapPath !== "undefined") {
+            TapPath.syncAfterRemoteUpdate(mapChanged);
+          }
+
           if (Array.isArray(data.lights)) {
             State.lights = data.lights.map(l => ({
               id: l.id || LightManager.makeId(),
@@ -5968,6 +6150,7 @@
           this.captureCurrentIntoActive();
           this.activeSceneId = id;
           SelectionManager.clear();
+          if (typeof TapPath !== "undefined") TapPath.clear();
           State.drawingObstacle = null;
           State.map.foundryPendingMedia = null;
           if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
@@ -9151,7 +9334,7 @@
             viewportEl.classList.add("cursor-grabbing");
           } else if (State.pointer.spaceDown || State.activeTool === "pan") {
             viewportEl.classList.add("cursor-grab");
-          } else if (State.multiSelect.marquee.active || ["align-grid", "ruler", "draw-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light"].includes(State.activeTool)) {
+          } else if (State.multiSelect.marquee.active || ["tap-path", "align-grid", "ruler", "draw-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light"].includes(State.activeTool)) {
             viewportEl.classList.add("cursor-crosshair");
           }
         }
@@ -9319,6 +9502,11 @@
           } else if (State.ruler.active && State.ruler.points.length > 0) {
             const pts = [...State.ruler.points, { x: State.ruler.curX, y: State.ruler.curY }];
             this.drawMeasurePath(pts, null);
+          } else if (State.activeTool === "tap-path" && State.tapPath.tokenId && State.tapPath.points.length >= 2) {
+            const pathTok = TokenManager.getById(State.tapPath.tokenId);
+            if (pathTok) {
+              this.drawMeasurePath(State.tapPath.points, pathTok);
+            }
           }
 
           // Phase 5: DM Fog Brush / Polygon Tool Overlay (visible even when previewing Player POV as DM!)
@@ -10231,6 +10419,14 @@
               const previewX = resolved.finalPos ? resolved.finalPos.x : State.tokenDrag.curX;
               const previewY = resolved.finalPos ? resolved.finalPos.y : State.tokenDrag.curY;
               this.drawSingleToken(tok, previewX, previewY, { dragging: true });
+            } else if (State.activeTool === "tap-path" && State.tapPath.tokenId === tok.id && State.tapPath.points.length >= 2) {
+              // Draw origin token + translucent destination ghost preview at end of plotted Tap-to-Move path
+              this.drawSingleToken(tok, tok.x, tok.y, {});
+              const resolved = Movement.resolvePath(State.tapPath.points, tok);
+              const dest = resolved.finalPos || State.tapPath.points[State.tapPath.points.length - 1];
+              if (dest && Math.hypot(dest.x - tok.x, dest.y - tok.y) > 2) {
+                this.drawSingleToken(tok, dest.x, dest.y, { ghost: true, dragging: true });
+              }
             } else {
               this.drawSingleToken(tok, tok.x, tok.y, {});
             }
@@ -10660,8 +10856,206 @@
       /* =====================================================================
          7. INPUT & POINTER HANDLERS
          ===================================================================== */
+      const TapPath = {
+        clear() {
+          State.tapPath.tokenId = null;
+          State.tapPath.points = [];
+          UI.updateTouchMoveBar();
+          Renderer.requestRender();
+        },
+
+        getToken() {
+          if (!State.tapPath.tokenId) return null;
+          const tok = TokenManager.getById(State.tapPath.tokenId);
+          if (!tok || (State.viewMode === "player" && tok.type !== "player")) {
+            State.tapPath.tokenId = null;
+            State.tapPath.points = [];
+            return null;
+          }
+          return tok;
+        },
+
+        selectToken(tok, { silent = false } = {}) {
+          if (!tok) return;
+          if (State.viewMode === "player" && tok.type !== "player") return;
+          State.tapPath.tokenId = tok.id;
+          State.tapPath.points = [{ x: tok.x, y: tok.y }];
+          SelectionManager.setSelection("tokens", [tok.id]);
+          if (State.viewMode === "dm") UI.renderInspector();
+          UI.updateTouchMoveBar();
+          Renderer.requestRender();
+          if (!silent) {
+            UI.showToast(`Plotting path for ${tok.name} — tap squares to add waypoints`);
+          }
+        },
+
+        autoSelectDefaultToken() {
+          const sel = TokenManager.getSelected();
+          if (sel && (State.viewMode === "dm" || sel.type === "player")) {
+            this.selectToken(sel, { silent: true });
+            return sel;
+          }
+          const pcs = State.tokens.filter(t => t.type === "player");
+          if (pcs.length === 1) {
+            this.selectToken(pcs[0], { silent: true });
+            return pcs[0];
+          }
+          return null;
+        },
+
+        syncAfterRemoteUpdate(mapChanged = false) {
+          if (mapChanged) {
+            if (State.tapPath.tokenId || State.tapPath.points.length > 0) {
+              this.clear();
+            }
+            return;
+          }
+          if (!State.tapPath.tokenId) return;
+          const tok = this.getToken();
+          if (!tok) {
+            UI.updateTouchMoveBar();
+            return;
+          }
+          const origin = State.tapPath.points[0];
+          if (!origin || Math.hypot(origin.x - tok.x, origin.y - tok.y) > 2) {
+            State.tapPath.points = [{ x: tok.x, y: tok.y }];
+            UI.updateTouchMoveBar();
+          }
+        },
+
+        handleTap(w) {
+          const isDM = State.viewMode === "dm";
+
+          // 1. Allow tapping visible unlocked doors/windows even while plotting a path
+          const doorBadge = ObstacleManager.hitTestDoorBadge(w.x, w.y, { includeBody: !isDM });
+          if (doorBadge) {
+            const hidden = !isDM && ObstacleManager.isHiddenFromPlayers(doorBadge);
+            const unexplored = !isDM && State.lighting.enabled && FogEngine.getPortalVisibility(doorBadge) === "unexplored";
+            if (!hidden && !unexplored) {
+              const toggled = ObstacleManager.toggleDoorOpen(doorBadge, isDM);
+              if (toggled && !isDM) {
+                SyncManager.sendPlayerAction({
+                  kind: "toggle-portal",
+                  obstacleId: doorBadge.id,
+                  open: doorBadge.open
+                });
+              }
+              UI.updateTouchMoveBar();
+              return;
+            }
+          }
+
+          // 2. Check if player tapped a controllable token to select/switch it
+          const hit = TokenManager.hitTest(w.x, w.y);
+          if (hit) {
+            if (!isDM && hit.type !== "player") {
+              // Tapped a monster in Player View: ignore rather than selecting it
+              return;
+            }
+            if (hit.id !== State.tapPath.tokenId) {
+              this.selectToken(hit);
+              return;
+            }
+            if (State.tapPath.points.length <= 1) {
+              UI.showToast(`${hit.name} selected — tap squares to plot waypoints`);
+              return;
+            }
+            // If tapping back onto own token with waypoints plotted, allow looping back to origin square
+          }
+
+          // 3. Append a snapped waypoint for the active token (auto-picking if obvious)
+          let tok = this.getToken();
+          if (!tok) {
+            tok = this.autoSelectDefaultToken();
+          }
+          if (!tok) {
+            UI.showToast(isDM ? "Tap a token first, then tap squares to plot its path" : "Tap your hero token first, then tap squares to move");
+            return;
+          }
+
+          if (State.tapPath.points.length === 0) {
+            State.tapPath.points.push({ x: tok.x, y: tok.y });
+          }
+
+          const target = Coords.snapTokenCenter(w.x, w.y, tok.size);
+          const last = State.tapPath.points[State.tapPath.points.length - 1];
+          if (Math.hypot(target.x - last.x, target.y - last.y) <= 2) {
+            return;
+          }
+
+          State.tapPath.points.push({ x: target.x, y: target.y });
+          try { navigator.vibrate?.(10); } catch (_) {}
+          UI.updateTouchMoveBar();
+          Renderer.requestRender();
+        },
+
+        undo() {
+          if (State.tapPath.points.length > 1) {
+            State.tapPath.points.pop();
+            try { navigator.vibrate?.(8); } catch (_) {}
+            UI.updateTouchMoveBar();
+            Renderer.requestRender();
+          }
+        },
+
+        commit() {
+          const tok = this.getToken();
+          if (!tok || State.tapPath.points.length < 2) return;
+
+          const resolved = Movement.resolvePath(State.tapPath.points, tok);
+          const finalPos = resolved.finalPos || { x: tok.x, y: tok.y };
+          const movedDist = Math.hypot(finalPos.x - tok.x, finalPos.y - tok.y);
+
+          if (movedDist > 1) {
+            tok.x = finalPos.x;
+            tok.y = finalPos.y;
+            if (State.viewMode === "player") {
+              SyncManager.sendPlayerAction({
+                kind: "move-token",
+                tokenId: tok.id,
+                x: tok.x,
+                y: tok.y
+              });
+            } else {
+              SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+            }
+          }
+          FogEngine.markDirty();
+
+          const m = RulerMath.measurePath(resolved.validPoints);
+          if (resolved.blocked) {
+            const o = resolved.firstObstacle;
+            const bType = o?.type === "door"
+              ? "closed door"
+              : o?.type === "window"
+                ? (o.opaque ? "closed opaque window" : "closed window")
+                : (o?.type || "barrier");
+            if (m.totalFt > 0) {
+              UI.showToast(`${tok.name} moved ${m.totalFt} ft — stopped before ${bType}`);
+            } else {
+              UI.showToast(`Blocked by ${bType}!`);
+            }
+          } else if (m.totalFt > 0) {
+            UI.showToast(`${tok.name} moved ${m.totalFt} ft`);
+          }
+
+          try { navigator.vibrate?.(18); } catch (_) {}
+          State.tapPath.points = [{ x: tok.x, y: tok.y }];
+          if (State.viewMode === "dm") UI.renderInspector();
+          UI.updateTouchMoveBar();
+          Renderer.requestRender();
+        }
+      };
+
       function bindCanvasEvents() {
         viewportEl.addEventListener("contextmenu", (e) => e.preventDefault());
+
+        // Prevent taps on the floating Touch Action Bar from reaching the canvas underneath
+        const touchBarEl = document.getElementById("touch-move-bar");
+        if (touchBarEl) {
+          touchBarEl.addEventListener("pointerdown", (e) => e.stopPropagation());
+          touchBarEl.addEventListener("pointerup", (e) => e.stopPropagation());
+        }
 
         const dropActiveWaypoint = () => {
           if (State.tokenDrag.active) {
@@ -10678,15 +11072,43 @@
               : { x: State.tokenDrag.originX, y: State.tokenDrag.originY };
             if (Math.hypot(wpPt.x - last.x, wpPt.y - last.y) > 2) {
               State.tokenDrag.waypoints.push({ x: wpPt.x, y: wpPt.y });
+              UI.updateTouchMoveBar();
               Renderer.requestRender();
             }
           } else if (State.ruler.active) {
             const last = State.ruler.points[State.ruler.points.length - 1];
             if (last && Math.hypot(State.ruler.curX - last.x, State.ruler.curY - last.y) > 2) {
               State.ruler.points.push({ x: State.ruler.curX, y: State.ruler.curY });
+              UI.updateTouchMoveBar();
               Renderer.requestRender();
             }
           }
+        };
+
+        const beginPinchGesture = () => {
+          const pts = [...State.touch.pointers.values()];
+          if (pts.length < 2) return;
+          const [p1, p2] = pts;
+          // Cancel any in-progress 1-finger pan, tap candidate, or marquee cleanly
+          if (State.pointer.isPanning) {
+            if (State.touch.panPointerId !== null) {
+              try { viewportEl.releasePointerCapture(State.touch.panPointerId); } catch (_) {}
+            }
+            State.pointer.isPanning = false;
+            State.touch.panPointerId = null;
+          }
+          State.touch.tapCandidate = null;
+          if (State.multiSelect.marquee.active) {
+            State.multiSelect.marquee.active = false;
+          }
+          State.touch.pinching = true;
+          State.touch.pinchStartDist = Math.max(10, Math.hypot(p2.sx - p1.sx, p2.sy - p1.sy));
+          State.touch.pinchStartZoom = State.camera.zoom;
+          State.touch.pinchStartMidX = (p1.sx + p2.sx) / 2;
+          State.touch.pinchStartMidY = (p1.sy + p2.sy) / 2;
+          State.touch.pinchStartCamX = State.camera.x;
+          State.touch.pinchStartCamY = State.camera.y;
+          Viewport.updateCursor();
         };
 
         // Right-click drops a waypoint while Left-Click is held (handled via mousedown + pointermove e.buttons rising edge)
@@ -10709,6 +11131,32 @@
           const sx = e.clientX - rect.left;
           const sy = e.clientY - rect.top;
           Viewport.refreshPointerCoords(sx, sy);
+
+          // Track active touch pointers for pinch-zoom & 2nd-finger waypoint tap
+          if (e.pointerType === "touch") {
+            State.touch.pointers.set(e.pointerId, { sx, sy });
+
+            // Second-finger tap anywhere while dragging a token or ruler drops a waypoint!
+            if ((State.tokenDrag.active || State.ruler.active) && State.touch.dragPointerId !== null && e.pointerId !== State.touch.dragPointerId) {
+              e.preventDefault();
+              dropActiveWaypoint();
+              try { navigator.vibrate?.(15); } catch (_) {}
+              return;
+            }
+
+            // Two fingers down (when not dragging token/ruler) -> Pinch-to-Zoom & 2-Finger Pan
+            if (!State.tokenDrag.active && !State.ruler.active) {
+              if (State.touch.pointers.size === 2) {
+                beginPinchGesture();
+                e.preventDefault();
+                return;
+              }
+              if (State.touch.pinching || State.touch.pointers.size > 2) {
+                e.preventDefault();
+                return;
+              }
+            }
+          }
 
           if (e.button === 2 && (State.tokenDrag.active || State.ruler.active)) {
             e.preventDefault();
@@ -10743,6 +11191,7 @@
 
           if (isPanGesture) {
             State.pointer.isPanning = true;
+            State.touch.panPointerId = e.pointerId;
             State.pointer.panStartScreenX = sx;
             State.pointer.panStartScreenY = sy;
             State.pointer.panStartCamX = State.camera.x;
@@ -10754,6 +11203,26 @@
           }
 
           const w = Coords.screenToWorld(sx, sy);
+
+          // One-Handed Tap-to-Move ("tap-path") Mode:
+          // Crisp tap (< 10px movement) selects token / toggles door / adds waypoint;
+          // dragging (>= 10px) seamlessly pans the map!
+          if (e.button === 0 && State.activeTool === "tap-path") {
+            State.touch.tapCandidate = {
+              pointerId: e.pointerId,
+              sx,
+              sy,
+              w,
+              moved: false
+            };
+            State.pointer.panStartScreenX = sx;
+            State.pointer.panStartScreenY = sy;
+            State.pointer.panStartCamX = State.camera.x;
+            State.pointer.panStartCamY = State.camera.y;
+            viewportEl.setPointerCapture(e.pointerId);
+            e.preventDefault();
+            return;
+          }
 
           // Phase 2: Interactive Roll20-style "Align to Grid" drag-box start
           if (e.button === 0 && State.activeTool === "align-grid") {
@@ -10775,7 +11244,9 @@
             State.ruler.points = [startPt];
             State.ruler.curX = startPt.x;
             State.ruler.curY = startPt.y;
+            State.touch.dragPointerId = e.pointerType === "touch" ? e.pointerId : null;
             viewportEl.setPointerCapture(e.pointerId);
+            UI.updateTouchMoveBar();
             Renderer.requestRender();
             e.preventDefault();
             return;
@@ -11053,8 +11524,10 @@
               State.tokenDrag.curX = hit.x;
               State.tokenDrag.curY = hit.y;
               State.tokenDrag.moved = false;
+              State.touch.dragPointerId = e.pointerType === "touch" ? e.pointerId : null;
               viewportEl.setPointerCapture(e.pointerId);
               Viewport.updateCursor();
+              UI.updateTouchMoveBar();
               if (isDM) UI.renderInspector();
               Renderer.requestRender();
               e.preventDefault();
@@ -11075,9 +11548,21 @@
               UI.renderInspector();
               Renderer.requestRender();
               e.preventDefault();
-            } else if (State.selectedTokenId !== null) {
-              SelectionManager.clear("tokens");
-              Renderer.requestRender();
+            } else {
+              // Player View: dragging empty space smoothly pans the map (great for phones, tablets & laptops!)
+              if (State.selectedTokenId !== null) {
+                SelectionManager.clear("tokens");
+                Renderer.requestRender();
+              }
+              State.pointer.isPanning = true;
+              State.touch.panPointerId = e.pointerId;
+              State.pointer.panStartScreenX = sx;
+              State.pointer.panStartScreenY = sy;
+              State.pointer.panStartCamX = State.camera.x;
+              State.pointer.panStartCamY = State.camera.y;
+              viewportEl.setPointerCapture(e.pointerId);
+              Viewport.updateCursor();
+              e.preventDefault();
             }
           }
         });
@@ -11087,6 +11572,47 @@
           const sx = e.clientX - rect.left;
           const sy = e.clientY - rect.top;
           State.pointer.inside = true;
+
+          // Update tracked touch pointers & handle 2-finger pinch-to-zoom + 2-finger pan
+          if (e.pointerType === "touch") {
+            if (State.touch.pointers.has(e.pointerId)) {
+              State.touch.pointers.set(e.pointerId, { sx, sy });
+            }
+            if (State.touch.pinching) {
+              const pts = [...State.touch.pointers.values()];
+              if (pts.length >= 2) {
+                const [p1, p2] = pts;
+                const dist = Math.max(10, Math.hypot(p2.sx - p1.sx, p2.sy - p1.sy));
+                const midX = (p1.sx + p2.sx) / 2;
+                const midY = (p1.sy + p2.sy) / 2;
+                const newZoom = Viewport.clampZoom(State.touch.pinchStartZoom * (dist / State.touch.pinchStartDist));
+                const anchorWorldX = (State.touch.pinchStartMidX - State.touch.pinchStartCamX) / State.touch.pinchStartZoom;
+                const anchorWorldY = (State.touch.pinchStartMidY - State.touch.pinchStartCamY) / State.touch.pinchStartZoom;
+                State.camera.zoom = newZoom;
+                State.camera.x = midX - anchorWorldX * newZoom;
+                State.camera.y = midY - anchorWorldY * newZoom;
+                UI.updateCameraReadouts();
+                Renderer.requestRender();
+              }
+              e.preventDefault();
+              return;
+            }
+            // Ignore movement from 2nd finger while 1st finger is actively dragging a token or ruler
+            if ((State.tokenDrag.active || State.ruler.active) && State.touch.dragPointerId !== null && e.pointerId !== State.touch.dragPointerId) {
+              return;
+            }
+          }
+
+          // Tap-to-Move: convert a tap candidate into smooth 1-finger pan if finger drags >= 10px
+          if (State.touch.tapCandidate && State.touch.tapCandidate.pointerId === e.pointerId) {
+            const tc = State.touch.tapCandidate;
+            if (!tc.moved && Math.hypot(sx - tc.sx, sy - tc.sy) >= 10) {
+              tc.moved = true;
+              State.pointer.isPanning = true;
+              State.touch.panPointerId = e.pointerId;
+              Viewport.updateCursor();
+            }
+          }
 
           // Reliable chorded Right-Click detection under setPointerCapture (e.buttons bit 2)
           if (State.tokenDrag.active || State.ruler.active) {
@@ -11121,6 +11647,7 @@
                 State.tokenDrag.curX = target.x;
                 State.tokenDrag.curY = target.y;
                 FogEngine.markDirty();
+                if (State.touch.dragPointerId !== null) UI.updateTouchMoveBar();
               }
             }
           } else if (State.fogTool.isPainting) {
@@ -11143,6 +11670,7 @@
             const target = State.grid.snapToGrid ? Coords.snapToGridCenter(w.x, w.y) : { x: w.x, y: w.y };
             State.ruler.curX = target.x;
             State.ruler.curY = target.y;
+            if (State.touch.dragPointerId !== null) UI.updateTouchMoveBar();
           } else if (State.wallDraw.active) {
             const w = Coords.screenToWorld(sx, sy);
             const snap = ObstacleManager.snapDrawPoint(w.x, w.y);
@@ -11179,9 +11707,42 @@
         });
 
         const handlePointerRelease = (e, cancelled = false) => {
+          if (e.pointerType === "touch") {
+            State.touch.pointers.delete(e.pointerId);
+
+            // End pinch cleanly once fewer than 2 fingers remain
+            if (State.touch.pinching) {
+              if (State.touch.pointers.size < 2) {
+                State.touch.pinching = false;
+              }
+              return;
+            }
+
+            // Lifting 2nd waypoint finger must NOT drop Finger #1's active token/ruler drag!
+            if ((State.tokenDrag.active || State.ruler.active) && State.touch.dragPointerId !== null && e.pointerId !== State.touch.dragPointerId) {
+              return;
+            }
+          }
+
+          // Tap-to-Move candidate completion: crisp tap adds waypoint / selects token!
+          if (State.touch.tapCandidate && State.touch.tapCandidate.pointerId === e.pointerId) {
+            const tc = State.touch.tapCandidate;
+            State.touch.tapCandidate = null;
+            try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
+            if (State.pointer.isPanning && State.touch.panPointerId === e.pointerId) {
+              State.pointer.isPanning = false;
+              State.touch.panPointerId = null;
+              Viewport.updateCursor();
+            } else if (!cancelled && !tc.moved) {
+              TapPath.handleTap(tc.w);
+            }
+            return;
+          }
+
           State.pointer.rightBtnHeld = false;
           if (State.pointer.isPanning) {
             State.pointer.isPanning = false;
+            State.touch.panPointerId = null;
             try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
             Viewport.updateCursor();
           }
@@ -11222,8 +11783,10 @@
             State.tokenDrag.active = false;
             State.tokenDrag.tokenId = null;
             State.tokenDrag.waypoints = [];
+            State.touch.dragPointerId = null;
             try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
             Viewport.updateCursor();
+            UI.updateTouchMoveBar();
 
             if (!cancelled && tok && didMove) {
               const resolved = Movement.resolvePath(pts, tok);
@@ -11342,13 +11905,28 @@
           if (State.ruler.active) {
             State.ruler.active = false;
             State.ruler.points = [];
+            State.touch.dragPointerId = null;
             try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
+            UI.updateTouchMoveBar();
             Renderer.requestRender();
           }
         };
 
         viewportEl.addEventListener("pointerup", (e) => handlePointerRelease(e, false));
         viewportEl.addEventListener("pointercancel", (e) => handlePointerRelease(e, true));
+
+        // Guard against stuck touch pointers if a 2nd finger lifts outside the canvas viewport
+        const cleanupGlobalTouch = (e) => {
+          if (e.pointerType !== "touch") return;
+          if (State.touch.pointers.has(e.pointerId)) {
+            State.touch.pointers.delete(e.pointerId);
+            if (State.touch.pinching && State.touch.pointers.size < 2) {
+              State.touch.pinching = false;
+            }
+          }
+        };
+        window.addEventListener("pointerup", cleanupGlobalTouch);
+        window.addEventListener("pointercancel", cleanupGlobalTouch);
 
         // Double-click finishes and fills an active Fog Polygon cleanly
         viewportEl.addEventListener("dblclick", (e) => {
@@ -11474,16 +12052,26 @@
             return;
           }
 
-          // Undo last waypoint while dragging token/ruler
-          if ((e.key === "Backspace" || e.key.toLowerCase() === "z") && (State.tokenDrag.active || State.ruler.active)) {
+          // Undo last waypoint while dragging token/ruler or plotting Tap-to-Move path
+          if ((e.key === "Backspace" || e.key.toLowerCase() === "z") && (State.tokenDrag.active || State.ruler.active || (State.activeTool === "tap-path" && State.tapPath.points.length > 1))) {
             e.preventDefault();
             if (State.tokenDrag.active && State.tokenDrag.waypoints.length > 0) {
               State.tokenDrag.waypoints.pop();
+              UI.updateTouchMoveBar();
               Renderer.requestRender();
             } else if (State.ruler.active && State.ruler.points.length > 1) {
               State.ruler.points.pop();
+              UI.updateTouchMoveBar();
               Renderer.requestRender();
+            } else if (State.activeTool === "tap-path" && State.tapPath.points.length > 1) {
+              TapPath.undo();
             }
+            return;
+          }
+
+          if (e.key === "Enter" && State.activeTool === "tap-path" && State.tapPath.points.length >= 2) {
+            e.preventDefault();
+            TapPath.commit();
             return;
           }
 
@@ -11495,6 +12083,8 @@
             Viewport.zoomByFactor(1 / 1.2);
           } else if (e.key.toLowerCase() === "v") {
             UI.setTool("select");
+          } else if (e.key.toLowerCase() === "p") {
+            UI.setTool(State.activeTool === "tap-path" ? "select" : "tap-path");
           } else if (e.key.toLowerCase() === "h") {
             UI.setTool("pan");
           } else if (e.key.toLowerCase() === "r") {
@@ -11556,16 +12146,26 @@
               State.tokenDrag.active = false;
               State.tokenDrag.tokenId = null;
               State.tokenDrag.waypoints = [];
+              State.touch.dragPointerId = null;
               FogEngine.markDirty();
               Viewport.updateCursor();
+              UI.updateTouchMoveBar();
               Renderer.requestRender();
               UI.showToast("Token move cancelled");
+            } else if (State.activeTool === "tap-path" && State.tapPath.points.length > 1) {
+              const tok = TapPath.getToken();
+              State.tapPath.points = tok ? [{ x: tok.x, y: tok.y }] : [];
+              UI.updateTouchMoveBar();
+              Renderer.requestRender();
+              UI.showToast("Path cleared");
             } else if (State.fogTool.polyPoints.length > 0) {
               State.fogTool.polyPoints = [];
               Renderer.requestRender();
             } else if (State.ruler.active) {
               State.ruler.active = false;
               State.ruler.points = [];
+              State.touch.dragPointerId = null;
+              UI.updateTouchMoveBar();
               Renderer.requestRender();
             } else if (State.wallDraw.active) {
               State.wallDraw.active = false;
@@ -11673,6 +12273,10 @@
           if (State.activeTool === "align-grid" && tool !== "align-grid") {
             State.alignTool.isDragging = false;
           }
+          if (State.activeTool === "tap-path" && tool !== "tap-path") {
+            State.tapPath.tokenId = null;
+            State.tapPath.points = [];
+          }
           if (["draw-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window"].includes(State.activeTool) && tool !== State.activeTool) {
             State.wallDraw.active = false;
           }
@@ -11681,6 +12285,11 @@
             State.fogTool.polyPoints = [];
           }
           State.activeTool = tool;
+          if (tool === "tap-path") {
+            if (typeof TapPath !== "undefined" && !TapPath.getToken()) {
+              TapPath.autoSelectDefaultToken();
+            }
+          }
           document.querySelectorAll(".tool-btn[data-tool]").forEach((btn) => {
             btn.classList.toggle("active", btn.dataset.tool === tool);
           });
@@ -11740,8 +12349,81 @@
           if (State.activeLayer === "walls" || State.activeLayer === "fog") {
             this.renderInspector();
           }
+          this.updateTouchMoveBar();
           Viewport.updateCursor();
           Renderer.requestRender();
+        },
+
+        updateTouchMoveBar() {
+          const bar = document.getElementById("touch-move-bar");
+          const infoEl = document.getElementById("touch-move-info");
+          const btnConfirm = document.getElementById("btn-touch-move-confirm");
+          const btnUndo = document.getElementById("btn-touch-move-undo");
+          const btnCancel = document.getElementById("btn-touch-move-cancel");
+          if (!bar || !infoEl) return;
+
+          // Case 1: One-Handed Tap-to-Move Path mode
+          if (State.activeTool === "tap-path") {
+            bar.classList.add("visible");
+            bar.classList.remove("hint-only");
+            const tok = typeof TapPath !== "undefined" ? TapPath.getToken() : null;
+            const pts = State.tapPath.points;
+            if (!tok) {
+              infoEl.textContent = State.viewMode === "player"
+                ? "Tap your hero token, then tap squares"
+                : "Tap a token, then tap squares to plot path";
+              infoEl.classList.remove("blocked");
+              btnConfirm.style.display = "none";
+              btnUndo.style.display = "none";
+              btnCancel.style.display = "inline-flex";
+              btnCancel.textContent = "Done";
+            } else if (pts.length < 2) {
+              infoEl.textContent = `${tok.name} · Tap squares to plot path`;
+              infoEl.classList.remove("blocked");
+              btnConfirm.style.display = "none";
+              btnUndo.style.display = "none";
+              btnCancel.style.display = "inline-flex";
+              btnCancel.textContent = "Done";
+            } else {
+              const m = RulerMath.measurePath(pts);
+              const val = Movement.validatePath(pts, tok);
+              const wpCount = Math.max(0, pts.length - 2);
+              infoEl.textContent = `${tok.name} · ${m.totalFt} ft${wpCount ? ` (${wpCount} wp)` : ""}${val.blocked ? " · ⚠ Blocked" : ""}`;
+              infoEl.classList.toggle("blocked", Boolean(val.blocked));
+              btnConfirm.style.display = "inline-flex";
+              btnUndo.style.display = "inline-flex";
+              btnCancel.style.display = "inline-flex";
+              btnCancel.textContent = "✕ Clear";
+            }
+            return;
+          }
+
+          // Case 2: Active touch drag on Token or Ruler -> live 2nd-finger waypoint hint pill
+          if (State.touch.dragPointerId !== null && (State.tokenDrag.active || State.ruler.active)) {
+            bar.classList.add("visible", "hint-only");
+            btnConfirm.style.display = "none";
+            btnUndo.style.display = "none";
+            btnCancel.style.display = "none";
+            if (State.tokenDrag.active) {
+              const pts = [
+                { x: State.tokenDrag.originX, y: State.tokenDrag.originY },
+                ...State.tokenDrag.waypoints,
+                { x: State.tokenDrag.curX, y: State.tokenDrag.curY }
+              ];
+              const m = RulerMath.measurePath(pts);
+              const wp = State.tokenDrag.waypoints.length;
+              infoEl.textContent = `Tap 2nd finger for waypoint · ${m.totalFt} ft${wp ? ` (${wp} wp)` : ""}`;
+            } else {
+              const pts = [...State.ruler.points, { x: State.ruler.curX, y: State.ruler.curY }];
+              const m = RulerMath.measurePath(pts);
+              const wp = Math.max(0, State.ruler.points.length - 1);
+              infoEl.textContent = `Tap 2nd finger for waypoint · ${m.totalFt} ft${wp ? ` (${wp} wp)` : ""}`;
+            }
+            infoEl.classList.remove("blocked");
+            return;
+          }
+
+          bar.classList.remove("visible", "hint-only");
         },
 
         setViewMode(mode, { silent = false } = {}) {
@@ -11752,17 +12434,23 @@
           if (State.viewMode === "player") {
             State.selectedObstacleId = null;
             State.selectedLightId = null;
-            if (!["select", "pan", "ruler"].includes(State.activeTool)) {
+            if (!["select", "tap-path", "pan", "ruler"].includes(State.activeTool)) {
               this.setTool("select");
             }
             // Clear monster selection in Player View
             const sel = TokenManager.getSelected();
             if (sel && sel.type !== "player") State.selectedTokenId = null;
+            if (typeof TapPath !== "undefined") {
+              const pt = TapPath.getToken();
+              if (!pt) State.tapPath.points = [];
+            }
             // Announce to any DM tab/opener to get latest synced state
             SyncManager.announcePlayerHello();
           } else {
             this.renderInspector();
           }
+
+          this.updateTouchMoveBar();
 
           this.syncTopbarLighting();
           SyncManager.updateSyncUI();
@@ -13758,6 +14446,24 @@
           });
           document.getElementById("btn-exit-draw").addEventListener("click", () => {
             this.setTool("select");
+          });
+
+          // Mobile / One-Handed Tap-to-Move Action Bar buttons
+          document.getElementById("btn-touch-move-confirm").addEventListener("click", () => {
+            TapPath.commit();
+          });
+          document.getElementById("btn-touch-move-undo").addEventListener("click", () => {
+            TapPath.undo();
+          });
+          document.getElementById("btn-touch-move-cancel").addEventListener("click", () => {
+            if (State.tapPath.points.length > 1) {
+              const tok = TapPath.getToken();
+              State.tapPath.points = tok ? [{ x: tok.x, y: tok.y }] : [];
+              this.updateTouchMoveBar();
+              Renderer.requestRender();
+            } else {
+              this.setTool("select");
+            }
           });
 
           // Top bar View Mode, Lighting, Sync & JSON controls (Phase 5 & 6)
