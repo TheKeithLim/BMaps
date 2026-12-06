@@ -1015,6 +1015,11 @@
       color: #f7ca78;
     }
 
+    .topbar-seg.active-dim {
+      background: rgba(249, 115, 22, 0.24);
+      color: #fdba74;
+    }
+
     .topbar-seg.active-dark {
       background: rgba(129, 140, 248, 0.26);
       color: #c7d2fe;
@@ -1553,9 +1558,10 @@
           <button class="topbar-seg" id="btn-view-player">Player View</button>
         </div>
 
-        <div class="topbar-pill-group dm-only" title="Global Map Lighting (Bright Light vs Darkness)">
+        <div class="topbar-pill-group dm-only" title="Global Scene Lighting (Bright Light · Dim Twilight · Darkness)">
           <button class="topbar-seg active-bright" id="btn-light-bright">☀ Bright</button>
-          <button class="topbar-seg" id="btn-light-dark">🌙 Darkness</button>
+          <button class="topbar-seg" id="btn-light-dim">🌆 Dim</button>
+          <button class="topbar-seg" id="btn-light-dark">🌙 Dark</button>
         </div>
 
         <div class="topbar-sep dm-only"></div>
@@ -1596,7 +1602,7 @@
           Fullscreen
         </button>
         <input type="file" id="map-file-input" class="hidden-input" accept="image/png,image/jpeg,image/webp,video/webm,video/mp4,.webm,.mp4,.dd2vtt,.uvtt,.json,.zip,.db" />
-        <input type="file" id="avatar-file-input" class="hidden-input" accept="image/png,image/jpeg,image/webp" />
+        <input type="file" id="avatar-file-input" class="hidden-input" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" />
         <input type="file" id="session-file-input" class="hidden-input" accept="application/json,.json,.dd2vtt,.uvtt,.zip,.db" />
         <input type="file" id="scene-import-input" class="hidden-input" accept="application/json,.json,.dd2vtt,.uvtt,.zip,.db,video/webm,video/mp4,.webm,.mp4" />
       </div>
@@ -1889,7 +1895,7 @@
         // Phase 4: Walls, Doors & Windows (Geometry)
         obstacles: [],
         selectedObstacleId: null,
-        enforceWallCollision: true,
+        enforceWallCollision: false, // DM can freely move tokens through barriers by default; Player View always enforces walls
         showWallsAlwaysInDM: true,
         obstacleStyle: {
           wallThickness: 5,     // world px (2..36)
@@ -1919,7 +1925,8 @@
         },
         lighting: {
           enabled: true,
-          globalMode: "bright", // "bright" | "darkness"
+          globalMode: "bright", // "bright" | "dim" | "darkness"
+          ambientTint: null,    // null | "#hex" atmospheric scene wash
           previewPlayerFog: false,
           dmFogOpacity: 0.58
         },
@@ -2901,6 +2908,7 @@
             y2: Number(opts.y2),
             open: Boolean(opts.open ?? false),
             locked: Boolean(opts.locked ?? false),
+            secret: Boolean(opts.secret ?? false), // door/window hidden from players until DM reveals
             opaque: Boolean(opts.opaque ?? false), // window only: false = transparent/clear, true = opaque/shuttered
             thickness: opts.thickness != null ? Number(opts.thickness) : null // null = inherit global State.obstacleStyle
           };
@@ -2942,25 +2950,65 @@
           FogEngine.markDirty();
           UI.renderInspector();
           Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
           UI.showToast(`Deleted ${removed.type}`);
+        },
+
+        isCoveredByWall(obs) {
+          if (!obs || (obs.type !== "door" && obs.type !== "window")) return false;
+          const dx = obs.x2 - obs.x1;
+          const dy = obs.y2 - obs.y1;
+          const len = Math.hypot(dx, dy);
+          if (len < 1) return false;
+          const ux = dx / len, uy = dy / len;
+          const mx = (obs.x1 + obs.x2) / 2;
+          const my = (obs.y1 + obs.y2) / 2;
+
+          for (const w of State.obstacles) {
+            if (w.type !== "wall") continue;
+            const wdx = w.x2 - w.x1;
+            const wdy = w.y2 - w.y1;
+            const wlen = Math.hypot(wdx, wdy);
+            if (wlen < 1) continue;
+            const dot = Math.abs(ux * (wdx / wlen) + uy * (wdy / wlen));
+            if (dot < 0.85) continue; // Ignore perpendicular T-junction walls touching door jambs
+            if (Geometry.pointToSegmentDist(mx, my, w.x1, w.y1, w.x2, w.y2) <= 6) {
+              return true;
+            }
+          }
+          return false;
+        },
+
+        isHiddenFromPlayers(obs) {
+          if (!obs || (obs.type !== "door" && obs.type !== "window")) return false;
+          return Boolean(obs.secret) || this.isCoveredByWall(obs);
         },
 
         toggleDoorOpen(obs, isDM = State.viewMode === "dm") {
           if (!obs || (obs.type !== "door" && obs.type !== "window")) return false;
+          if (!isDM && this.isHiddenFromPlayers(obs)) return false;
           const kindLabel = obs.type === "window" ? (obs.opaque ? "opaque window" : "window") : "door";
           if (obs.locked && !isDM) {
             UI.showToast(`This ${kindLabel} is locked! Only the DM can unlock or open it.`);
             return false;
           }
+          let revealedSecret = false;
+          if (isDM && obs.secret && !obs.open) {
+            obs.secret = false;
+            revealedSecret = true;
+          }
           obs.open = !obs.open;
           FogEngine.markDirty();
           const cap = kindLabel.charAt(0).toUpperCase() + kindLabel.slice(1);
-          const msg = obs.locked
-            ? `Locked ${kindLabel} ${obs.open ? "opened" : "closed"} (DM override)`
-            : `${cap} ${obs.open ? "opened" : "closed"}`;
+          const msg = revealedSecret
+            ? `Secret ${kindLabel} revealed & opened!`
+            : obs.locked
+              ? `Locked ${kindLabel} ${obs.open ? "opened" : "closed"} (DM override)`
+              : `${cap} ${obs.open ? "opened" : "closed"}`;
           UI.showToast(msg);
           UI.renderInspector();
           Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
           return true;
         },
 
@@ -2973,6 +3021,19 @@
           UI.showToast(obs.locked ? `${cap} locked (and closed)` : `${cap} unlocked`);
           UI.renderInspector();
           Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+        },
+
+        toggleDoorSecret(obs) {
+          if (!obs || (obs.type !== "door" && obs.type !== "window")) return;
+          const cap = obs.type === "window" ? "Window" : "Door";
+          obs.secret = !obs.secret;
+          if (obs.secret) obs.open = false;
+          FogEngine.markDirty();
+          UI.showToast(obs.secret ? `${cap} hidden as Secret Door (invisible on Player TV)` : `Secret ${cap} revealed to Players!`);
+          UI.renderInspector();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
         },
 
         // Snap drawing/editing points: vertex snap first (seals LoS corners), then grid corner/half-grid snap
@@ -3003,7 +3064,7 @@
           return null;
         },
 
-        hitTestDoorBadge(wx, wy) {
+        hitTestDoorBadge(wx, wy, { includeBody = false } = {}) {
           const r = Math.max(15 / State.camera.zoom, State.grid.cellSize * 0.24);
           for (let i = State.obstacles.length - 1; i >= 0; i--) {
             const obs = State.obstacles[i];
@@ -3011,6 +3072,12 @@
             const mx = (obs.x1 + obs.x2) / 2;
             const my = (obs.y1 + obs.y2) / 2;
             if (Math.hypot(wx - mx, wy - my) <= r) return obs;
+            if (includeBody && !obs.open) {
+              const bodyTol = Math.max(9 / State.camera.zoom, this.getThickness(obs) * 0.65);
+              if (Geometry.pointToSegmentDist(wx, wy, obs.x1, obs.y1, obs.x2, obs.y2) <= bodyTol) {
+                return obs;
+              }
+            }
           }
           return null;
         },
@@ -3028,11 +3095,14 @@
           }
           if (hits.length === 0) return null;
 
-          // Prioritize Door > Window > Wall when overlapping (within 2.5 screen px), then closest, then newest
+          // Prioritize covering Wall over a Door hidden beneath it (so DM can click & delete the wall to reveal the secret door!),
+          // otherwise prioritize Door > Window > Wall when overlapping (within 2.5 screen px), then closest, then newest
+          const hasCoveredPortal = hits.some(h => (h.obs.type === "door" || h.obs.type === "window") && this.isCoveredByWall(h.obs));
+          const rankFor = (obs) => (hasCoveredPortal && obs.type === "wall") ? -1 : (typeRank[obs.type] ?? 3);
           const tieBand = 2.5 / State.camera.zoom;
           hits.sort((a, b) => {
             if (Math.abs(a.d - b.d) <= tieBand) {
-              const rDiff = (typeRank[a.obs.type] ?? 3) - (typeRank[b.obs.type] ?? 3);
+              const rDiff = rankFor(a.obs) - rankFor(b.obs);
               if (rDiff !== 0) return rDiff;
               return b.idx - a.idx;
             }
@@ -3423,6 +3493,7 @@
             size: 1,
             color: "#e05a5a",
             label: "GB",
+            avatarDataUrl: BestiaryPortraits.getForName("Goblin Boss", "#e05a5a"),
             hp: 21,
             maxHp: 21,
             darkvisionFt: 60,
@@ -3438,6 +3509,7 @@
             size: 2,
             color: "#e67e22",
             label: "OG",
+            avatarDataUrl: BestiaryPortraits.getForName("Ogre", "#e67e22"),
             hp: 59,
             maxHp: 59,
             darkvisionFt: 60
@@ -3472,6 +3544,66 @@
           UI.renderInspector();
           Renderer.requestRender();
           UI.showToast(`Added ${type === "player" ? "Player" : "Monster"}: ${tok.name}`);
+        },
+
+        bestiaryOpen: false,
+        bestiaryQuery: "",
+        bestiaryCount: 1,
+
+        spawnFromBestiary(entry, count = 1) {
+          if (!entry) return;
+          const n = Math.max(1, Math.min(12, parseInt(count, 10) || 1));
+          const s = State.grid.cellSize || 70;
+          const size = Math.max(1, Math.min(4, Number(entry.size) || 1));
+          const centerW = Coords.screenToWorld(Viewport.width / 2, Viewport.height / 2);
+          const baseX = Math.max(s * size * 0.5, Math.min(State.map.width - s * size * 0.5, centerW.x));
+          const baseY = Math.max(s * size * 0.5, Math.min(State.map.height - s * size * 0.5, centerW.y));
+
+          // Spiral search for unoccupied grid cells near viewport center
+          const existingSame = State.tokens.filter(t => t.name === entry.name || t.name.startsWith(entry.name + " ")).length;
+          const spawnedIds = [];
+
+          for (let k = 0; k < n; k++) {
+            let tx = baseX, ty = baseY;
+            let found = false;
+            for (let ring = 0; ring <= 8 && !found; ring++) {
+              for (let dy = -ring; dy <= ring && !found; dy++) {
+                for (let dx = -ring; dx <= ring && !found; dx++) {
+                  if (ring > 0 && Math.abs(dx) !== ring && Math.abs(dy) !== ring) continue;
+                  const cand = Coords.snapTokenCenter(baseX + dx * s * size, baseY + dy * s * size, size);
+                  if (cand.x < s * 0.5 || cand.x > State.map.width - s * 0.5 || cand.y < s * 0.5 || cand.y > State.map.height - s * 0.5) continue;
+                  const occupied = State.tokens.some(t => Math.hypot(t.x - cand.x, t.y - cand.y) < s * Math.max(size, t.size) * 0.45);
+                  if (!occupied) { tx = cand.x; ty = cand.y; found = true; }
+                }
+              }
+            }
+            const suffix = (n > 1 || existingSame > 0) ? ` ${existingSame + k + 1}` : "";
+            const tok = this.createToken({
+              name: `${entry.name}${suffix}`,
+              type: "monster",
+              x: tx,
+              y: ty,
+              size,
+              color: entry.color || "#e05a5a",
+              label: entry.label || this.initialsFromName(entry.name),
+              avatarDataUrl: BestiaryPortraits.getForName(entry.name, entry.color || "#e05a5a"),
+              hp: entry.hp || 20,
+              maxHp: entry.hp || 20,
+              darkvisionFt: Number(entry.dv ?? 0)
+            });
+            if (tok.avatarDataUrl) this.getAvatarImage(tok.avatarDataUrl);
+            spawnedIds.push(tok.id);
+          }
+
+          SelectionManager.setSelection("tokens", spawnedIds);
+          UI.setLayer("tokens");
+          UI.setTool("select");
+          UI.renderInspector();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+          UI.showToast(n === 1
+            ? `Spawned ${entry.name} (${entry.hp} HP, ${size}×${size})`
+            : `Spawned ${n}× ${entry.name} — drag to move pack together!`);
         },
 
         getById(id) {
@@ -3524,16 +3656,200 @@
           return null;
         },
 
+        clipboard: [],
+
+        copySelected() {
+          const ids = SelectionManager.getIds("tokens");
+          if (ids.length === 0) {
+            UI.showToast("Select one or more tokens first to copy (Ctrl+C).");
+            return 0;
+          }
+          const idSet = new Set(ids);
+          const picked = State.tokens.filter(t => idSet.has(t.id));
+          if (picked.length === 0) return 0;
+          const cx = picked.reduce((sum, t) => sum + t.x, 0) / picked.length;
+          const cy = picked.reduce((sum, t) => sum + t.y, 0) / picked.length;
+          this.clipboard = picked.map(t => ({
+            ...t,
+            statuses: [...(t.statuses || [])],
+            relX: t.x - cx,
+            relY: t.y - cy
+          }));
+          UI.renderInspector();
+          UI.showToast(picked.length === 1
+            ? `Copied token "${picked[0].name}" (Ctrl+V to paste)`
+            : `Copied ${picked.length} tokens (Ctrl+V to paste anywhere or in another scene)`);
+          return picked.length;
+        },
+
+        pasteClipboard() {
+          if (!this.clipboard || this.clipboard.length === 0) {
+            UI.showToast("Clipboard is empty — select token(s) and press Ctrl+C first.");
+            return 0;
+          }
+          const s = State.grid.cellSize || 70;
+          const useCursor = State.pointer.inside && Coords.isInsideMap(State.pointer.worldX, State.pointer.worldY);
+          const anchor = useCursor
+            ? { x: State.pointer.worldX, y: State.pointer.worldY }
+            : (() => {
+                const c = Coords.screenToWorld(Viewport.width / 2, Viewport.height / 2);
+                return { x: c.x + s * 0.5, y: c.y + s * 0.5 };
+              })();
+
+          const pastedIds = [];
+          for (const src of this.clipboard) {
+            const size = Math.max(1, Math.min(4, Number(src.size) || 1));
+            let tx = anchor.x + (src.relX || 0);
+            let ty = anchor.y + (src.relY || 0);
+            tx = Math.max(s * size * 0.5, Math.min(State.map.width - s * size * 0.5, tx));
+            ty = Math.max(s * size * 0.5, Math.min(State.map.height - s * size * 0.5, ty));
+            let snapped = Coords.snapTokenCenter(tx, ty, size);
+            // If exact spot is occupied by an existing token, nudge cleanly by 1 square
+            for (let tries = 0; tries < 8; tries++) {
+              const occupied = State.tokens.some(t => Math.hypot(t.x - snapped.x, t.y - snapped.y) < s * 0.35);
+              if (!occupied) break;
+              snapped = Coords.snapTokenCenter(tx + s * ((tries % 3) + 1), ty + s * Math.floor(tries / 3), size);
+            }
+            // Smart naming: keep unique PC name if not on this scene yet; auto-number duplicates cleanly
+            const baseName = String(src.name || "Token").replace(/\s+\(Copy\)$/i, "").replace(/\s+\d+$/, "");
+            const exactExists = State.tokens.some(t => t.name === src.name);
+            let finalName = src.name;
+            if (exactExists) {
+              let num = 2;
+              while (State.tokens.some(t => t.name === `${baseName} ${num}`)) num++;
+              finalName = `${baseName} ${num}`;
+            }
+            const created = this.createToken({
+              ...src,
+              id: undefined,
+              isSample: false,
+              name: finalName,
+              x: snapped.x,
+              y: snapped.y,
+              statuses: [...(src.statuses || [])]
+            });
+            if (created.avatarDataUrl) this.getAvatarImage(created.avatarDataUrl);
+            pastedIds.push(created.id);
+          }
+
+          SelectionManager.setSelection("tokens", pastedIds);
+          UI.setLayer("tokens");
+          UI.setTool("select");
+          FogEngine.markDirty();
+          UI.renderInspector();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+          UI.showToast(pastedIds.length === 1
+            ? `Pasted token "${TokenManager.getById(pastedIds[0])?.name || "Token"}"`
+            : `Pasted ${pastedIds.length} tokens`);
+          return pastedIds.length;
+        },
+
+        resizeImageToAvatarDataUrl(img, maxDim = 256) {
+          const w = img.naturalWidth || img.width || maxDim;
+          const h = img.naturalHeight || img.height || maxDim;
+          const side = Math.min(w, h);
+          const sx = (w - side) / 2;
+          const sy = (h - side) / 2;
+          const out = Math.min(maxDim, Math.max(64, side));
+          const c = document.createElement("canvas");
+          c.width = out;
+          c.height = out;
+          const g = c.getContext("2d");
+          g.drawImage(img, sx, sy, side, side, 0, 0, out, out);
+          return c.toDataURL("image/webp", 0.86);
+        },
+
         loadAvatarFile(file, tokenId) {
           const tok = this.getById(tokenId);
-          if (!tok || !file || !file.type.startsWith("image/")) return;
+          if (!tok || !file || !file.type.startsWith("image/")) {
+            if (file) UI.showToast("Please choose a PNG, JPG, WebP, or SVG portrait image.");
+            return;
+          }
           const reader = new FileReader();
           reader.onload = (e) => {
-            tok.avatarDataUrl = e.target.result;
+            const rawUrl = e.target.result;
+            const img = new Image();
+            img.onload = () => {
+              let finalUrl = rawUrl;
+              try { finalUrl = this.resizeImageToAvatarDataUrl(img, 256); } catch (_) {}
+              tok.avatarDataUrl = finalUrl;
+              this.getAvatarImage(tok.avatarDataUrl);
+              UI.renderInspector();
+              Renderer.requestRender();
+              SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+              UI.showToast(`Updated portrait for ${tok.name}`);
+            };
+            img.onerror = () => UI.showToast("Could not decode portrait image.");
+            img.src = rawUrl;
+          };
+          reader.readAsDataURL(file);
+        },
+
+        loadAvatarUrl(rawUrl, tokenId) {
+          const tok = this.getById(tokenId);
+          const url = String(rawUrl || "").trim();
+          if (!tok || !url) return;
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => {
+            let finalUrl = url;
+            try { finalUrl = this.resizeImageToAvatarDataUrl(img, 256); } catch (_) {}
+            tok.avatarDataUrl = finalUrl;
             this.getAvatarImage(tok.avatarDataUrl);
             UI.renderInspector();
             Renderer.requestRender();
-            UI.showToast(`Updated avatar for ${tok.name}`);
+            SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+            UI.showToast(`Applied portrait URL to ${tok.name}`);
+          };
+          img.onerror = () => {
+            // Fallback without crossOrigin so remote image still renders directly
+            tok.avatarDataUrl = url;
+            this.getAvatarImage(tok.avatarDataUrl);
+            UI.renderInspector();
+            Renderer.requestRender();
+            SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+            UI.showToast(`Applied portrait URL to ${tok.name}`);
+          };
+          img.src = url;
+        },
+
+        spawnCustomPortraitToken(file, type = "monster") {
+          if (!file || !file.type.startsWith("image/")) {
+            UI.showToast("Please choose a PNG, JPG, WebP, or SVG image.");
+            return;
+          }
+          const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim() || (type === "player" ? "Hero" : "Monster");
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const rawUrl = e.target.result;
+            const img = new Image();
+            img.onload = () => {
+              let finalUrl = rawUrl;
+              try { finalUrl = this.resizeImageToAvatarDataUrl(img, 256); } catch (_) {}
+              const s = State.grid.cellSize || 70;
+              const centerW = Coords.screenToWorld(Viewport.width / 2, Viewport.height / 2);
+              const wx = Math.max(s, Math.min(State.map.width - s, centerW.x));
+              const wy = Math.max(s, Math.min(State.map.height - s, centerW.y));
+              const tok = this.createToken({
+                name: cleanName.slice(0, 28),
+                type,
+                x: wx,
+                y: wy,
+                avatarDataUrl: finalUrl,
+                brightLightFt: type === "player" ? 20 : 0,
+                dimLightFt: type === "player" ? 40 : 0
+              });
+              this.getAvatarImage(finalUrl);
+              SelectionManager.setSelection("tokens", [tok.id]);
+              UI.setLayer("tokens");
+              UI.setTool("select");
+              UI.renderInspector();
+              Renderer.requestRender();
+              SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+              UI.showToast(`Created custom portrait token: ${tok.name}`);
+            };
+            img.src = rawUrl;
           };
           reader.readAsDataURL(file);
         },
@@ -3543,6 +3859,338 @@
             if (p.bright === tok.brightLightFt && p.dim === tok.dimLightFt) return p.id;
           }
           return "custom";
+        }
+      };
+
+      /* =====================================================================
+         4B-2. PROCEDURAL 5E BESTIARY PORTRAITS (Offline SVG Fantasy Artwork)
+         ===================================================================== */
+      const BestiaryPortraits = {
+        cache: new Map(),
+
+        archetypeFor(name) {
+          const n = String(name || "").toLowerCase();
+          if (/beholder|spectator/.test(n)) return "beholder";
+          if (/mind flayer|illithid/.test(n)) return "mindflayer";
+          if (/dragon|wyrmling|drake/.test(n)) return "dragon";
+          if (/mimic/.test(n)) return "mimic";
+          if (/cube|ooze|slime|pudding/.test(n)) return "ooze";
+          if (/spider/.test(n)) return "spider";
+          if (/insect|centipede|beetle|wasp|locust/.test(n)) return "insects";
+          if (/bat|raven|crow/.test(n)) return "bats";
+          if (/broom|flying sword|rug of/.test(n)) return "construct";
+          if (/werewolf|lycanthrope/.test(n)) return "wolf";
+          if (/owlbear/.test(n)) return "owlbear";
+          if (/bear/.test(n)) return "bear";
+          if (/wolf|hound|worg/.test(n)) return "wolf";
+          if (/minotaur/.test(n)) return "minotaur";
+          if (/lich|necromancer/.test(n)) return "lich";
+          if (/vampire/.test(n)) return "vampire";
+          if (/skeleton|skeletal/.test(n)) return "skeleton";
+          if (/zombie|ghoul|ghast/.test(n)) return "zombie";
+          if (/ghost|wraith|specter|spectre|shadow|banshee/.test(n)) return "spectral";
+          if (/goblin|hobgoblin|bugbear|kobold/.test(n)) return "goblin";
+          if (/orc/.test(n)) return "orc";
+          if (/ogre|troll|giant/.test(n)) return "giant";
+          if (/animated armor|knight|guard|paladin/.test(n)) return "armor";
+          if (/golem|gargoyle/.test(n)) return "golem";
+          if (/demon|imp|fiend|devil|quasit/.test(n)) return "fiend";
+          if (/elemental/.test(n)) return "elemental";
+          if (/archmage|mage|wizard|sorcerer|warlock/.test(n)) return "mage";
+          if (/cult|acolyte|priest/.test(n)) return "cultist";
+          if (/bandit|assassin|rogue|thug|pirate|spy/.test(n)) return "bandit";
+          if (/basilisk|grick/.test(n)) return "reptile";
+          if (/shambling/.test(n)) return "plant";
+          if (/rat/.test(n)) return "rat";
+          return "commoner";
+        },
+
+        buildSvg(archetype, baseColor, name) {
+          const c = baseColor || "#c0392b";
+          const n = String(name || "").toLowerCase();
+          const eye = /frost|ghost|specter|banshee/.test(n) ? "#7dd3fc"
+            : /lich|wight|wraith|cult|mind flayer|shadow/.test(n) ? "#c084fc"
+            : /fire|demon|vampire|dragon|spider|minotaur|orc/.test(n) ? "#ff5252"
+            : /elemental|animated|golem/.test(n) ? "#38bdf8"
+            : "#facc15";
+
+          const art = {
+            goblin: `
+              <path d="M20 76 L50 68 L52 88 Z M140 76 L110 68 L108 88 Z" fill="${c}" stroke="#12141a" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M48 64 Q80 34 112 64 L106 108 Q80 128 54 108 Z" fill="${c}" stroke="#12141a" stroke-width="3"/>
+              <path d="M56 74 L74 80 M104 74 L86 80" stroke="#18120c" stroke-width="4" stroke-linecap="round"/>
+              <ellipse cx="66" cy="83" rx="7" ry="4.5" fill="${eye}"/><ellipse cx="94" cy="83" rx="7" ry="4.5" fill="${eye}"/>
+              <circle cx="67" cy="83" r="2.2" fill="#111"/><circle cx="93" cy="83" r="2.2" fill="#111"/>
+              <path d="M74 94 L80 86 L86 94 Z" fill="rgba(0,0,0,0.3)"/>
+              <path d="M62 104 Q80 116 98 104" fill="#1b0d0d" stroke="#12141a" stroke-width="2.5"/>
+              <path d="M66 105 L70 112 L74 106 M86 106 L90 112 L94 105" fill="#f8fafc"/>
+            `,
+            orc: `
+              <path d="M40 126 Q80 105 120 126 L128 156 L32 156 Z" fill="#2c241d"/>
+              <path d="M46 56 Q80 32 114 56 L112 112 Q80 130 48 112 Z" fill="${c}" stroke="#111" stroke-width="3"/>
+              <path d="M54 70 L76 76 M106 70 L84 76" stroke="#1a120b" stroke-width="5" stroke-linecap="round"/>
+              <circle cx="66" cy="81" r="5" fill="${eye}"/><circle cx="94" cy="81" r="5" fill="${eye}"/>
+              <path d="M58 104 Q80 110 102 104" stroke="#111" stroke-width="4" fill="none"/>
+              <path d="M62 108 L57 92 L68 104 Z M98 108 L103 92 L92 104 Z" fill="#f1e9d2" stroke="#111" stroke-width="2"/>
+            `,
+            skeleton: `
+              <path d="M46 72 C46 38 114 38 114 72 C114 90 104 98 102 112 L96 124 L64 124 L58 112 C56 98 46 90 46 72 Z" fill="#e2e8f0" stroke="#1e293b" stroke-width="3"/>
+              <ellipse cx="66" cy="78" rx="11" ry="12" fill="#0f172a"/><ellipse cx="94" cy="78" rx="11" ry="12" fill="#0f172a"/>
+              <circle cx="66" cy="78" r="3.5" fill="${eye}"/><circle cx="94" cy="78" r="3.5" fill="${eye}"/>
+              <path d="M80 88 L74 100 L86 100 Z" fill="#0f172a"/>
+              <path d="M65 110 L95 110 M70 108 L70 120 M77 108 L77 121 M83 108 L83 121 M90 108 L90 120" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round"/>
+            `,
+            zombie: `
+              <path d="M48 64 Q80 34 112 64 L108 114 Q80 132 52 114 Z" fill="${c}" stroke="#121614" stroke-width="3"/>
+              <ellipse cx="65" cy="78" rx="9" ry="7" fill="#1a221c"/><ellipse cx="95" cy="80" rx="8" ry="6" fill="#1a221c"/>
+              <circle cx="65" cy="78" r="3.2" fill="${eye}"/><circle cx="95" cy="80" r="2.6" fill="${eye}"/>
+              <path d="M58 102 Q80 122 102 102 Q80 96 58 102 Z" fill="#2b0f14" stroke="#111" stroke-width="2"/>
+              <path d="M65 101 L68 109 M75 100 L76 108 M86 100 L85 108 M94 102 L92 109" stroke="#d9d2b8" stroke-width="2.5"/>
+              <path d="M88 52 L98 66" stroke="#3f1d24" stroke-width="3" stroke-linecap="round"/>
+            `,
+            spectral: `
+              <path d="M34 148 Q42 82 54 52 Q80 26 106 52 Q118 82 126 148 Q105 132 80 144 Q55 132 34 148 Z" fill="${c}" fill-opacity="0.72" stroke="#e2e8f0" stroke-opacity="0.45" stroke-width="2.5"/>
+              <path d="M54 66 Q80 42 106 66 Q102 108 80 116 Q58 108 54 66 Z" fill="#0b1020"/>
+              <ellipse cx="68" cy="80" rx="6" ry="3.8" fill="${eye}"/><ellipse cx="92" cy="80" rx="6" ry="3.8" fill="${eye}"/>
+              <ellipse cx="80" cy="100" rx="7" ry="10" fill="${eye}" fill-opacity="0.35"/>
+            `,
+            vampire: `
+              <path d="M24 148 L44 58 L80 98 L116 58 L136 148 Z" fill="#3b0a12" stroke="#140407" stroke-width="3"/>
+              <path d="M52 60 Q80 34 108 60 L104 108 Q80 126 56 108 Z" fill="#e2d9dc" stroke="#1e1418" stroke-width="2.5"/>
+              <path d="M50 62 Q80 42 110 62 Q94 42 80 54 Q66 42 50 62 Z" fill="#141118"/>
+              <ellipse cx="67" cy="78" rx="6" ry="3.2" fill="${eye}"/><ellipse cx="93" cy="78" rx="6" ry="3.2" fill="${eye}"/>
+              <path d="M68 100 Q80 106 92 100" stroke="#4c0519" stroke-width="2.5" fill="none"/>
+              <path d="M71 101 L73 111 L76 102 M89 101 L87 111 L84 102" fill="#ffffff"/>
+            `,
+            lich: `
+              <path d="M44 56 L56 26 L68 48 L80 20 L92 48 L104 26 L116 56 Z" fill="#d99b38" stroke="#1e1226" stroke-width="2.5"/>
+              <path d="M50 60 Q80 44 110 60 L104 112 Q80 128 56 112 Z" fill="#cbd5e1" stroke="#1e1226" stroke-width="3"/>
+              <ellipse cx="67" cy="78" rx="10" ry="9" fill="#0f071a"/><ellipse cx="93" cy="78" rx="10" ry="9" fill="#0f071a"/>
+              <circle cx="67" cy="78" r="4.2" fill="${eye}"/><circle cx="93" cy="78" r="4.2" fill="${eye}"/>
+              <path d="M68 108 L92 108 M73 105 L73 116 M80 105 L80 117 M87 105 L87 116" stroke="#1e1226" stroke-width="2.5"/>
+            `,
+            giant: `
+              <path d="M24 148 Q80 102 136 148 Z" fill="#2b211a"/>
+              <path d="M44 54 Q80 28 116 54 L114 116 Q80 134 46 116 Z" fill="${c}" stroke="#120e0b" stroke-width="3.5"/>
+              <path d="M52 68 L108 68" stroke="#1a120b" stroke-width="6" stroke-linecap="round"/>
+              <circle cx="65" cy="79" r="5" fill="${eye}"/><circle cx="95" cy="79" r="5" fill="${eye}"/>
+              <path d="M62 106 Q80 100 98 106" stroke="#140d08" stroke-width="4" fill="none"/>
+              <path d="M64 105 L61 95 L69 104 M96 105 L99 95 L91 104" fill="#f5ead4"/>
+            `,
+            minotaur: `
+              <path d="M48 64 C20 56 16 28 34 18 C28 34 38 46 56 52 Z M112 64 C140 56 144 28 126 18 C132 34 122 46 104 52 Z" fill="#e5d9c3" stroke="#18120c" stroke-width="3"/>
+              <path d="M48 58 Q80 38 112 58 L106 116 Q80 132 54 116 Z" fill="${c}" stroke="#140c09" stroke-width="3"/>
+              <circle cx="65" cy="76" r="5" fill="${eye}"/><circle cx="95" cy="76" r="5" fill="${eye}"/>
+              <ellipse cx="80" cy="108" rx="22" ry="14" fill="#3b1d18" stroke="#140c09" stroke-width="2.5"/>
+              <circle cx="71" cy="106" r="3.5" fill="#111"/><circle cx="89" cy="106" r="3.5" fill="#111"/>
+              <circle cx="80" cy="121" r="8" fill="none" stroke="#eab308" stroke-width="3.5"/>
+            `,
+            dragon: `
+              <path d="M52 54 L26 20 L66 44 Z M108 54 L134 20 L94 44 Z" fill="#e2d4b7" stroke="#1a0d0a" stroke-width="2.5"/>
+              <path d="M42 66 Q80 34 118 66 L108 116 L80 134 L52 116 Z" fill="${c}" stroke="#160a08" stroke-width="3"/>
+              <path d="M56 74 L74 82 L58 86 Z M104 74 L86 82 L102 86 Z" fill="${eye}"/>
+              <path d="M64 78 L64 84 M96 78 L96 84" stroke="#111" stroke-width="2"/>
+              <path d="M66 106 L80 116 L94 106" fill="none" stroke="#160a08" stroke-width="3"/>
+              <path d="M68 109 L71 118 L75 112 M92 109 L89 118 L85 112" fill="#f8fafc"/>
+              <circle cx="71" cy="96" r="2.5" fill="#160a08"/><circle cx="89" cy="96" r="2.5" fill="#160a08"/>
+            `,
+            beholder: `
+              <path d="M80 42 Q80 18 68 18 M54 50 Q30 32 24 44 M106 50 Q130 32 136 44 M44 74 Q18 76 18 92 M116 74 Q142 76 142 92 M66 44 Q52 18 42 22" stroke="${c}" stroke-width="7" stroke-linecap="round" fill="none"/>
+              <circle cx="68" cy="18" r="5.5" fill="${eye}" stroke="#111" stroke-width="1.5"/>
+              <circle cx="24" cy="44" r="5.5" fill="${eye}" stroke="#111" stroke-width="1.5"/>
+              <circle cx="136" cy="44" r="5.5" fill="${eye}" stroke="#111" stroke-width="1.5"/>
+              <circle cx="18" cy="92" r="5" fill="${eye}" stroke="#111" stroke-width="1.5"/>
+              <circle cx="142" cy="92" r="5" fill="${eye}" stroke="#111" stroke-width="1.5"/>
+              <circle cx="42" cy="22" r="5" fill="${eye}" stroke="#111" stroke-width="1.5"/>
+              <circle cx="80" cy="86" r="42" fill="${c}" stroke="#190a24" stroke-width="3.5"/>
+              <circle cx="80" cy="76" r="20" fill="#fef9c3" stroke="#190a24" stroke-width="2.5"/>
+              <circle cx="80" cy="76" r="11" fill="#eab308"/>
+              <ellipse cx="80" cy="76" rx="3.5" ry="10" fill="#111"/>
+              <path d="M54 106 Q80 124 106 106 Q80 112 54 106 Z" fill="#1f0710" stroke="#111" stroke-width="2"/>
+              <path d="M62 108 L66 116 L70 109 M75 110 L80 118 L85 110 M90 109 L94 116 L98 108" fill="#ffffff"/>
+            `,
+            mindflayer: `
+              <path d="M44 64 C44 26 116 26 116 64 C116 86 104 98 98 102 L62 102 C56 98 44 86 44 64 Z" fill="${c}" stroke="#1a0d2e" stroke-width="3"/>
+              <ellipse cx="66" cy="74" rx="7" ry="4.5" fill="#ffffff"/><ellipse cx="94" cy="74" rx="7" ry="4.5" fill="#ffffff"/>
+              <path d="M64 98 C54 118 42 126 48 144 M74 100 C70 124 64 134 68 148 M86 100 C90 124 96 134 92 148 M96 98 C106 118 118 126 112 144" stroke="${c}" stroke-width="8" stroke-linecap="round" fill="none"/>
+              <path d="M64 98 C54 118 42 126 48 144 M74 100 C70 124 64 134 68 148 M86 100 C90 124 96 134 92 148 M96 98 C106 118 118 126 112 144" stroke="#1a0d2e" stroke-width="2" stroke-linecap="round" fill="none"/>
+            `,
+            spider: `
+              <path d="M54 74 L22 44 M50 86 L16 84 M54 98 L24 126 M106 74 L138 44 M110 86 L144 84 M106 98 L136 126" stroke="#1e293b" stroke-width="6" stroke-linecap="round"/>
+              <ellipse cx="80" cy="64" rx="28" ry="24" fill="#1e293b" stroke="#090d14" stroke-width="3"/>
+              <ellipse cx="80" cy="96" rx="22" ry="20" fill="${c}" stroke="#090d14" stroke-width="3"/>
+              <circle cx="71" cy="94" r="4" fill="${eye}"/><circle cx="89" cy="94" r="4" fill="${eye}"/>
+              <circle cx="63" cy="98" r="2.8" fill="${eye}"/><circle cx="97" cy="98" r="2.8" fill="${eye}"/>
+              <circle cx="75" cy="102" r="2.4" fill="${eye}"/><circle cx="85" cy="102" r="2.4" fill="${eye}"/>
+              <path d="M68 112 L74 126 M92 112 L86 126" stroke="#cbd5e1" stroke-width="3.5" stroke-linecap="round"/>
+            `,
+            insects: `
+              <g fill="#1c1917" stroke="${c}" stroke-width="2">
+                <ellipse cx="52" cy="54" rx="14" ry="8" transform="rotate(-28 52 54)"/>
+                <ellipse cx="106" cy="58" rx="14" ry="8" transform="rotate(32 106 58)"/>
+                <ellipse cx="80" cy="84" rx="18" ry="10" transform="rotate(-10 80 84)"/>
+                <ellipse cx="52" cy="108" rx="13" ry="7.5" transform="rotate(24 52 108)"/>
+                <ellipse cx="108" cy="106" rx="13" ry="7.5" transform="rotate(-24 108 106)"/>
+              </g>
+              <g stroke="${c}" stroke-width="2" stroke-linecap="round">
+                <path d="M40 46 L28 38 M64 48 L74 36 M94 50 L86 36 M118 52 L130 42 M66 84 L54 74 M96 82 L110 74 M42 112 L28 118 M118 112 L132 118"/>
+              </g>
+              <circle cx="72" cy="83" r="2.5" fill="${eye}"/><circle cx="88" cy="82" r="2.5" fill="${eye}"/>
+              <circle cx="48" cy="52" r="2" fill="${eye}"/><circle cx="110" cy="56" r="2" fill="${eye}"/>
+              <circle cx="50" cy="108" r="2" fill="${eye}"/><circle cx="108" cy="104" r="2" fill="${eye}"/>
+            `,
+            bats: `
+              <path d="M22 60 Q40 42 54 58 Q68 42 86 60 Q68 62 54 70 Q40 62 22 60 Z" fill="#1e1b2e" stroke="${c}" stroke-width="2"/>
+              <path d="M74 44 Q92 26 106 42 Q120 26 138 44 Q120 46 106 54 Q92 46 74 44 Z" fill="#1e1b2e" stroke="${c}" stroke-width="2"/>
+              <path d="M40 100 Q62 76 80 96 Q98 76 120 100 Q98 102 80 114 Q62 102 40 100 Z" fill="#1e1b2e" stroke="${c}" stroke-width="2.5"/>
+              <circle cx="75" cy="98" r="2.5" fill="${eye}"/><circle cx="85" cy="98" r="2.5" fill="${eye}"/>
+              <circle cx="51" cy="59" r="2" fill="${eye}"/><circle cx="57" cy="59" r="2" fill="${eye}"/>
+              <circle cx="103" cy="43" r="2" fill="${eye}"/><circle cx="109" cy="43" r="2" fill="${eye}"/>
+            `,
+            construct: `
+              <path d="M36 124 L118 32" stroke="#b45309" stroke-width="11" stroke-linecap="round"/>
+              <path d="M36 124 L118 32" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
+              <path d="M24 114 L52 138 L22 146 Z" fill="${c}" stroke="#1c140d" stroke-width="2.5"/>
+              <circle cx="80" cy="76" r="26" fill="none" stroke="#c084fc" stroke-width="2.5" stroke-dasharray="6 5"/>
+              <circle cx="118" cy="32" r="8" fill="#c084fc" fill-opacity="0.7"/>
+            `,
+            wolf: `
+              <path d="M44 70 L38 26 L68 50 Z M116 70 L122 26 L92 50 Z" fill="${c}" stroke="#14171c" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M44 68 Q80 42 116 68 L108 114 L80 130 L52 114 Z" fill="${c}" stroke="#14171c" stroke-width="3"/>
+              <path d="M58 76 L72 82 L60 85 Z M102 76 L88 82 L100 85 Z" fill="${eye}"/>
+              <path d="M68 106 L80 96 L92 106 L80 116 Z" fill="#1a1d24"/>
+              <path d="M66 116 Q80 124 94 116" stroke="#111" stroke-width="2.5" fill="none"/>
+            `,
+            owlbear: `
+              <path d="M44 58 L28 32 L64 46 Z M116 58 L132 32 L96 46 Z" fill="${c}" stroke="#1a1208" stroke-width="3"/>
+              <circle cx="80" cy="84" r="40" fill="${c}" stroke="#1a1208" stroke-width="3"/>
+              <circle cx="64" cy="78" r="13" fill="#fef3c7" stroke="#1a1208" stroke-width="2.5"/>
+              <circle cx="96" cy="78" r="13" fill="#fef3c7" stroke="#1a1208" stroke-width="2.5"/>
+              <circle cx="64" cy="78" r="6" fill="#d97706"/><circle cx="96" cy="78" r="6" fill="#d97706"/>
+              <circle cx="64" cy="78" r="3" fill="#111"/><circle cx="96" cy="78" r="3" fill="#111"/>
+              <path d="M72 88 L88 88 L80 112 Z" fill="#f59e0b" stroke="#1a1208" stroke-width="2.5" stroke-linejoin="round"/>
+            `,
+            bear: `
+              <circle cx="46" cy="48" r="15" fill="${c}" stroke="#160f0a" stroke-width="3"/>
+              <circle cx="114" cy="48" r="15" fill="${c}" stroke="#160f0a" stroke-width="3"/>
+              <circle cx="80" cy="86" r="40" fill="${c}" stroke="#160f0a" stroke-width="3"/>
+              <circle cx="65" cy="76" r="4.5" fill="${eye}"/><circle cx="95" cy="76" r="4.5" fill="${eye}"/>
+              <ellipse cx="80" cy="100" rx="18" ry="14" fill="#a1887f"/>
+              <ellipse cx="80" cy="94" rx="8" ry="5.5" fill="#1a120d"/>
+              <path d="M70 106 Q80 112 90 106" stroke="#1a120d" stroke-width="2.5" fill="none"/>
+            `,
+            ooze: `
+              <rect x="34" y="36" width="92" height="90" rx="16" fill="${c}" fill-opacity="0.72" stroke="#5eead4" stroke-width="3"/>
+              <circle cx="56" cy="60" r="7" fill="rgba(255,255,255,0.35)"/>
+              <circle cx="106" cy="54" r="5" fill="rgba(255,255,255,0.3)"/>
+              <circle cx="102" cy="106" r="8" fill="rgba(255,255,255,0.28)"/>
+              <circle cx="76" cy="84" r="16" fill="#e2e8f0" fill-opacity="0.88" stroke="#0f172a" stroke-width="2"/>
+              <circle cx="71" cy="82" r="3.5" fill="#0f172a"/><circle cx="82" cy="82" r="3.5" fill="#0f172a"/>
+              <path d="M70 96 L82 96" stroke="#0f172a" stroke-width="2"/>
+            `,
+            mimic: `
+              <rect x="30" y="42" width="100" height="36" rx="10" fill="${c}" stroke="#1c1108" stroke-width="3"/>
+              <rect x="30" y="92" width="100" height="36" rx="6" fill="${c}" stroke="#1c1108" stroke-width="3"/>
+              <rect x="32" y="72" width="96" height="26" fill="#3b0720"/>
+              <path d="M38 74 L46 86 L54 74 L62 86 L70 74 L78 86 L86 74 L94 86 L102 74 L110 86 L118 74" fill="#f8fafc"/>
+              <path d="M44 96 L52 84 L60 96 L68 84 L76 96 L84 84 L92 96 L100 84 L108 96" fill="#f8fafc"/>
+              <path d="M76 86 Q96 98 112 118" stroke="#c026d3" stroke-width="8" stroke-linecap="round" fill="none"/>
+              <circle cx="56" cy="58" r="5.5" fill="${eye}"/><circle cx="80" cy="54" r="6" fill="${eye}"/><circle cx="104" cy="58" r="5.5" fill="${eye}"/>
+            `,
+            armor: `
+              <path d="M46 66 Q80 28 114 66 L110 116 L80 132 L50 116 Z" fill="#94a3b8" stroke="#1e293b" stroke-width="3.5"/>
+              <path d="M80 34 L80 130" stroke="#475569" stroke-width="3"/>
+              <path d="M52 78 L108 78 L102 88 L58 88 Z" fill="#0f172a"/>
+              <path d="M62 83 L98 83" stroke="${eye}" stroke-width="3.5" stroke-linecap="round"/>
+              <path d="M64 102 L72 102 M88 102 L96 102 M66 110 L74 110 M86 110 L94 110" stroke="#1e293b" stroke-width="2.5"/>
+            `,
+            golem: `
+              <path d="M44 50 L62 34 L98 34 L116 50 L112 118 L80 132 L48 118 Z" fill="${c}" stroke="#1e293b" stroke-width="3.5"/>
+              <path d="M66 36 L74 62 L60 72 M98 92 L84 104 L92 124" stroke="${eye}" stroke-width="2.2" fill="none" stroke-opacity="0.8"/>
+              <rect x="56" y="72" width="16" height="8" rx="2" fill="${eye}"/>
+              <rect x="88" y="72" width="16" height="8" rx="2" fill="${eye}"/>
+              <path d="M62 106 L98 106" stroke="#1e293b" stroke-width="4"/>
+            `,
+            fiend: `
+              <path d="M52 54 C26 42 24 18 46 22 C38 34 46 42 60 48 Z M108 54 C134 42 136 18 114 22 C122 34 114 42 100 48 Z" fill="#2b1114" stroke="#111" stroke-width="2.5"/>
+              <path d="M48 60 Q80 36 112 60 L106 114 L80 130 L54 114 Z" fill="${c}" stroke="#1a0608" stroke-width="3"/>
+              <path d="M58 76 L74 82 L60 86 Z M102 76 L86 82 L100 86 Z" fill="${eye}"/>
+              <path d="M64 106 Q80 116 96 106" stroke="#1a0608" stroke-width="3" fill="none"/>
+              <path d="M68 107 L71 115 L74 108 M92 107 L89 115 L86 108" fill="#fef08a"/>
+            `,
+            elemental: `
+              <path d="M80 18 Q112 48 106 80 Q126 100 104 130 Q80 144 56 130 Q34 100 54 80 Q48 48 80 18 Z" fill="${c}" stroke="#fef08a" stroke-width="2.5"/>
+              <path d="M80 42 Q100 66 96 92 Q80 118 64 92 Q60 66 80 42 Z" fill="#fde047" fill-opacity="0.55"/>
+              <ellipse cx="68" cy="78" rx="6" ry="4" fill="#ffffff"/><ellipse cx="92" cy="78" rx="6" ry="4" fill="#ffffff"/>
+            `,
+            mage: `
+              <path d="M28 66 L80 16 L132 66 Q80 78 28 66 Z" fill="${c}" stroke="#0f172a" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M54 70 L106 70 L102 114 Q80 130 58 114 Z" fill="#1e293b"/>
+              <circle cx="68" cy="86" r="4.5" fill="${eye}"/><circle cx="92" cy="86" r="4.5" fill="${eye}"/>
+              <path d="M80 34 L84 44 L94 44 L86 50 L89 60 L80 54 L71 60 L74 50 L66 44 L76 44 Z" fill="#facc15"/>
+            `,
+            cultist: `
+              <path d="M36 138 Q44 52 80 28 Q116 52 124 138 Z" fill="${c}" stroke="#1a0c24" stroke-width="3"/>
+              <path d="M54 72 Q80 48 106 72 Q102 112 80 120 Q58 112 54 72 Z" fill="#11081a"/>
+              <circle cx="68" cy="84" r="4.2" fill="${eye}"/><circle cx="92" cy="84" r="4.2" fill="${eye}"/>
+              <path d="M80 124 L80 144 M72 132 L88 132" stroke="#d99b38" stroke-width="3" stroke-linecap="round"/>
+            `,
+            bandit: `
+              <path d="M46 64 Q80 30 114 64 L110 116 Q80 132 50 116 Z" fill="#d4a373" stroke="#1c1410" stroke-width="3"/>
+              <path d="M44 66 Q80 42 116 66 L112 52 Q80 28 48 52 Z" fill="${c}" stroke="#1c1410" stroke-width="2.5"/>
+              <path d="M48 92 Q80 84 112 92 L108 118 Q80 132 52 118 Z" fill="#1f242d" stroke="#111" stroke-width="2"/>
+              <circle cx="66" cy="78" r="4.2" fill="#111"/><circle cx="94" cy="78" r="4.2" fill="#111"/>
+              <path d="M56 72 L74 75 M104 72 L86 75" stroke="#1c1410" stroke-width="3" stroke-linecap="round"/>
+            `,
+            reptile: `
+              <path d="M44 64 Q80 34 116 64 L108 118 Q80 134 52 118 Z" fill="${c}" stroke="#0d1f1a" stroke-width="3"/>
+              <path d="M60 44 L68 24 L76 42 L84 22 L92 42 L100 26 L104 46" fill="#eab308" stroke="#0d1f1a" stroke-width="2"/>
+              <ellipse cx="64" cy="78" rx="8" ry="5" fill="${eye}"/><ellipse cx="96" cy="78" rx="8" ry="5" fill="${eye}"/>
+              <path d="M64 73 L64 83 M96 73 L96 83" stroke="#111" stroke-width="2.5"/>
+              <path d="M60 106 Q80 118 100 106" stroke="#0d1f1a" stroke-width="3" fill="none"/>
+            `,
+            plant: `
+              <circle cx="80" cy="84" r="44" fill="${c}" stroke="#0d2614" stroke-width="3.5"/>
+              <path d="M44 64 Q80 44 116 68 M40 96 Q80 78 120 100 M56 44 Q64 84 52 124 M104 46 Q94 86 108 122" stroke="#14532d" stroke-width="5" fill="none" stroke-linecap="round"/>
+              <circle cx="65" cy="78" r="5" fill="${eye}"/><circle cx="95" cy="78" r="5" fill="${eye}"/>
+            `,
+            rat: `
+              <circle cx="48" cy="52" r="16" fill="${c}" stroke="#1c1512" stroke-width="3"/>
+              <circle cx="112" cy="52" r="16" fill="${c}" stroke="#1c1512" stroke-width="3"/>
+              <path d="M48 66 Q80 44 112 66 L96 118 Q80 132 64 118 Z" fill="${c}" stroke="#1c1512" stroke-width="3"/>
+              <circle cx="67" cy="80" r="4.5" fill="${eye}"/><circle cx="93" cy="80" r="4.5" fill="${eye}"/>
+              <circle cx="80" cy="116" r="5" fill="#f472b6"/>
+              <path d="M62 108 L34 102 M62 114 L34 118 M98 108 L126 102 M98 114 L126 118" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
+            `,
+            commoner: `
+              <path d="M36 146 Q80 104 124 146 Z" fill="${c}" stroke="#111827" stroke-width="3"/>
+              <circle cx="80" cy="74" r="28" fill="#e5c29f" stroke="#111827" stroke-width="3"/>
+              <path d="M52 70 Q80 34 108 70 Q94 52 80 54 Q66 52 52 70 Z" fill="#4a3728"/>
+              <circle cx="70" cy="76" r="3.2" fill="#111827"/><circle cx="90" cy="76" r="3.2" fill="#111827"/>
+              <path d="M72 90 Q80 96 88 90" stroke="#7c4a32" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            `
+          };
+
+          const body = art[archetype] || art.commoner;
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">` +
+            `<defs><radialGradient id="bg" cx="50%" cy="42%" r="60%">` +
+            `<stop offset="0%" stop-color="${c}" stop-opacity="0.48"/>` +
+            `<stop offset="100%" stop-color="#0e1118" stop-opacity="1"/>` +
+            `</radialGradient></defs>` +
+            `<rect width="160" height="160" fill="#0e1118"/>` +
+            `<rect width="160" height="160" fill="url(#bg)"/>` +
+            body +
+            `</svg>`;
+          return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+        },
+
+        getForName(name, baseColor = "#e05a5a") {
+          const arch = this.archetypeFor(name);
+          const key = `${arch}|${baseColor}|${String(name || "").toLowerCase()}`;
+          if (this.cache.has(key)) return this.cache.get(key);
+          const url = this.buildSvg(arch, baseColor, name);
+          this.cache.set(key, url);
+          return url;
         }
       };
 
@@ -4128,7 +4776,12 @@
             if (pcs) parts.push(`${pcs} PC${pcs > 1 ? "s" : ""}`);
             if (npcs) parts.push(`${npcs} Monster${npcs > 1 ? "s" : ""}`);
             breakdown = parts.join(" · ");
-            extraBtns = `<button class="btn" id="btn-multi-dup-tokens">Duplicate (${ids.length})</button>`;
+            extraBtns = `
+              <div class="btn-row">
+                <button class="btn" id="btn-multi-copy-tokens">Copy (Ctrl+C)</button>
+                <button class="btn" id="btn-multi-dup-tokens">Duplicate (${ids.length})</button>
+              </div>
+            `;
           } else if (layer === "walls") {
             const selObs = State.obstacles.filter(o => idSet.has(o.id));
             const wCnt = selObs.filter(o => o.type === "wall").length;
@@ -4189,6 +4842,8 @@
               Renderer.requestRender();
             });
           }
+          const copyTok = document.getElementById("btn-multi-copy-tokens");
+          if (copyTok) copyTok.addEventListener("click", () => TokenManager.copySelected());
           const dupTok = document.getElementById("btn-multi-dup-tokens");
           if (dupTok) dupTok.addEventListener("click", () => this.duplicateSelectedTokens());
           const pOpen = document.getElementById("btn-multi-portals-open");
@@ -4309,11 +4964,12 @@
             tc.restore();
 
             const ec = eraseTarget._ctx;
+            const er = r + 2;
             ec.save();
             ec.globalCompositeOperation = "destination-out";
             ec.strokeStyle = "#000000";
             ec.fillStyle = "#000000";
-            ec.lineWidth = r * 2;
+            ec.lineWidth = er * 2;
             ec.lineCap = "round";
             ec.lineJoin = "round";
             ec.beginPath();
@@ -4321,7 +4977,7 @@
             ec.lineTo(wx2 * s, wy2 * s);
             ec.stroke();
             ec.beginPath();
-            ec.arc(wx2 * s, wy2 * s, r, 0, Math.PI * 2);
+            ec.arc(wx2 * s, wy2 * s, er, 0, Math.PI * 2);
             ec.fill();
             ec.restore();
           };
@@ -4414,6 +5070,8 @@
           const s = this.scale;
           const pxPerFt = (State.grid.cellSize || 70) / 5;
           const isDarkness = State.lighting.globalMode === "darkness";
+          const isDim = State.lighting.globalMode === "dim";
+          const usesLights = isDarkness || isDim;
           const segs = Raycaster.getSightBlockingSegments();
 
           // Clear dynamic per-update masks
@@ -4465,11 +5123,17 @@
             }
           }
 
-          // 2. Build Shared Illumination Map (in Darkness mode) from ALL Token lights + Map Light Fixtures
-          if (isDarkness) {
+          // 2. Build Shared Illumination Map (in Dim or Darkness mode) from ALL Token lights + Map Light Fixtures
+          if (usesLights) {
             const bCtx = this.brightLightCanvas._ctx;
             const dCtx = this.dimLightCanvas._ctx;
             const tCtx = this.lightTintCanvas._ctx;
+
+            // Global Dim Light bathes the entire scene in 5e Dim Light (Darkvision sees it as Bright; torches still brighten!)
+            if (isDim) {
+              dCtx.fillStyle = "#ffffff";
+              dCtx.fillRect(0, 0, W, H);
+            }
 
             const lightEmitters = [];
             // Token-carried light sources (players OR monsters carrying torches!)
@@ -4528,11 +5192,11 @@
           const adCtx = this.activeDimCanvas._ctx;
           const dvCtx = this.activeDarkvisionCanvas._ctx;
 
-          if (!isDarkness) {
+          if (!usesLights) {
             // Global Bright Light: all player LoS sees full color
             acCtx.drawImage(this.playerLoSCanvas, 0, 0);
           } else {
-            // Global Darkness:
+            // Global Dim Light or Global Darkness:
             // (a) Bright Color = (playerLoS ∩ brightLight) ∪ (darkvisionLoS ∩ dimLight)
             // First: playerLoS ∩ brightLight
             acCtx.save();
@@ -4625,11 +5289,13 @@
           dmCtx.drawImage(this.effectiveExploredCanvas, 0, 0);
 
           // Dim Light & Darkvision punch out mostly
-          if (isDarkness) {
+          if (usesLights) {
             dmCtx.globalAlpha = 0.72;
             dmCtx.drawImage(this.activeDimCanvas, 0, 0);
-            dmCtx.globalAlpha = 0.80;
-            dmCtx.drawImage(this.activeDarkvisionCanvas, 0, 0);
+            if (isDarkness) {
+              dmCtx.globalAlpha = 0.80;
+              dmCtx.drawImage(this.activeDarkvisionCanvas, 0, 0);
+            }
           }
 
           // Active Bright Vision & DM Reveal Map are 100% clear
@@ -4650,17 +5316,8 @@
             dmCtx.drawImage(this.tempCanvas, 0, 0);
           }
 
-          // Tint DM-Drawn Fog distinctly so DM sees manually hidden zones
-          dmCtx.globalCompositeOperation = "source-over";
-          dmCtx.globalAlpha = 0.65;
-          this.clearCanvas(this.tempCanvas);
-          tCtx2.save();
-          tCtx2.fillStyle = "#1c0e2e";
-          tCtx2.fillRect(0, 0, W, H);
-          tCtx2.globalCompositeOperation = "destination-in";
-          tCtx2.drawImage(this.dmHideCanvas, 0, 0);
-          tCtx2.restore();
-          dmCtx.drawImage(this.tempCanvas, 0, 0);
+          // DM-Drawn Fog already restores clean Unexplored Fog shading (and pitch black on Player TV)
+          // without stacking an intrusive opaque purple stain over the DM's map.
           dmCtx.restore();
 
           // 8. Cache O(1) alpha lookup arrays for Token & Door/Window visibility filtering
@@ -4710,22 +5367,22 @@
         },
 
         // Check whether a door/window is discovered in Player POV (hides unexplored doors/windows!)
+        // Only samples interior points (never corner endpoints x1/y1 or x2/y2) so doors behind walls
+        // that merely share a wall corner NEVER leak through Fog of War!
         getPortalVisibility(obs) {
           if (!State.lighting.enabled) return "color";
-          const pts = [
-            [(obs.x1 + obs.x2) / 2, (obs.y1 + obs.y2) / 2],
-            [obs.x1, obs.y1],
-            [obs.x2, obs.y2]
-          ];
-          // Sample slightly on both sides of the door/window perpendicular normal so closed doors are visible!
           const dx = obs.x2 - obs.x1;
           const dy = obs.y2 - obs.y1;
           const len = Math.hypot(dx, dy) || 1;
-          const nx = (-dy / len) * 6;
-          const ny = (dx / len) * 6;
-          const mx = (obs.x1 + obs.x2) / 2;
-          const my = (obs.y1 + obs.y2) / 2;
-          pts.push([mx + nx, my + ny], [mx - nx, my - ny]);
+          const nx = (-dy / len) * 3.5;
+          const ny = (dx / len) * 3.5;
+
+          const pts = [];
+          for (const t of [0.35, 0.5, 0.65]) {
+            const px = obs.x1 + dx * t;
+            const py = obs.y1 + dy * t;
+            pts.push([px, py], [px + nx, py + ny], [px - nx, py - ny]);
+          }
 
           let best = "unexplored";
           const rank = { unexplored: 0, explored: 1, darkvision: 2, color: 3 };
@@ -4745,6 +5402,8 @@
           const W = this.width;
           const H = this.height;
           const isDarkness = State.lighting.globalMode === "darkness";
+          const isDim = State.lighting.globalMode === "dim";
+          const usesLights = isDarkness || isDim;
           const pCtx = this.playerCompositeCanvas._ctx;
           const tCtx2 = this.tempCanvas._ctx;
 
@@ -4785,13 +5444,13 @@
             pCtx.drawImage(this.tempCanvas, 0, 0);
           }
 
-          // Tier 3B: Dim Light Color (in Darkness)
-          if (isDarkness) {
+          // Tier 3B: Dim Light Color (in Dim or Darkness mode)
+          if (usesLights) {
             this.clearCanvas(this.tempCanvas);
             tCtx2.save();
             tCtx2.globalCompositeOperation = "source-over";
             tCtx2.drawImage(State.map.image, 0, 0, W, H);
-            tCtx2.fillStyle = "rgba(8, 10, 18, 0.44)";
+            tCtx2.fillStyle = isDim ? "rgba(10, 14, 28, 0.36)" : "rgba(8, 10, 18, 0.44)";
             tCtx2.fillRect(0, 0, W, H);
             tCtx2.globalCompositeOperation = "destination-in";
             tCtx2.drawImage(this.activeDimCanvas, 0, 0);
@@ -4804,7 +5463,7 @@
           tCtx2.save();
           tCtx2.globalCompositeOperation = "source-over";
           tCtx2.drawImage(State.map.image, 0, 0, W, H);
-          if (isDarkness) {
+          if (usesLights) {
             tCtx2.globalCompositeOperation = "lighter";
             tCtx2.drawImage(this.lightTintCanvas, 0, 0);
           }
@@ -4812,6 +5471,21 @@
           tCtx2.drawImage(this.activeColorCanvas, 0, 0);
           tCtx2.restore();
           pCtx.drawImage(this.tempCanvas, 0, 0);
+
+          // Optional Global Ambient Mood Tint (masked to explored/visible areas so Unexplored stays pitch black)
+          if (State.lighting.ambientTint) {
+            this.clearCanvas(this.tempCanvas);
+            tCtx2.save();
+            tCtx2.globalCompositeOperation = "source-over";
+            tCtx2.fillStyle = State.lighting.ambientTint;
+            tCtx2.globalAlpha = 0.16;
+            tCtx2.fillRect(0, 0, W, H);
+            tCtx2.globalCompositeOperation = "destination-in";
+            tCtx2.globalAlpha = 1;
+            tCtx2.drawImage(this.effectiveExploredCanvas, 0, 0);
+            tCtx2.restore();
+            pCtx.drawImage(this.tempCanvas, 0, 0);
+          }
           pCtx.restore();
         }
       };
@@ -4875,6 +5549,7 @@
             lighting: {
               enabled: State.lighting.enabled,
               globalMode: State.lighting.globalMode,
+              ambientTint: State.lighting.ambientTint || null,
               dmFogOpacity: State.lighting.dmFogOpacity
             }
           };
@@ -4996,6 +5671,7 @@
               x2: Number(o.x2), y2: Number(o.y2),
               open: Boolean(o.open),
               locked: Boolean(o.locked),
+              secret: Boolean(o.secret),
               opaque: Boolean(o.opaque),
               thickness: o.thickness != null ? Number(o.thickness) : null
             }));
@@ -5041,7 +5717,9 @@
 
           if (data.lighting) {
             State.lighting.enabled = data.lighting.enabled !== false;
-            State.lighting.globalMode = data.lighting.globalMode === "darkness" ? "darkness" : "bright";
+            const gm = data.lighting.globalMode;
+            State.lighting.globalMode = gm === "darkness" ? "darkness" : gm === "dim" ? "dim" : "bright";
+            State.lighting.ambientTint = data.lighting.ambientTint || null;
             if (data.lighting.dmFogOpacity !== undefined) {
               State.lighting.dmFogOpacity = Number(data.lighting.dmFogOpacity);
             }
@@ -6186,11 +6864,16 @@
           { name: "Skeleton Archer", aliases: ["skeleton archer", "skeleton archers", "skeletal archer", "skeletal archers"], hp: 13, size: 1, dv: 60, color: "#cbd5e1", label: "SA" },
           { name: "Skeleton",        aliases: ["skeleton", "skeletons", "skeletal warrior", "skeletal warriors"], hp: 13, size: 1, dv: 60, color: "#cbd5e1", label: "SK" },
           { name: "Zombie",          aliases: ["zombie", "zombies", "undead"], hp: 22, size: 1, dv: 60, color: "#6b8e23", label: "ZO" },
-          { name: "Ghoul",           aliases: ["ghoul", "ghouls", "ghast", "ghasts"], hp: 22, size: 1, dv: 60, color: "#7f8c8d", label: "GH" },
+          { name: "Ghoul",           aliases: ["ghoul", "ghouls"], hp: 22, size: 1, dv: 60, color: "#7f8c8d", label: "GH" },
+          { name: "Ghast",           aliases: ["ghast", "ghasts"], hp: 36, size: 1, dv: 60, color: "#5f6f70", label: "GT" },
           { name: "Wight",           aliases: ["wight", "wights"], hp: 45, size: 1, dv: 60, color: "#6c5ce7", label: "WI" },
-          { name: "Wraith",          aliases: ["wraith", "wraiths", "specter", "specters", "shadow", "shadows"], hp: 67, size: 1, dv: 60, color: "#4834d4", label: "WR" },
-          { name: "Ghost",           aliases: ["ghost", "ghosts", "banshee", "banshees"], hp: 45, size: 1, dv: 60, color: "#81ecec", label: "GS" },
-          { name: "Vampire",         aliases: ["vampire", "vampires", "vampire spawn"], hp: 82, size: 1, dv: 120, color: "#8b0000", label: "VA" },
+          { name: "Wraith",          aliases: ["wraith", "wraiths"], hp: 67, size: 1, dv: 60, color: "#4834d4", label: "WR" },
+          { name: "Specter",         aliases: ["specter", "specters", "spectre", "spectres"], hp: 22, size: 1, dv: 60, color: "#74b9ff", label: "SP" },
+          { name: "Shadow",          aliases: ["shadow", "shadows"], hp: 16, size: 1, dv: 60, color: "#2d3436", label: "SH" },
+          { name: "Ghost",           aliases: ["ghost", "ghosts"], hp: 45, size: 1, dv: 60, color: "#81ecec", label: "GS" },
+          { name: "Banshee",         aliases: ["banshee", "banshees"], hp: 58, size: 1, dv: 60, color: "#a29bfe", label: "BN" },
+          { name: "Vampire Spawn",   aliases: ["vampire spawn"], hp: 82, size: 1, dv: 60, color: "#a52a2a", label: "VS" },
+          { name: "Vampire",         aliases: ["vampire", "vampires"], hp: 144, size: 1, dv: 120, color: "#8b0000", label: "VA" },
           { name: "Lich",            aliases: ["lich", "liches", "necromancer", "necromancers"], hp: 135, size: 1, dv: 120, color: "#8e44ad", label: "LI" },
           { name: "Orc",             aliases: ["orc", "orcs", "orc warrior", "orc warriors"], hp: 15, size: 1, dv: 60, color: "#4f7942", label: "OR" },
           { name: "Ogre",            aliases: ["ogre", "ogres", "ogre brute"], hp: 59, size: 2, dv: 60, color: "#d35400", label: "OG" },
@@ -6228,6 +6911,17 @@
           { name: "Elemental",       aliases: ["elemental", "elementals", "fire elemental", "earth elemental", "water elemental", "air elemental"], hp: 102, size: 2, dv: 60, color: "#f97316", label: "EL" },
           { name: "Golem",           aliases: ["golem", "golems", "stone golem", "iron golem", "flesh golem"], hp: 178, size: 2, dv: 120, color: "#64748b", label: "GL" },
           { name: "Animated Armor",  aliases: ["animated armor", "suit of armor", "suits of armor", "construct", "constructs"], hp: 33, size: 1, dv: 60, color: "#94a3b8", label: "AA" },
+          { name: "Broom of Animated Attack", aliases: ["broom of animated attack", "animated broom", "flying broom", "broom"], hp: 17, size: 1, dv: 30, color: "#b45309", label: "BA" },
+          { name: "Flying Sword",    aliases: ["flying sword", "animated sword"], hp: 17, size: 1, dv: 60, color: "#94a3b8", label: "FS" },
+          { name: "Rug of Smothering", aliases: ["rug of smothering", "animated rug"], hp: 33, size: 2, dv: 60, color: "#991b1b", label: "RS" },
+          { name: "Grick",           aliases: ["grick", "gricks"], hp: 27, size: 1, dv: 60, color: "#6d4c41", label: "GK" },
+          { name: "Shambling Mound", aliases: ["shambling mound", "shambling mounds"], hp: 136, size: 2, dv: 60, color: "#2e7d32", label: "SM" },
+          { name: "Swarm of Insects", aliases: ["swarm of insects", "insect swarm", "swarm of centipedes", "centipedes", "swarm of wasps", "swarm of beetles"], hp: 22, size: 1, dv: 30, color: "#a16207", label: "SI" },
+          { name: "Swarm of Bats",   aliases: ["swarm of bats", "bat swarm"], hp: 22, size: 1, dv: 60, color: "#4c1d95", label: "SB" },
+          { name: "Swarm of Spiders", aliases: ["swarm of spiders", "spider swarm"], hp: 22, size: 1, dv: 30, color: "#334155", label: "SS" },
+          { name: "Swarm of Ravens", aliases: ["swarm of ravens", "raven swarm"], hp: 24, size: 1, dv: 0, color: "#1e293b", label: "SV" },
+          { name: "Swarm of Rats",   aliases: ["swarm of rats", "rat swarm"], hp: 24, size: 1, dv: 30, color: "#6d4c41", label: "SR" },
+          { name: "Werewolf",        aliases: ["werewolf", "werewolves", "lycanthrope"], hp: 58, size: 1, dv: 0, color: "#64748b", label: "WW" },
           { name: "Commoner",        aliases: ["commoner", "commoners", "villager", "villagers", "bartender", "innkeeper", "merchant", "prisoner", "prisoners", "noble", "nobles"], hp: 4, size: 1, dv: 0, color: "#3b82f6", label: "NP" }
         ],
 
@@ -6889,18 +7583,22 @@
                 const dist = s * (1 + Math.floor(tries / 4));
                 cand = Coords.snapTokenCenter(pt.x + Math.cos(ang) * dist, pt.y + Math.sin(ang) * dist, size, true);
               }
+              const isMonster = tk.type !== "player";
+              const tokColor = tk.color || "#e05a5a";
               const created = TokenManager.createToken({
                 name: tk.name || "Monster",
-                type: tk.type === "player" ? "player" : "monster",
+                type: isMonster ? "monster" : "player",
                 x: cand.x,
                 y: cand.y,
                 size,
                 hp: Number(tk.hp ?? 20),
                 maxHp: Number(tk.maxHp ?? tk.hp ?? 20),
                 darkvisionFt: Number(tk.darkvisionFt ?? 60),
-                color: tk.color || "#e05a5a",
-                label: tk.label || TokenManager.initialsFromName(tk.name)
+                color: tokColor,
+                label: tk.label || TokenManager.initialsFromName(tk.name),
+                avatarDataUrl: isMonster ? BestiaryPortraits.getForName(tk.name || "Monster", tokColor) : null
               });
+              if (created.avatarDataUrl) TokenManager.getAvatarImage(created.avatarDataUrl);
               addedTokenIds.push(created.id);
               const baseName = created.name.replace(/\s+\d+$/, "");
               tokCounts.set(baseName, (tokCounts.get(baseName) || 0) + 1);
@@ -7807,7 +8505,8 @@
                 type: "door",
                 x1, y1, x2, y2,
                 open: ds === 1,
-                locked: ds === 2 || doorType === 2,
+                locked: ds === 2,
+                secret: doorType === 2 && ds !== 1,
                 opaque: false
               });
             } else if ((sight === 0 && move !== 0) || sight === 30) {
@@ -8346,7 +9045,7 @@
             viewportEl.classList.add("cursor-grabbing");
           } else if (State.pointer.spaceDown || State.activeTool === "pan") {
             viewportEl.classList.add("cursor-grab");
-          } else if (State.multiSelect.marquee.active || ["align-grid", "ruler", "draw-wall", "draw-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light"].includes(State.activeTool)) {
+          } else if (State.multiSelect.marquee.active || ["align-grid", "ruler", "draw-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light"].includes(State.activeTool)) {
             viewportEl.classList.add("cursor-crosshair");
           }
         }
@@ -8426,10 +9125,17 @@
               }
             } else {
               ctx.drawImage(State.map.image, 0, 0, State.map.width, State.map.height);
-              if (State.lighting.enabled && State.lighting.globalMode === "darkness" && FogEngine.lightTintCanvas) {
+              if (State.lighting.enabled && (State.lighting.globalMode === "darkness" || State.lighting.globalMode === "dim") && FogEngine.lightTintCanvas) {
                 ctx.save();
                 ctx.globalCompositeOperation = "lighter";
                 ctx.drawImage(FogEngine.lightTintCanvas, 0, 0, State.map.width, State.map.height);
+                ctx.restore();
+              }
+              if (State.lighting.ambientTint) {
+                ctx.save();
+                ctx.fillStyle = State.lighting.ambientTint;
+                ctx.globalAlpha = 0.14;
+                ctx.fillRect(0, 0, State.map.width, State.map.height);
                 ctx.restore();
               }
               // Phase 2: Strictly Square 5ft Grid Overlay
@@ -8475,14 +9181,19 @@
           }
 
           // Phase 4: Active Wall / Door / Window drawing preview
-          if (!isPlayerPOV && ["draw-wall", "draw-door", "draw-window", "draw-opaque-window"].includes(State.activeTool)) {
+          if (!isPlayerPOV && ["draw-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window"].includes(State.activeTool)) {
             this.drawWallDrawPreview();
           }
 
-          // Phase 3: Vision / Light radius preview rings for selected token (DM helper)
+          // Phase 3 & Monster LoS: Vision / Light radius preview rings + DM Monster Line-of-Sight polygon
           if (!isPlayerPOV && State.showVisionRings && State.selectedTokenId) {
             const selTok = TokenManager.getSelected();
-            if (selTok) this.drawVisionPreviewRings(selTok);
+            if (selTok) {
+              if (selTok.type === "monster") {
+                this.drawMonsterLoSPreview(selTok);
+              }
+              this.drawVisionPreviewRings(selTok);
+            }
           }
 
           // Phase 3 & 5: Tokens Layer (hides monsters outside active LoS/Darkvision/Reveal in Player POV)
@@ -8576,8 +9287,9 @@
 
           tCtx.save();
           tCtx.strokeStyle = State.grid.color;
-          tCtx.globalAlpha = State.grid.opacity;
-          tCtx.lineWidth = Math.max(0.75, sc / State.camera.zoom);
+          // Much lighter & finer gridlines on Player TV so they never overpower the map (DM view keeps full opacity)
+          tCtx.globalAlpha = Math.max(0.03, State.grid.opacity * 0.28);
+          tCtx.lineWidth = Math.min(0.75, Math.max(0.35, (0.65 * sc) / State.camera.zoom));
           tCtx.beginPath();
           for (let x = ox; x <= State.map.width + 0.5; x += s) {
             tCtx.moveTo(x * sc, 0);
@@ -8774,6 +9486,8 @@
               }
               ctx.restore();
             } else if (obs.type === "window" || obs.type === "door") {
+              // Secret doors OR doors/windows covered by a wall are completely hidden on Player TV!
+              if (isPlayerPOV && ObstacleManager.isHiddenFromPlayers(obs)) continue;
               let portalAlpha = 1;
               if (isPlayerPOV && State.lighting.enabled) {
                 const vis = FogEngine.getPortalVisibility(obs);
@@ -8783,9 +9497,9 @@
               ctx.save();
               if (portalAlpha < 1) ctx.globalAlpha = portalAlpha;
               if (obs.type === "window") {
-                this.drawTexturedWindow(obs, isSel, onWallsLayer, invZ);
+                this.drawTexturedWindow(obs, isSel, onWallsLayer, invZ, isPlayerPOV);
               } else {
-                this.drawTexturedDoor(obs, isSel, onWallsLayer, invZ);
+                this.drawTexturedDoor(obs, isSel, onWallsLayer, invZ, isPlayerPOV);
               }
               ctx.restore();
             }
@@ -8800,20 +9514,24 @@
           const isWin = obs.type === "window";
           const fill = obs.open
             ? (isWin ? "rgba(14, 48, 66, 0.88)" : "rgba(18, 52, 36, 0.88)")
-            : obs.locked
-              ? "rgba(62, 18, 22, 0.94)"
-              : isWin
-                ? (obs.opaque ? "rgba(38, 42, 74, 0.94)" : "rgba(16, 46, 68, 0.92)")
-                : "rgba(56, 35, 18, 0.94)";
+            : obs.secret
+              ? "rgba(58, 22, 82, 0.94)"
+              : obs.locked
+                ? "rgba(62, 18, 22, 0.94)"
+                : isWin
+                  ? (obs.opaque ? "rgba(38, 42, 74, 0.94)" : "rgba(16, 46, 68, 0.92)")
+                  : "rgba(56, 35, 18, 0.94)";
           const stroke = isSel
             ? "#ffffff"
             : obs.open
               ? (isWin ? "#38bdf8" : "#3fb97c")
-              : obs.locked
-                ? "#f06b6b"
-                : isWin
-                  ? (obs.opaque ? "#a5b4fc" : "#7dd3fc")
-                  : "#e8ac4a";
+              : obs.secret
+                ? "#c084fc"
+                : obs.locked
+                  ? "#f06b6b"
+                  : isWin
+                    ? (obs.opaque ? "#a5b4fc" : "#7dd3fc")
+                    : "#e8ac4a";
 
           ctx.save();
           ctx.shadowColor = "rgba(0,0,0,0.55)";
@@ -8836,7 +9554,14 @@
           ctx.lineCap = "round";
           ctx.lineJoin = "round";
 
-          if (obs.locked && !obs.open) {
+          if (obs.secret && !obs.open) {
+            // Bold "S" glyph for Secret Door (DM View only)
+            ctx.font = `800 ${br * 1.15}px system-ui, sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = "#e9d5ff";
+            ctx.fillText("S", mx, my + 0.5 * invZ);
+          } else if (obs.locked && !obs.open) {
             // Vector Padlock (shackle + body + keyhole)
             ctx.beginPath();
             ctx.arc(mx, my - s * 0.25, s * 0.48, Math.PI, 0);
@@ -8888,7 +9613,7 @@
           ctx.restore();
         },
 
-        drawTexturedDoor(obs, isSel, onWallsLayer, invZ) {
+        drawTexturedDoor(obs, isSel, onWallsLayer, invZ, isPlayerPOV = false) {
           const dx = obs.x2 - obs.x1;
           const dy = obs.y2 - obs.y1;
           const L = Math.hypot(dx, dy);
@@ -8914,9 +9639,13 @@
             ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
             ctx.fillRect(0, -thick / 2 + 2.5, leafLen, thick + 1);
 
-            // Warm oak / iron-bound timber gradient
+            // Warm oak / iron-bound timber gradient (or mystic purple-stone tint for Secret Doors in DM View)
             const grad = ctx.createLinearGradient(0, -thick / 2, 0, thick / 2);
-            if (obs.locked) {
+            if (obs.secret && !obs.open) {
+              grad.addColorStop(0, "#5b3275");
+              grad.addColorStop(0.5, "#3e2054");
+              grad.addColorStop(1, "#291438");
+            } else if (obs.locked) {
               grad.addColorStop(0, "#68352a");
               grad.addColorStop(0.5, "#4d231b");
               grad.addColorStop(1, "#33140f");
@@ -8962,7 +9691,7 @@
             ctx.fillRect(hx - 2,  thick / 2, 4, 2.5);
 
             // Crisp dark door perimeter outline
-            ctx.strokeStyle = obs.locked ? "#c94a4a" : "#1f1208";
+            ctx.strokeStyle = (obs.secret && !obs.open) ? "#c084fc" : (obs.locked ? "#c94a4a" : "#1f1208");
             ctx.lineWidth = 1.4;
             ctx.strokeRect(0, -thick / 2, leafLen, thick);
           };
@@ -9042,8 +9771,10 @@
 
           ctx.restore();
 
-          // Interactive center medallion
-          this.drawPortalMedallion(mx, my, obs, isSel, invZ);
+          // Interactive center medallion: always shown in DM View; on Player TV only shown when open (to close it)
+          if (!isPlayerPOV || obs.open) {
+            this.drawPortalMedallion(mx, my, obs, isSel, invZ);
+          }
 
           // Endpoint edit handles on Walls Layer
           if (onWallsLayer) {
@@ -9059,7 +9790,7 @@
           }
         },
 
-        drawTexturedWindow(obs, isSel, onWallsLayer, invZ) {
+        drawTexturedWindow(obs, isSel, onWallsLayer, invZ, isPlayerPOV = false) {
           const dx = obs.x2 - obs.x1;
           const dy = obs.y2 - obs.y1;
           const L = Math.hypot(dx, dy);
@@ -9207,8 +9938,10 @@
 
           ctx.restore();
 
-          // Interactive center medallion
-          this.drawPortalMedallion(mx, my, obs, isSel, invZ);
+          // Interactive center medallion: always shown in DM View; on Player TV only shown when open (to close it)
+          if (!isPlayerPOV || obs.open) {
+            this.drawPortalMedallion(mx, my, obs, isSel, invZ);
+          }
 
           // Endpoint edit handles on Walls Layer
           if (onWallsLayer) {
@@ -9229,6 +9962,7 @@
           const colorMap = {
             "draw-wall": "#fbbf24",
             "draw-door": "#f5a65b",
+            "draw-secret-door": "#c084fc",
             "draw-window": "#38bdf8",
             "draw-opaque-window": "#818cf8"
           };
@@ -9287,6 +10021,47 @@
             }
           }
 
+          ctx.restore();
+        },
+
+        drawMonsterLoSPreview(tok) {
+          if (!tok || tok.type !== "monster" || !State.map.image) return;
+          const s = State.grid.cellSize || 70;
+          const pxPerFt = s / 5;
+          const invZ = 1 / State.camera.zoom;
+          const cx = (State.tokenDrag.active && State.tokenDrag.tokenId === tok.id) ? State.tokenDrag.curX : tok.x;
+          const cy = (State.tokenDrag.active && State.tokenDrag.tokenId === tok.id) ? State.tokenDrag.curY : tok.y;
+
+          const segs = Raycaster.getSightBlockingSegments();
+          const poly = Raycaster.computeVisibilityPolygon(cx, cy, segs);
+          if (!poly || poly.length < 3) return;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(poly[0].x, poly[0].y);
+          for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i].x, poly[i].y);
+          ctx.closePath();
+
+          // Soft crimson LoS cone clipped by all sight-blocking walls/doors/opaque windows
+          ctx.fillStyle = "rgba(239, 68, 68, 0.13)";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(248, 113, 113, 0.62)";
+          ctx.lineWidth = 1.6 * invZ;
+          ctx.setLineDash([6 * invZ, 4 * invZ]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // In Darkness mode, emphasize the monster's active Darkvision reach within its LoS polygon
+          if (State.lighting.globalMode === "darkness" && tok.darkvisionFt > 0) {
+            ctx.save();
+            ctx.clip();
+            const dvR = tok.darkvisionFt * pxPerFt;
+            ctx.beginPath();
+            ctx.arc(cx, cy, dvR, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(192, 132, 252, 0.14)";
+            ctx.fill();
+            ctx.restore();
+          }
           ctx.restore();
         },
 
@@ -9941,8 +10716,8 @@
             return;
           }
 
-          // Phase 5: Select, Multi-Select & Drag Light Fixtures on Fog Layer
-          if (e.button === 0 && State.activeTool === "select" && State.activeLayer === "fog") {
+          // Phase 5: Select, Multi-Select & Drag Light Fixtures on Fog Layer (DM only)
+          if (e.button === 0 && State.viewMode === "dm" && State.activeTool === "select" && State.activeLayer === "fog") {
             const hitLight = LightManager.hitTest(w.x, w.y);
             if (hitLight) {
               if (e.shiftKey) {
@@ -9981,7 +10756,7 @@
           }
 
           // Phase 4: Drawing Walls, Doors & Windows (on Walls layer or draw tool active)
-          if (e.button === 0 && ["draw-wall", "draw-door", "draw-window", "draw-opaque-window"].includes(State.activeTool)) {
+          if (e.button === 0 && ["draw-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window"].includes(State.activeTool)) {
             const snap = ObstacleManager.snapDrawPoint(w.x, w.y);
             if (!State.wallDraw.active) {
               State.wallDraw.active = true;
@@ -9994,9 +10769,11 @@
               const len = Math.hypot(snap.x - State.wallDraw.startX, snap.y - State.wallDraw.startY);
               if (len >= 6) {
                 const isOpaqueWin = State.activeTool === "draw-opaque-window";
+                const isSecretDoor = State.activeTool === "draw-secret-door";
                 const typeMap = {
                   "draw-wall": "wall",
                   "draw-door": "door",
+                  "draw-secret-door": "door",
                   "draw-window": "window",
                   "draw-opaque-window": "window"
                 };
@@ -10016,6 +10793,7 @@
                   y2: snap.y,
                   open: false,
                   locked: false,
+                  secret: isSecretDoor,
                   opaque: isOpaqueWin
                 });
                 State.selectedObstacleId = created.id;
@@ -10029,7 +10807,7 @@
                 } else {
                   // Single-segment placement for doors & windows
                   State.wallDraw.active = false;
-                  const label = isOpaqueWin ? "opaque window" : (obsType === "window" ? "clear window" : obsType);
+                  const label = isSecretDoor ? "secret door" : (isOpaqueWin ? "opaque window" : (obsType === "window" ? "clear window" : obsType));
                   UI.showToast(carved > 0 ? `Placed ${label} (carved opening in wall)` : `Placed ${label}`);
                 }
                 UI.renderInspector();
@@ -10042,8 +10820,8 @@
             return;
           }
 
-          // Phase 4: Select, Multi-Select, Move & Drag Endpoints of Walls/Doors/Windows (Walls Layer)
-          if (e.button === 0 && State.activeTool === "select" && State.activeLayer === "walls") {
+          // Phase 4: Select, Multi-Select, Move & Drag Endpoints of Walls/Doors/Windows (DM Walls Layer only)
+          if (e.button === 0 && State.viewMode === "dm" && State.activeTool === "select" && State.activeLayer === "walls") {
             const multiCount = SelectionManager.count("walls");
             if (!e.shiftKey && multiCount <= 1) {
               const curSel = ObstacleManager.getSelected();
@@ -10059,8 +10837,9 @@
               }
 
               // Clicking a door badge selects it AND toggles open/closed
+              // (unless a Wall is drawn over it, in which case let click select the covering wall so DM can delete it!)
               const doorBadge = ObstacleManager.hitTestDoorBadge(w.x, w.y);
-              if (doorBadge) {
+              if (doorBadge && !ObstacleManager.isCoveredByWall(doorBadge)) {
                 SelectionManager.setSelection("walls", [doorBadge.id]);
                 ObstacleManager.toggleDoorOpen(doorBadge, State.viewMode === "dm");
                 e.preventDefault();
@@ -10109,12 +10888,14 @@
           if (e.button === 0 && State.activeTool === "select" && (State.viewMode === "player" || State.activeLayer === "tokens")) {
             const isDM = State.viewMode === "dm";
 
-            // Check interactive Door/Window badges first so clicking opens/closes immediately
+            // Check interactive Door/Window clicks (on Player TV, players can click anywhere on the closed wooden door/window artwork or on the open close-medallion!)
             if (!e.shiftKey) {
-              const doorBadge = ObstacleManager.hitTestDoorBadge(w.x, w.y);
+              const doorBadge = ObstacleManager.hitTestDoorBadge(w.x, w.y, { includeBody: !isDM });
               if (doorBadge) {
-                // In Player View, ignore undiscovered doors/windows hidden in Unexplored fog
-                if (!isDM && State.lighting.enabled && FogEngine.getPortalVisibility(doorBadge) === "unexplored") {
+                // On Player TV, secret doors, wall-covered doors, and unexplored doors cannot be interacted with
+                if (!isDM && ObstacleManager.isHiddenFromPlayers(doorBadge)) {
+                  // fall through (secret or wall-covered door is invisible/non-interactive)
+                } else if (!isDM && State.lighting.enabled && FogEngine.getPortalVisibility(doorBadge) === "unexplored") {
                   // fall through (unexplored area)
                 } else {
                   const toggled = ObstacleManager.toggleDoorOpen(doorBadge, isDM);
@@ -10566,6 +11347,9 @@
           } else if (State.viewMode === "dm" && e.key.toLowerCase() === "d") {
             UI.setLayer("walls");
             UI.setTool(State.activeTool === "draw-door" ? "select" : "draw-door");
+          } else if (State.viewMode === "dm" && e.key.toLowerCase() === "s") {
+            UI.setLayer("walls");
+            UI.setTool(State.activeTool === "draw-secret-door" ? "select" : "draw-secret-door");
           } else if (State.viewMode === "dm" && e.key.toLowerCase() === "n") {
             UI.setLayer("walls");
             UI.setTool(State.activeTool === "draw-window" ? "select" : "draw-window");
@@ -10589,6 +11373,12 @@
               UI.showToast(mode === "reveal" ? "Revealed polygon area" : "Drew Fog of War polygon");
               Renderer.requestRender();
             }
+          } else if (State.viewMode === "dm" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && State.activeLayer === "tokens" && SelectionManager.count("tokens") > 0) {
+            e.preventDefault();
+            TokenManager.copySelected();
+          } else if (State.viewMode === "dm" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v" && TokenManager.clipboard.length > 0) {
+            e.preventDefault();
+            TokenManager.pasteClipboard();
           } else if (State.viewMode === "dm" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && ["tokens", "walls", "fog"].includes(State.activeLayer)) {
             e.preventDefault();
             SelectionManager.selectAll(State.activeLayer);
@@ -10702,7 +11492,7 @@
           // Auto-exit layer-specific tools when switching to another layer
           if (layer !== "map" && State.activeTool === "align-grid") {
             this.setTool("select");
-          } else if (layer !== "walls" && ["draw-wall", "draw-door", "draw-window", "draw-opaque-window"].includes(State.activeTool)) {
+          } else if (layer !== "walls" && ["draw-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window"].includes(State.activeTool)) {
             this.setTool("select");
           } else if (layer !== "fog" && ["fog-reveal", "fog-hide", "place-light"].includes(State.activeTool)) {
             this.setTool("select");
@@ -10722,7 +11512,7 @@
           if (State.activeTool === "align-grid" && tool !== "align-grid") {
             State.alignTool.isDragging = false;
           }
-          if (["draw-wall", "draw-door", "draw-window", "draw-opaque-window"].includes(State.activeTool) && tool !== State.activeTool) {
+          if (["draw-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window"].includes(State.activeTool) && tool !== State.activeTool) {
             State.wallDraw.active = false;
           }
           if (["fog-reveal", "fog-hide"].includes(State.activeTool) && tool !== State.activeTool) {
@@ -10737,7 +11527,7 @@
 
           // Phase 4 & 5 floating mode banner
           const drawBanner = document.getElementById("draw-banner");
-          const isBannerTool = ["draw-wall", "draw-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light"].includes(tool);
+          const isBannerTool = ["draw-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light"].includes(tool);
           drawBanner.classList.toggle("visible", isBannerTool);
           if (isBannerTool) {
             const titleEl = document.getElementById("draw-banner-title");
@@ -10745,11 +11535,15 @@
             if (tool === "draw-wall") {
               titleEl.textContent = "Draw Wall (Chain)";
               titleEl.style.color = "#fbbf24";
-              descEl.textContent = "Click points to trace walls · Right-Click breaks chain · Esc exits";
+              descEl.textContent = "Click points to trace walls · Draw over a door to conceal it · Right-Click breaks chain";
             } else if (tool === "draw-door") {
               titleEl.textContent = "Draw Door";
               titleEl.style.color = "#f5a65b";
               descEl.textContent = "Click start & end · Blocks sight & movement when closed · Lockable";
+            } else if (tool === "draw-secret-door") {
+              titleEl.textContent = "Draw Secret Door";
+              titleEl.style.color = "#c084fc";
+              descEl.textContent = "Click start & end · Invisible to players until DM reveals or opens it";
             } else if (tool === "draw-opaque-window") {
               titleEl.textContent = "Draw Opaque Window";
               titleEl.style.color = "#a5b4fc";
@@ -10821,14 +11615,26 @@
         },
 
         setGlobalLighting(mode) {
-          State.lighting.globalMode = mode === "darkness" ? "darkness" : "bright";
+          State.lighting.globalMode = mode === "darkness" ? "darkness" : mode === "dim" ? "dim" : "bright";
           this.syncTopbarLighting();
           FogEngine.markDirty();
-          if (State.activeLayer === "fog") this.renderInspector();
+          if (State.activeLayer === "fog" || State.activeLayer === "map") this.renderInspector();
           Renderer.requestRender();
-          UI.showToast(State.lighting.globalMode === "darkness"
-            ? "Global Lighting: Darkness (Torches, Lights & Grayscale Darkvision active)"
-            : "Global Lighting: Bright Light");
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+          const labels = {
+            bright: "Global Scene Lighting: Bright Light (Full color everywhere in LoS)",
+            dim: "Global Scene Lighting: Dim Light (Twilight — Darkvision sees Bright, torches add Bright pools)",
+            darkness: "Global Scene Lighting: Darkness (Torches, Lights & Grayscale Darkvision active)"
+          };
+          UI.showToast(labels[State.lighting.globalMode]);
+        },
+
+        setAmbientTint(hex) {
+          State.lighting.ambientTint = hex || null;
+          FogEngine.markDirty();
+          if (State.activeLayer === "fog" || State.activeLayer === "map") this.renderInspector();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
         },
 
         setPreviewPlayerFog(isPlayer) {
@@ -10843,10 +11649,12 @@
 
         syncTopbarLighting() {
           const bBright = document.getElementById("btn-light-bright");
+          const bDim = document.getElementById("btn-light-dim");
           const bDark = document.getElementById("btn-light-dark");
           const bViewDm = document.getElementById("btn-view-dm");
           const bViewPl = document.getElementById("btn-view-player");
           if (bBright) bBright.classList.toggle("active-bright", State.lighting.globalMode === "bright");
+          if (bDim) bDim.classList.toggle("active-dim", State.lighting.globalMode === "dim");
           if (bDark) bDark.classList.toggle("active-dark", State.lighting.globalMode === "darkness");
           if (bViewDm) bViewDm.classList.toggle("active-dm", State.viewMode === "dm");
           if (bViewPl) bViewPl.classList.toggle("active-player", State.viewMode === "player");
@@ -11096,6 +11904,14 @@
                   <span class="k">Darkvision Buffer</span>
                   <span class="v status-ok">${State.map.isVideo ? "Live Video Filter" : (State.map.grayCanvas ? "Ready" : "Pending")}</span>
                 </div>
+                <div class="control-group" style="margin-top:4px;">
+                  <label class="field-label">Scene Global Lighting</label>
+                  <div class="btn-row">
+                    <button class="btn ${State.lighting.globalMode === "bright" ? "btn-primary" : ""}" data-map-global-light="bright">☀ Bright</button>
+                    <button class="btn ${State.lighting.globalMode === "dim" ? "btn-primary" : ""}" data-map-global-light="dim">🌆 Dim</button>
+                    <button class="btn ${State.lighting.globalMode === "darkness" ? "btn-blue" : ""}" data-map-global-light="darkness">🌙 Dark</button>
+                  </div>
+                </div>
               </div>
 
               <div class="card">
@@ -11269,6 +12085,9 @@
             document.getElementById("insp-sample-btn").addEventListener("click", () => {
               MapManager.loadSampleDungeon();
             });
+            document.querySelectorAll("[data-map-global-light]").forEach((btn) => {
+              btn.addEventListener("click", () => this.setGlobalLighting(btn.dataset.mapGlobalLight));
+            });
             document.getElementById("insp-fit-btn").addEventListener("click", () => {
               Viewport.fitToMap();
             });
@@ -11343,18 +12162,28 @@
                     </div>
                   </div>
 
-                  <div class="field-grid-2">
-                    <div>
-                      <label class="field-label" for="tok-label">Badge Initials</label>
-                      <input type="text" class="text-input" id="tok-label" maxlength="3" value="${(sel.label || "").replace(/"/g, "&quot;")}" />
-                    </div>
-                    <div>
-                      <label class="field-label">Avatar Image</label>
-                      <div class="btn-row">
-                        <button class="btn" id="btn-tok-avatar" style="height:28px; font-size:11px;">${sel.avatarDataUrl ? "Change" : "Upload"}</button>
-                        ${sel.avatarDataUrl ? `<button class="btn btn-icon" id="btn-tok-avatar-clear" style="height:28px; flex:0 0 28px;" title="Clear avatar">✕</button>` : ""}
+                  <div style="display:flex; flex-direction:column; gap:6px; padding:8px; border:1px dashed var(--border-strong); border-radius:6px; background:rgba(17,20,27,0.45);" id="tok-portrait-dropzone">
+                    <div style="display:flex; align-items:center; gap:9px;">
+                      <div style="width:42px; height:42px; border-radius:50%; flex:0 0 42px; border:2px solid ${sel.color}; background:${sel.avatarDataUrl ? `url('${sel.avatarDataUrl}') center/cover no-repeat` : sel.color}; display:flex; align-items:center; justify-content:center; font-weight:700; color:#fff; font-size:13px;">
+                        ${sel.avatarDataUrl ? "" : (sel.label || "?").slice(0, 2)}
+                      </div>
+                      <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:4px;">
+                        <span class="field-label" style="margin:0;">Token Portrait (Upload or Drop Image)</span>
+                        <div class="btn-row">
+                          <button class="btn btn-blue" id="btn-tok-avatar" style="height:26px; font-size:11px;">${sel.avatarDataUrl ? "Change Image" : "Upload Image"}</button>
+                          ${sel.avatarDataUrl ? `<button class="btn btn-icon" id="btn-tok-avatar-clear" style="height:26px; flex:0 0 26px;" title="Clear portrait">✕</button>` : ""}
+                        </div>
                       </div>
                     </div>
+                    <div class="control-inline" style="gap:5px;">
+                      <input type="text" class="text-input" id="inp-tok-avatar-url" style="flex:1; min-width:0; height:26px; font-size:11px;" placeholder="Or paste portrait image URL…" />
+                      <button class="btn btn-xs" id="btn-tok-avatar-url" style="flex:0 0 auto; height:26px; padding:0 8px;">Apply</button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="field-label" for="tok-label">Badge Initials (when no portrait)</label>
+                    <input type="text" class="text-input" id="tok-label" maxlength="3" value="${(sel.label || "").replace(/"/g, "&quot;")}" />
                   </div>
 
                   <div class="control-header">
@@ -11445,8 +12274,9 @@
                 </div>
 
                 <div class="btn-row">
+                  <button class="btn" id="btn-tok-copy" title="Copy token (Ctrl+C)">Copy</button>
                   <button class="btn" id="btn-tok-dup">Duplicate</button>
-                  <button class="btn btn-danger" id="btn-tok-del">Delete Token</button>
+                  <button class="btn btn-danger" id="btn-tok-del">Delete</button>
                 </div>
               `;
             }
@@ -11461,8 +12291,24 @@
                   <button class="btn btn-green" id="btn-add-player">+ Player</button>
                   <button class="btn btn-danger" id="btn-add-monster">+ Monster</button>
                 </div>
+                <div class="btn-row">
+                  <button class="btn" id="btn-add-custom-portrait" title="Upload a PNG/JPG/WebP image to spawn a brand-new custom token">+ Custom Portrait</button>
+                  ${TokenManager.clipboard.length > 0 ? `<button class="btn btn-blue" id="btn-paste-tokens" title="Paste copied tokens (Ctrl+V)">Paste (${TokenManager.clipboard.length})</button>` : ""}
+                </div>
+                <button class="btn ${TokenManager.bestiaryOpen ? "btn-blue" : ""}" id="btn-toggle-bestiary" style="width:100%;">
+                  ${TokenManager.bestiaryOpen ? "▾ Hide 5e Bestiary" : `📖 Add from 5e Bestiary (${MapAssistant.BESTIARY.length} Monsters)`}
+                </button>
+                ${TokenManager.bestiaryOpen ? `
+                  <div style="border:1px solid rgba(76,139,245,0.35); background:rgba(17,20,27,0.7); border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:6px;">
+                    <div class="control-inline" style="gap:6px;">
+                      <input type="text" class="text-input" id="inp-bestiary-search" style="flex:1; min-width:0;" placeholder="Search monster (goblin, skeleton, dragon…)" value="${TokenManager.bestiaryQuery.replace(/"/g, "&quot;")}" />
+                      <input type="number" class="num-input" id="inp-bestiary-qty" min="1" max="12" value="${TokenManager.bestiaryCount}" title="Quantity to spawn" style="width:48px; flex:0 0 48px;" />
+                    </div>
+                    <div class="token-list" id="bestiary-results" style="max-height:210px;"></div>
+                  </div>
+                ` : ""}
                 <label class="toggle-row">
-                  <span>Preview Selected Vision/Light Radii</span>
+                  <span>Preview Selected Vision / Monster LoS</span>
                   <input type="checkbox" id="chk-vision-rings" ${State.showVisionRings ? "checked" : ""} />
                 </label>
                 <div class="token-list">
@@ -11475,6 +12321,73 @@
             // Roster & Spawn listeners
             document.getElementById("btn-add-player").addEventListener("click", () => TokenManager.spawnNearCenter("player"));
             document.getElementById("btn-add-monster").addEventListener("click", () => TokenManager.spawnNearCenter("monster"));
+            document.getElementById("btn-add-custom-portrait").addEventListener("click", () => {
+              const avInput = document.getElementById("avatar-file-input");
+              avInput.dataset.createMode = "new-monster";
+              avInput.dataset.tokenId = "";
+              avInput.click();
+            });
+            const pasteBtn = document.getElementById("btn-paste-tokens");
+            if (pasteBtn) pasteBtn.addEventListener("click", () => TokenManager.pasteClipboard());
+            document.getElementById("btn-toggle-bestiary").addEventListener("click", () => {
+              TokenManager.bestiaryOpen = !TokenManager.bestiaryOpen;
+              this.renderInspector();
+              if (TokenManager.bestiaryOpen) {
+                const inp = document.getElementById("inp-bestiary-search");
+                if (inp) inp.focus();
+              }
+            });
+            if (TokenManager.bestiaryOpen) {
+              const sortedBestiary = [...MapAssistant.BESTIARY].sort((a, b) => a.name.localeCompare(b.name));
+              const resultsEl = document.getElementById("bestiary-results");
+              const searchEl = document.getElementById("inp-bestiary-search");
+              const qtyEl = document.getElementById("inp-bestiary-qty");
+              const renderBestiaryRows = () => {
+                if (!resultsEl) return;
+                const q = (TokenManager.bestiaryQuery || "").trim().toLowerCase();
+                const matches = q
+                  ? sortedBestiary.filter(m => m.name.toLowerCase().includes(q) || (m.aliases || []).some(a => a.toLowerCase().includes(q)))
+                  : sortedBestiary;
+                if (matches.length === 0) {
+                  resultsEl.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:10px;">No monsters matching "${q.replace(/</g, "&lt;")}".</div>`;
+                  return;
+                }
+                resultsEl.innerHTML = matches.map((m) => {
+                  const portrait = BestiaryPortraits.getForName(m.name, m.color);
+                  return `
+                  <div class="obs-row" style="padding:5px 7px;" title="${m.name} · ${m.hp} HP · ${m.size}×${m.size}${m.dv ? ` · DV ${m.dv}ft` : ""}">
+                    <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+                      <span style="width:26px; height:26px; border-radius:50%; background:url('${portrait}') center/cover no-repeat, ${m.color}; flex:0 0 26px; border:1.5px solid ${m.color};"></span>
+                      <div style="min-width:0;">
+                        <div style="font-size:12px; font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${m.name}</div>
+                        <div style="font-size:10px; font-family:var(--font-mono); color:var(--text-muted);">${m.hp} HP · ${m.size}×${m.size}${m.dv ? ` · DV ${m.dv}ft` : ""}</div>
+                      </div>
+                    </div>
+                    <button class="btn btn-xs btn-danger" style="flex:0 0 auto; padding:0 8px;" data-spawn-bestiary="${m.name.replace(/"/g, "&quot;")}">+ Add</button>
+                  </div>
+                `;
+                }).join("");
+                resultsEl.querySelectorAll("[data-spawn-bestiary]").forEach((btn) => {
+                  btn.addEventListener("click", () => {
+                    const entry = MapAssistant.BESTIARY.find(x => x.name === btn.dataset.spawnBestiary);
+                    if (entry) TokenManager.spawnFromBestiary(entry, TokenManager.bestiaryCount);
+                  });
+                });
+              };
+              renderBestiaryRows();
+              if (searchEl) {
+                searchEl.addEventListener("input", (e) => {
+                  TokenManager.bestiaryQuery = e.target.value;
+                  renderBestiaryRows();
+                });
+              }
+              if (qtyEl) {
+                qtyEl.addEventListener("change", (e) => {
+                  TokenManager.bestiaryCount = Math.max(1, Math.min(12, parseInt(e.target.value, 10) || 1));
+                  e.target.value = TokenManager.bestiaryCount;
+                });
+              }
+            }
             document.getElementById("chk-vision-rings").addEventListener("change", (e) => {
               State.showVisionRings = e.target.checked;
               Renderer.requestRender();
@@ -11539,9 +12452,32 @@
 
               document.getElementById("btn-tok-avatar").addEventListener("click", () => {
                 const avInput = document.getElementById("avatar-file-input");
+                avInput.dataset.createMode = "";
                 avInput.dataset.tokenId = sel.id;
                 avInput.click();
               });
+              const portraitDrop = document.getElementById("tok-portrait-dropzone");
+              if (portraitDrop) {
+                portraitDrop.addEventListener("dragover", (e) => { e.preventDefault(); portraitDrop.style.borderColor = "var(--accent)"; });
+                portraitDrop.addEventListener("dragleave", () => { portraitDrop.style.borderColor = "var(--border-strong)"; });
+                portraitDrop.addEventListener("drop", (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  portraitDrop.style.borderColor = "var(--border-strong)";
+                  const file = e.dataTransfer?.files?.[0];
+                  if (file) TokenManager.loadAvatarFile(file, sel.id);
+                });
+              }
+              const avUrlBtn = document.getElementById("btn-tok-avatar-url");
+              const avUrlInp = document.getElementById("inp-tok-avatar-url");
+              if (avUrlBtn && avUrlInp) {
+                const applyUrl = () => {
+                  const u = avUrlInp.value.trim();
+                  if (u) TokenManager.loadAvatarUrl(u, sel.id);
+                };
+                avUrlBtn.addEventListener("click", applyUrl);
+                avUrlInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applyUrl(); } });
+              }
               const clrAv = document.getElementById("btn-tok-avatar-clear");
               if (clrAv) {
                 clrAv.addEventListener("click", () => {
@@ -11639,6 +12575,8 @@
                 Renderer.requestRender();
               });
 
+              const btnCopy = document.getElementById("btn-tok-copy");
+              if (btnCopy) btnCopy.addEventListener("click", () => TokenManager.copySelected());
               document.getElementById("btn-tok-dup").addEventListener("click", () => TokenManager.duplicateSelected());
               document.getElementById("btn-tok-del").addEventListener("click", () => TokenManager.deleteToken(sel.id));
             }
@@ -11664,18 +12602,21 @@
               const selTypeValue = selObs.type === "window"
                 ? (selObs.opaque ? "window-opaque" : "window-clear")
                 : selObs.type;
+              const coveredByWall = ObstacleManager.isCoveredByWall(selObs);
               const badgeCls = selObs.type === "wall"
                 ? "badge-wall"
                 : selObs.open
                   ? "badge-open"
-                  : selObs.locked
-                    ? "badge-locked"
-                    : selObs.type === "door"
-                      ? "badge-closed"
-                      : (selObs.opaque ? "badge-opaque" : "badge-window");
+                  : (selObs.secret || coveredByWall)
+                    ? "badge-opaque"
+                    : selObs.locked
+                      ? "badge-locked"
+                      : selObs.type === "door"
+                        ? "badge-closed"
+                        : (selObs.opaque ? "badge-opaque" : "badge-window");
               const badgeText = selObs.type === "window"
                 ? (selObs.opaque ? "Opaque Win" : "Clear Win")
-                : selObs.type;
+                : (selObs.secret ? "Secret Door" : coveredByWall ? "Wall-Hidden" : selObs.type);
 
               selHtml = `
                 <div class="card">
@@ -11721,6 +12662,12 @@
                     <div class="btn-row">
                       <button class="btn ${selObs.locked ? "btn-danger" : ""}" id="btn-sel-door-lock">${selObs.locked ? "🔒 Locked (DM Only)" : "🔓 Unlocked (Players OK)"}</button>
                     </div>
+                    <div class="btn-row">
+                      <button class="btn" id="btn-sel-door-secret" style="${selObs.secret ? "border-color:#c084fc; background:rgba(192,132,252,0.18); color:#e9d5ff;" : ""}">
+                        ${selObs.secret ? "🕵 Secret (Click to Reveal)" : "Hide as Secret Door"}
+                      </button>
+                    </div>
+                    ${coveredByWall ? `<div style="font-size:11px; color:#d8b4fe; line-height:1.4;">Covered by a wall segment — hidden from Players until you delete the covering wall.</div>` : ""}
                   ` : ""}
 
                   <button class="btn btn-danger" id="btn-del-obs">Delete Segment (Del)</button>
@@ -11728,20 +12675,25 @@
               `;
             }
 
-            const doorsHtml = doors.length > 0 ? doors.map((d, i) => `
+            const doorsHtml = doors.length > 0 ? doors.map((d, i) => {
+              const wallHidden = ObstacleManager.isCoveredByWall(d);
+              const isHidden = d.secret || wallHidden;
+              return `
               <div class="obs-row ${SelectionManager.isSelected("walls", d.id) ? "selected" : ""}" data-select-obs="${d.id}">
-                <div style="display:flex; align-items:center; gap:6px;">
+                <div style="display:flex; align-items:center; gap:5px; min-width:0;">
                   <strong>Door #${i + 1}</strong>
-                  <span class="badge-pill ${d.open ? "badge-open" : d.locked ? "badge-locked" : "badge-closed"}">
-                    ${d.open ? "Open" : d.locked ? "Locked" : "Closed"}
+                  <span class="badge-pill ${d.open ? "badge-open" : isHidden ? "badge-opaque" : d.locked ? "badge-locked" : "badge-closed"}">
+                    ${d.open ? "Open" : d.secret ? "Secret" : wallHidden ? "Wall-Hid" : d.locked ? "Locked" : "Closed"}
                   </span>
                 </div>
-                <div style="display:flex; gap:4px;">
-                  <button class="btn btn-xs" style="flex:0 0 auto; padding:0 7px;" data-quick-open="${d.id}" title="Toggle Open/Closed">${d.open ? "Close" : "Open"}</button>
-                  <button class="btn btn-xs" style="flex:0 0 auto; padding:0 6px;" data-quick-lock="${d.id}" title="Toggle Lock">${d.locked ? "🔓" : "🔒"}</button>
+                <div style="display:flex; gap:3px;">
+                  <button class="btn btn-xs" style="flex:0 0 auto; padding:0 6px; ${d.secret ? "border-color:#c084fc; color:#e9d5ff;" : ""}" data-quick-secret="${d.id}" title="${d.secret ? "Reveal Secret Door to Players" : "Hide as Secret Door"}">${d.secret ? "Reveal" : "🕵"}</button>
+                  <button class="btn btn-xs" style="flex:0 0 auto; padding:0 6px;" data-quick-open="${d.id}" title="Toggle Open/Closed">${d.open ? "Close" : "Open"}</button>
+                  <button class="btn btn-xs" style="flex:0 0 auto; padding:0 5px;" data-quick-lock="${d.id}" title="Toggle Lock">${d.locked ? "🔓" : "🔒"}</button>
                 </div>
               </div>
-            `).join("") : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">No doors placed yet.</div>`;
+            `;
+            }).join("") : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">No doors placed yet.</div>`;
 
             const windows = State.obstacles.filter(o => o.type === "window");
             const windowsHtml = windows.length > 0 ? windows.map((win, i) => `
@@ -11783,6 +12735,10 @@
                     <span>Opaque Win (M)</span>
                   </button>
                 </div>
+                <button class="obs-tool-btn ${State.activeTool === "draw-secret-door" ? "active-opaque-window" : ""}" data-draw-tool="draw-secret-door" style="width:100%; justify-content:center; ${State.activeTool === "draw-secret-door" ? "border-color:#c084fc; background:rgba(192,132,252,0.18);" : ""}">
+                  <span class="obs-swatch" style="background:#c084fc;"></span>
+                  <span>Secret Door (S) — Hidden on Player TV</span>
+                </button>
                 <button class="btn ${State.activeTool === "select" ? "btn-blue" : ""}" id="btn-obs-select">Select / Move Endpoints (V)</button>
               </div>
 
@@ -11925,6 +12881,8 @@
               if (btnOpen) btnOpen.addEventListener("click", () => ObstacleManager.toggleDoorOpen(selObs, true));
               const btnLock = document.getElementById("btn-sel-door-lock");
               if (btnLock) btnLock.addEventListener("click", () => ObstacleManager.toggleDoorLocked(selObs));
+              const btnSecret = document.getElementById("btn-sel-door-secret");
+              if (btnSecret) btnSecret.addEventListener("click", () => ObstacleManager.toggleDoorSecret(selObs));
               document.getElementById("rng-sel-obs-thick").addEventListener("input", (e) => {
                 selObs.thickness = parseInt(e.target.value, 10);
                 document.getElementById("lbl-sel-obs-thick").textContent = `${selObs.thickness} px`;
@@ -11996,6 +12954,12 @@
               btn.addEventListener("click", (e) => {
                 e.stopPropagation();
                 ObstacleManager.toggleDoorLocked(ObstacleManager.getById(btn.dataset.quickLock));
+              });
+            });
+            document.querySelectorAll("[data-quick-secret]").forEach((btn) => {
+              btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                ObstacleManager.toggleDoorSecret(ObstacleManager.getById(btn.dataset.quickSecret));
               });
             });
             document.querySelectorAll("[data-quick-del-obs]").forEach((btn) => {
@@ -12071,7 +13035,17 @@
             const dmOpPct = Math.round(State.lighting.dmFogOpacity * 100);
             const brushFt = ((State.fogTool.brushRadiusPx / (State.grid.cellSize || 70)) * 5).toFixed(0);
             const isDark = State.lighting.globalMode === "darkness";
+            const isDim = State.lighting.globalMode === "dim";
+            const isBright = State.lighting.globalMode === "bright";
             const lightSwatches = ["#ffae42", "#ff7833", "#ffd27d", "#5ce1e6", "#a478f0", "#62d89c"];
+            const ambientTints = [
+              { id: "", label: "None", color: "transparent" },
+              { id: "#ffb347", label: "Warm Candlelight", color: "#ffb347" },
+              { id: "#60a5fa", label: "Moonlight Blue", color: "#60a5fa" },
+              { id: "#f97316", label: "Sunset Dusk", color: "#f97316" },
+              { id: "#a855f7", label: "Cursed Violet", color: "#a855f7" },
+              { id: "#ef4444", label: "Crimson Mist", color: "#ef4444" }
+            ];
 
             const lightsListHtml = State.lights.length > 0 ? State.lights.map((l) => `
               <div class="obs-row ${SelectionManager.isSelected("fog", l.id) ? "selected" : ""}" data-select-light="${l.id}">
@@ -12123,10 +13097,17 @@
 
             body.innerHTML = `
               <div class="card">
-                <div class="card-title"><span>Global Lighting &amp; LoS</span></div>
+                <div class="card-title"><span>Scene Global Lighting &amp; LoS</span></div>
                 <div class="btn-row">
-                  <button class="btn ${!isDark ? "btn-primary" : ""}" id="insp-light-bright">☀ Bright Light</button>
-                  <button class="btn ${isDark ? "btn-blue" : ""}" id="insp-light-dark">🌙 Darkness</button>
+                  <button class="btn ${isBright ? "btn-primary" : ""}" id="insp-light-bright">☀ Bright</button>
+                  <button class="btn ${isDim ? "btn-primary" : ""}" id="insp-light-dim">🌆 Dim</button>
+                  <button class="btn ${isDark ? "btn-blue" : ""}" id="insp-light-dark">🌙 Dark</button>
+                </div>
+                <div class="control-header">
+                  <span>Ambient Mood Tint</span>
+                  <div class="swatch-row">
+                    ${ambientTints.map(t => `<button class="swatch ${(State.lighting.ambientTint || "") === t.id ? "active" : ""}" data-ambient-tint="${t.id}" style="background:${t.id ? t.color : "linear-gradient(135deg,#2a303e 45%,#e05a5a 48%,#e05a5a 52%,#2a303e 55%)"};" title="${t.label}"></button>`).join("")}
+                  </div>
                 </div>
                 <label class="toggle-row">
                   <span>Dynamic LoS &amp; Fog Active</span>
@@ -12207,7 +13188,11 @@
             `;
 
             document.getElementById("insp-light-bright").addEventListener("click", () => this.setGlobalLighting("bright"));
+            document.getElementById("insp-light-dim").addEventListener("click", () => this.setGlobalLighting("dim"));
             document.getElementById("insp-light-dark").addEventListener("click", () => this.setGlobalLighting("darkness"));
+            document.querySelectorAll("[data-ambient-tint]").forEach((btn) => {
+              btn.addEventListener("click", () => this.setAmbientTint(btn.dataset.ambientTint || null));
+            });
             document.getElementById("chk-los-enabled").addEventListener("change", (e) => {
               State.lighting.enabled = e.target.checked;
               FogEngine.markDirty();
@@ -12606,6 +13591,7 @@
           document.getElementById("btn-view-dm").addEventListener("click", () => this.setViewMode("dm"));
           document.getElementById("btn-view-player").addEventListener("click", () => this.setViewMode("player"));
           document.getElementById("btn-light-bright").addEventListener("click", () => this.setGlobalLighting("bright"));
+          document.getElementById("btn-light-dim").addEventListener("click", () => this.setGlobalLighting("dim"));
           document.getElementById("btn-light-dark").addEventListener("click", () => this.setGlobalLighting("darkness"));
 
           document.getElementById("btn-popout-player").addEventListener("click", () => SyncManager.openPlayerWindow());
@@ -12658,8 +13644,15 @@
           const avatarInput = document.getElementById("avatar-file-input");
           avatarInput.addEventListener("change", (e) => {
             const file = e.target.files?.[0];
-            const tokId = avatarInput.dataset.tokenId || State.selectedTokenId;
-            if (file && tokId) TokenManager.loadAvatarFile(file, tokId);
+            if (file) {
+              if (avatarInput.dataset.createMode === "new-monster") {
+                TokenManager.spawnCustomPortraitToken(file, "monster");
+              } else {
+                const tokId = avatarInput.dataset.tokenId || State.selectedTokenId;
+                if (tokId) TokenManager.loadAvatarFile(file, tokId);
+              }
+            }
+            avatarInput.dataset.createMode = "";
             avatarInput.value = "";
           });
 
