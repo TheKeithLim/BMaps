@@ -1535,7 +1535,7 @@
           </div>
           <span>ArcaneTable VTT</span>
         </div>
-        <span class="phase-badge dm-only">Phase 9 · UVTT &amp; Auto-Walls</span>
+        <span class="phase-badge dm-only">Phase 10 · Foundry &amp; Animated Maps</span>
         <span class="phase-badge player-only" style="color:#6fe3a8; border-color:rgba(63,185,124,0.45); background:rgba(63,185,124,0.14);">Player View</span>
         <div class="layer-pill dm-only">
           <span class="layer-dot" id="layer-dot"></span>
@@ -1595,10 +1595,10 @@
         <button class="btn player-only" id="btn-fullscreen" title="Toggle Fullscreen for TV / second monitor">
           Fullscreen
         </button>
-        <input type="file" id="map-file-input" class="hidden-input" accept="image/png,image/jpeg,image/webp,.dd2vtt,.uvtt" />
+        <input type="file" id="map-file-input" class="hidden-input" accept="image/png,image/jpeg,image/webp,video/webm,video/mp4,.webm,.mp4,.dd2vtt,.uvtt,.json,.zip,.db" />
         <input type="file" id="avatar-file-input" class="hidden-input" accept="image/png,image/jpeg,image/webp" />
-        <input type="file" id="session-file-input" class="hidden-input" accept="application/json,.json,.dd2vtt,.uvtt" />
-        <input type="file" id="scene-import-input" class="hidden-input" accept="application/json,.json,.dd2vtt,.uvtt" />
+        <input type="file" id="session-file-input" class="hidden-input" accept="application/json,.json,.dd2vtt,.uvtt,.zip,.db" />
+        <input type="file" id="scene-import-input" class="hidden-input" accept="application/json,.json,.dd2vtt,.uvtt,.zip,.db,video/webm,video/mp4,.webm,.mp4" />
       </div>
 
       <div class="topbar-right">
@@ -1738,8 +1738,8 @@
       </div>
 
       <div class="drop-overlay" id="drop-overlay">
-        <h3>Drop Map, UVTT (.dd2vtt) or Session JSON</h3>
-        <p>Supports PNG, JPG, WebP, Universal VTT (.dd2vtt / .uvtt), and saved .json sessions</p>
+        <h3>Drop Map, Video, Foundry JSON / ZIP or UVTT</h3>
+        <p>Supports PNG/JPG/WebP, Animated .webm/.mp4, Foundry Scene JSON / Module .zip, .dd2vtt/.uvtt &amp; sessions</p>
       </div>
 
       <div class="toast" id="toast"></div>
@@ -1788,7 +1788,7 @@
          1. CORE APPLICATION STATE (Structured cleanly for Phases 1–6)
          ===================================================================== */
       const State = {
-        phase: 9,
+        phase: 10,
         viewMode: "dm", // "dm" | "player"
         activeLayer: "tokens", // "map" | "tokens" | "walls" | "fog" | "assistant"
         activeTool: "select", // "select" | "pan" | "align-grid" | "ruler" | "draw-wall" | "draw-door" | "draw-window" | "draw-opaque-window" | "fog-reveal" | "fog-hide" | "place-light"
@@ -1796,11 +1796,18 @@
         map: {
           name: "Sunken Keep (Sample)",
           isSample: true,
+          isVideo: false,
           width: 1680,
           height: 1120,
-          image: null,        // HTMLImageElement or HTMLCanvasElement
-          grayCanvas: null,   // Precomputed grayscale buffer for Phase 5 Darkvision
-          dataUrl: null
+          image: null,        // HTMLImageElement, HTMLCanvasElement, or HTMLVideoElement
+          grayCanvas: null,   // Precomputed grayscale buffer for static maps (videos use live grayscale filter)
+          dataUrl: null,
+          videoEl: null,
+          videoUrl: null,     // Hosted HTTPS video URL (streams cleanly to Online Rooms!)
+          videoBlob: null,    // Local video File/Blob (transferred to popped-out Player TV via postMessage)
+          videoObjectUrl: null,
+          videoPlaying: true,
+          foundryPendingMedia: null // Filename hint when Foundry JSON is imported before its .webm/.mp4/.png
         },
 
         // Strictly square 5ft grid (1:1 aspect ratio, 1 square = 5ft)
@@ -1923,6 +1930,32 @@
           lastX: 0,
           lastY: 0,
           polyPoints: []
+        },
+
+        // Multi-Select (Marquee Box Select, Shift+Click, Group Move & Bulk Delete)
+        multiSelect: {
+          layer: null, // "tokens" | "walls" | "fog" | null
+          ids: [],
+          marquee: {
+            active: false,
+            layer: null,
+            startX: 0,
+            startY: 0,
+            curX: 0,
+            curY: 0,
+            additive: false,
+            baseIds: []
+          },
+          groupDrag: {
+            active: false,
+            layer: null,
+            startWorldX: 0,
+            startWorldY: 0,
+            moved: false,
+            clickedId: null,
+            wasMulti: false,
+            snapshots: []
+          }
         }
       };
 
@@ -2453,6 +2486,194 @@
          4. MAP LOADER & PRECOMPUTED GRAYSCALE BUFFER (Ready for Phase 5)
          ===================================================================== */
       const MapManager = {
+        clearVideo() {
+          if (State.map.videoEl) {
+            try { State.map.videoEl.pause(); State.map.videoEl.removeAttribute("src"); State.map.videoEl.load(); } catch (_) {}
+          }
+          if (State.map.videoObjectUrl) {
+            try { URL.revokeObjectURL(State.map.videoObjectUrl); } catch (_) {}
+          }
+          State.map.isVideo = false;
+          State.map.videoEl = null;
+          State.map.videoUrl = null;
+          State.map.videoBlob = null;
+          State.map.videoObjectUrl = null;
+          State.map.videoPlaying = true;
+        },
+
+        scaleSceneGeometry(scaleX, scaleY) {
+          if (!Number.isFinite(scaleX) || !Number.isFinite(scaleY)) return;
+          if (Math.abs(scaleX - 1) < 0.005 && Math.abs(scaleY - 1) < 0.005) return;
+          for (const obs of State.obstacles) {
+            obs.x1 *= scaleX; obs.y1 *= scaleY;
+            obs.x2 *= scaleX; obs.y2 *= scaleY;
+          }
+          for (const lit of State.lights) {
+            lit.x *= scaleX; lit.y *= scaleY;
+          }
+          for (const tok of State.tokens) {
+            tok.x *= scaleX; tok.y *= scaleY;
+          }
+          Coords.setGridCalibration({
+            cellSize: State.grid.cellSize * ((scaleX + scaleY) / 2),
+            offsetX: State.grid.offsetX * scaleX,
+            offsetY: State.grid.offsetY * scaleY
+          });
+        },
+
+        attachVideoElement(video, { name, videoUrl = null, videoBlob = null, objectUrl = null, fromSync = false }) {
+          const prevW = State.map.width;
+          const prevH = State.map.height;
+          const wasSample = State.map.isSample;
+          const hadFoundryPending = Boolean(State.map.foundryPendingMedia);
+
+          this.clearVideo();
+
+          const vw = video.videoWidth || 1680;
+          const vh = video.videoHeight || 1120;
+
+          State.map.name = name || "Animated Battlemap";
+          State.map.isSample = false;
+          State.map.isVideo = true;
+          State.map.width = vw;
+          State.map.height = vh;
+          State.map.image = video;
+          State.map.grayCanvas = null; // Animated maps render live grayscale Darkvision per frame
+          State.map.dataUrl = null;
+          State.map.videoEl = video;
+          State.map.videoUrl = videoUrl;
+          State.map.videoBlob = videoBlob;
+          State.map.videoObjectUrl = objectUrl;
+          State.map.videoPlaying = true;
+          State.map.foundryPendingMedia = null;
+
+          if (!fromSync) {
+            if (!hadFoundryPending) {
+              // Loading a new battlemap video replaces the previous scene's walls, lights & monsters (keep PCs)
+              State.obstacles = [];
+              State.selectedObstacleId = null;
+              State.drawingObstacle = null;
+              State.lights = [];
+              State.selectedLightId = null;
+              State.tokens = State.tokens.filter(t => t.type === "player" && !TokenManager.isSampleToken(t));
+              if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
+            } else if (prevW > 0 && prevH > 0) {
+              // Scale Foundry JSON walls/lights/grid cleanly if video resolution differs from Foundry scene dimensions
+              this.scaleSceneGeometry(vw / prevW, vh / prevH);
+            }
+
+            const s = State.grid.cellSize || 70;
+            for (const t of State.tokens) {
+              t.x = Math.max(s * 0.5, Math.min(vw - s * 0.5, t.x));
+              t.y = Math.max(s * 0.5, Math.min(vh - s * 0.5, t.y));
+            }
+          }
+
+          if (!fromSync || !FogEngine.exploredCanvas || FogEngine.width !== vw || FogEngine.height !== vh) {
+            FogEngine.initForMap(vw, vh);
+          }
+
+          if (!fromSync) {
+            const activeSc = SceneManager.getActiveScene();
+            if (activeSc) {
+              if (wasSample || /^Scene \d+$/.test(activeSc.name)) {
+                activeSc.name = State.map.name.replace(/\.[^/.]+$/, "").slice(0, 32);
+              }
+              SceneManager.captureCurrentIntoActive();
+              SceneManager.renderSceneBar();
+            }
+            Viewport.fitToMap();
+            UI.renderInspector();
+            SyncManager.scheduleBroadcast({ includeMap: true, includeFog: true });
+            if (videoBlob) {
+              // Also push local video Blob to local popped-out Player TV (works over file://!)
+              SyncManager.postLocalVideoBlob(videoBlob, State.map.name);
+            }
+            UI.showToast(hadFoundryPending
+              ? `Attached animated map "${State.map.name}" to Foundry walls & lights (${vw}×${vh})`
+              : `Loaded animated battlemap "${State.map.name}" (${vw}×${vh})`);
+          } else {
+            Viewport.fitToMap();
+          }
+
+          video.play().catch(() => {});
+          Renderer.startVideoLoop();
+        },
+
+        loadVideoFromFile(file, { fromSync = false, overrideName = null, onReady = null } = {}) {
+          if (!file) { if (onReady) onReady(); return; }
+          const objUrl = URL.createObjectURL(file);
+          const video = document.createElement("video");
+          video.muted = true;
+          video.loop = true;
+          video.playsInline = true;
+          video.autoplay = true;
+          video.preload = "auto";
+          video.onloadedmetadata = () => {
+            this.attachVideoElement(video, {
+              name: overrideName || file.name || "Animated Map",
+              videoUrl: null,
+              videoBlob: file,
+              objectUrl: objUrl,
+              fromSync
+            });
+            if (onReady) onReady();
+          };
+          video.onerror = () => {
+            URL.revokeObjectURL(objUrl);
+            UI.showToast("Failed to decode video file. Use .webm or .mp4 (H.264/VP8/VP9).");
+            if (onReady) onReady();
+          };
+          video.src = objUrl;
+        },
+
+        loadVideoFromUrl(url, { name = null, fromSync = false } = {}) {
+          const cleanUrl = (url || "").trim();
+          if (!cleanUrl) return;
+          const video = document.createElement("video");
+          video.crossOrigin = "anonymous";
+          video.muted = true;
+          video.loop = true;
+          video.playsInline = true;
+          video.autoplay = true;
+          video.preload = "auto";
+          video.onloadedmetadata = () => {
+            const urlName = name || cleanUrl.split("/").pop().split("?")[0] || "Animated Map";
+            this.attachVideoElement(video, {
+              name: decodeURIComponent(urlName),
+              videoUrl: cleanUrl,
+              videoBlob: null,
+              objectUrl: null,
+              fromSync
+            });
+          };
+          video.onerror = () => {
+            // Retry once without crossOrigin if remote server blocks CORS (renders fine in DM view)
+            if (video.crossOrigin) {
+              video.crossOrigin = null;
+              video.removeAttribute("crossorigin");
+              video.src = cleanUrl;
+              return;
+            }
+            UI.showToast("Could not load video URL. Make sure it's a direct link to a .webm or .mp4 file.");
+          };
+          video.src = cleanUrl;
+        },
+
+        toggleVideoPlayback() {
+          if (!State.map.isVideo || !State.map.videoEl) return;
+          if (State.map.videoPlaying) {
+            State.map.videoEl.pause();
+            State.map.videoPlaying = false;
+          } else {
+            State.map.videoEl.play().catch(() => {});
+            State.map.videoPlaying = true;
+            Renderer.startVideoLoop();
+          }
+          UI.renderInspector();
+          Renderer.requestRender();
+        },
+
         buildGrayscaleBuffer(source) {
           const w = source.width;
           const h = source.height;
@@ -2478,6 +2699,8 @@
         },
 
         loadSampleDungeon() {
+          this.clearVideo();
+          State.map.foundryPendingMedia = null;
           const sampleCanvas = SampleDungeon.generate();
           State.map.name = "Sunken Keep (Built-in Sample)";
           State.map.isSample = true;
@@ -2503,6 +2726,14 @@
         loadFromFile(file) {
           if (!file) return;
           const lowerName = file.name.toLowerCase();
+          if (lowerName.endsWith(".zip")) {
+            FoundryImporter.importZipFile(file);
+            return;
+          }
+          if (lowerName.endsWith(".db")) {
+            FoundryImporter.importNeDbFile(file);
+            return;
+          }
           if (lowerName.endsWith(".dd2vtt") || lowerName.endsWith(".uvtt")) {
             UVTTImporter.importFile(file);
             return;
@@ -2511,8 +2742,12 @@
             SessionManager.importFromFile(file);
             return;
           }
+          if (file.type.startsWith("video/") || /\.(webm|mp4|m4v|ogv)$/.test(lowerName)) {
+            this.loadVideoFromFile(file);
+            return;
+          }
           if (!file.type.startsWith("image/")) {
-            UI.showToast("Please choose a PNG/JPG/WebP map, .dd2vtt/.uvtt, or .json session.");
+            UI.showToast("Please choose a PNG/JPG/WebP image, .webm/.mp4 video, Foundry JSON, .dd2vtt, or session JSON.");
             return;
           }
           const reader = new FileReader();
@@ -2520,7 +2755,12 @@
             const dataUrl = e.target.result;
             const img = new Image();
             img.onload = () => {
+              const prevW = State.map.width;
+              const prevH = State.map.height;
               const wasSample = State.map.isSample;
+              const hadFoundryPending = Boolean(State.map.foundryPendingMedia);
+
+              this.clearVideo();
               State.map.name = file.name;
               State.map.isSample = false;
               State.map.width = img.naturalWidth;
@@ -2528,14 +2768,21 @@
               State.map.image = img;
               State.map.grayCanvas = this.buildGrayscaleBuffer(img);
               State.map.dataUrl = dataUrl;
+              State.map.foundryPendingMedia = null;
 
-              // Phase 9: Auto-clear built-in Sample Dungeon's walls/lights/monsters when uploading a custom map!
-              if (wasSample) {
+              // Clear previous map's walls/lights/monsters whenever loading a new battlemap image,
+              // unless attaching the matching map image to a just-imported Foundry Scene JSON!
+              const hadOldWalls = State.obstacles.length > 0;
+              if (!hadFoundryPending) {
                 State.obstacles = [];
                 State.selectedObstacleId = null;
+                State.drawingObstacle = null;
                 State.lights = [];
                 State.selectedLightId = null;
-                State.tokens = State.tokens.filter(t => t.type === "player");
+                State.tokens = State.tokens.filter(t => t.type === "player" && !TokenManager.isSampleToken(t));
+                if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
+              } else if (prevW > 0 && prevH > 0) {
+                this.scaleSceneGeometry(img.naturalWidth / prevW, img.naturalHeight / prevH);
               }
 
               // Clamp any tokens safely inside the new map bounds
@@ -2547,17 +2794,22 @@
 
               FogEngine.initForMap(img.naturalWidth, img.naturalHeight);
               const activeSc = SceneManager.getActiveScene();
-              if (activeSc && (wasSample || /^Scene \d+$/.test(activeSc.name))) {
-                activeSc.name = file.name.replace(/\.[^/.]+$/, "").slice(0, 32);
+              if (activeSc) {
+                if (wasSample || /^Scene \d+$/.test(activeSc.name)) {
+                  activeSc.name = file.name.replace(/\.[^/.]+$/, "").slice(0, 32);
+                }
+                SceneManager.captureCurrentIntoActive();
                 SceneManager.renderSceneBar();
               }
               Viewport.fitToMap();
               UI.renderInspector();
               Renderer.requestRender();
               SyncManager.scheduleBroadcast({ includeMap: true, includeFog: true });
-              UI.showToast(wasSample
-                ? `Loaded "${file.name}" (cleared sample walls & monsters)`
-                : `Loaded "${file.name}" (${img.naturalWidth}×${img.naturalHeight}px)`);
+              UI.showToast(hadFoundryPending
+                ? `Attached "${file.name}" to Foundry walls & lights (${img.naturalWidth}×${img.naturalHeight}px)`
+                : (hadOldWalls
+                  ? `Loaded "${file.name}" (cleared previous walls & lights)`
+                  : `Loaded "${file.name}" (${img.naturalWidth}×${img.naturalHeight}px)`));
             };
             img.onerror = () => UI.showToast("Failed to decode map image.");
             img.src = dataUrl;
@@ -3108,11 +3360,16 @@
             visionEnabled: opts.visionEnabled ?? (type === "player"),
             brightLightFt: Number(opts.brightLightFt ?? 0),
             dimLightFt: Number(opts.dimLightFt ?? 0),
-            darkvisionFt: Number(opts.darkvisionFt ?? (type === "player" ? 60 : 0))
+            darkvisionFt: Number(opts.darkvisionFt ?? (type === "player" ? 60 : 0)),
+            isSample: Boolean(opts.isSample)
           };
           State.tokens.push(token);
           FogEngine.markDirty();
           return token;
+        },
+
+        isSampleToken(tok) {
+          return Boolean(tok && (tok.isSample || tok.name === "Aldric (Fighter)" || tok.name === "Lyra (Elf Ranger)"));
         },
 
         seedSampleTokens() {
@@ -3138,7 +3395,8 @@
             maxHp: 36,
             brightLightFt: 20,
             dimLightFt: 40,
-            darkvisionFt: 0
+            darkvisionFt: 0,
+            isSample: true
           });
 
           this.createToken({
@@ -3153,7 +3411,8 @@
             maxHp: 28,
             brightLightFt: 0,
             dimLightFt: 0,
-            darkvisionFt: 60
+            darkvisionFt: 60,
+            isSample: true
           });
 
           this.createToken({
@@ -3166,11 +3425,13 @@
             label: "GB",
             hp: 21,
             maxHp: 21,
-            darkvisionFt: 60
+            darkvisionFt: 60,
+            isSample: true
           });
 
           this.createToken({
             name: "Ogre Brute",
+            isSample: true,
             type: "monster",
             x: ogrePos.x,
             y: ogrePos.y,
@@ -3461,6 +3722,487 @@
             if (Math.hypot(wx - l.x, wy - l.y) <= r) return l;
           }
           return null;
+        }
+      };
+
+      /* =====================================================================
+         4C-2. MULTI-SELECT MANAGER (Marquee Box, Shift+Click, Group Move/Del)
+         ===================================================================== */
+      const SelectionManager = {
+        getCollection(layer) {
+          if (layer === "tokens") return State.tokens;
+          if (layer === "walls") return State.obstacles;
+          if (layer === "fog") return State.lights;
+          return [];
+        },
+
+        getPrimaryId(layer) {
+          if (layer === "tokens") return State.selectedTokenId;
+          if (layer === "walls") return State.selectedObstacleId;
+          if (layer === "fog") return State.selectedLightId;
+          return null;
+        },
+
+        setPrimaryId(layer, id) {
+          if (layer === "tokens") State.selectedTokenId = id;
+          else if (layer === "walls") State.selectedObstacleId = id;
+          else if (layer === "fog") State.selectedLightId = id;
+        },
+
+        getIds(layer) {
+          const col = this.getCollection(layer);
+          const valid = new Set(col.map(item => item.id));
+          if (State.multiSelect.layer === layer && State.multiSelect.ids.length > 0) {
+            const pruned = State.multiSelect.ids.filter(id => valid.has(id));
+            if (pruned.length !== State.multiSelect.ids.length) {
+              State.multiSelect.ids = pruned;
+              if (pruned.length === 0) State.multiSelect.layer = null;
+            }
+            if (pruned.length > 0) return pruned;
+          }
+          const primary = this.getPrimaryId(layer);
+          return primary && valid.has(primary) ? [primary] : [];
+        },
+
+        count(layer) {
+          return this.getIds(layer).length;
+        },
+
+        isSelected(layer, id) {
+          if (!id) return false;
+          if (State.multiSelect.layer === layer && State.multiSelect.ids.length > 0) {
+            return State.multiSelect.ids.includes(id);
+          }
+          return this.getPrimaryId(layer) === id;
+        },
+
+        setSelection(layer, ids) {
+          const col = this.getCollection(layer);
+          const valid = new Set(col.map(item => item.id));
+          const unique = [];
+          const seen = new Set();
+          for (const id of ids || []) {
+            if (valid.has(id) && !seen.has(id)) {
+              seen.add(id);
+              unique.push(id);
+            }
+          }
+          State.multiSelect.layer = unique.length > 0 ? layer : null;
+          State.multiSelect.ids = unique;
+          this.setPrimaryId(layer, unique.length > 0 ? unique[0] : null);
+        },
+
+        clear(layer = null) {
+          State.multiSelect.marquee.active = false;
+          State.multiSelect.groupDrag.active = false;
+          State.multiSelect.groupDrag.snapshots = [];
+          if (!layer || State.multiSelect.layer === layer) {
+            State.multiSelect.layer = null;
+            State.multiSelect.ids = [];
+          }
+          if (layer) {
+            this.setPrimaryId(layer, null);
+          } else {
+            State.selectedTokenId = null;
+            State.selectedObstacleId = null;
+            State.selectedLightId = null;
+          }
+        },
+
+        toggleId(layer, id) {
+          const cur = this.getIds(layer);
+          const idx = cur.indexOf(id);
+          if (idx >= 0) {
+            cur.splice(idx, 1);
+          } else {
+            cur.push(id);
+          }
+          this.setSelection(layer, cur);
+          UI.renderInspector();
+          Renderer.requestRender();
+        },
+
+        selectAll(layer) {
+          const col = this.getCollection(layer);
+          const ids = layer === "tokens" && State.viewMode === "player"
+            ? col.filter(t => t.type === "player").map(t => t.id)
+            : col.map(item => item.id);
+          this.setSelection(layer, ids);
+          UI.renderInspector();
+          Renderer.requestRender();
+          if (ids.length > 0) {
+            const label = layer === "tokens" ? "token" : layer === "walls" ? "segment" : "light";
+            UI.showToast(`Selected all ${ids.length} ${label}${ids.length === 1 ? "" : "s"}`);
+          }
+        },
+
+        segmentIntersectsBox(x1, y1, x2, y2, minX, minY, maxX, maxY) {
+          // Endpoint inside box
+          if ((x1 >= minX && x1 <= maxX && y1 >= minY && y1 <= maxY) ||
+              (x2 >= minX && x2 <= maxX && y2 >= minY && y2 <= maxY)) {
+            return true;
+          }
+          // Quick AABB reject
+          if (Math.max(x1, x2) < minX || Math.min(x1, x2) > maxX ||
+              Math.max(y1, y2) < minY || Math.min(y1, y2) > maxY) {
+            return false;
+          }
+          // Intersects any of the 4 box edges
+          return Boolean(
+            Geometry.segmentsIntersect(x1, y1, x2, y2, minX, minY, maxX, minY) ||
+            Geometry.segmentsIntersect(x1, y1, x2, y2, maxX, minY, maxX, maxY) ||
+            Geometry.segmentsIntersect(x1, y1, x2, y2, maxX, maxY, minX, maxY) ||
+            Geometry.segmentsIntersect(x1, y1, x2, y2, minX, maxY, minX, minY)
+          );
+        },
+
+        findIdsInBox(layer, x1, y1, x2, y2) {
+          const minX = Math.min(x1, x2);
+          const maxX = Math.max(x1, x2);
+          const minY = Math.min(y1, y2);
+          const maxY = Math.max(y1, y2);
+          const hits = [];
+
+          if (layer === "tokens") {
+            const s = State.grid.cellSize || 70;
+            for (const tok of State.tokens) {
+              if (State.viewMode === "player" && tok.type !== "player") continue;
+              const half = (tok.size * s) * 0.44;
+              if (tok.x + half >= minX && tok.x - half <= maxX &&
+                  tok.y + half >= minY && tok.y - half <= maxY) {
+                hits.push(tok.id);
+              }
+            }
+          } else if (layer === "walls") {
+            for (const obs of State.obstacles) {
+              if (this.segmentIntersectsBox(obs.x1, obs.y1, obs.x2, obs.y2, minX, minY, maxX, maxY)) {
+                hits.push(obs.id);
+              }
+            }
+          } else if (layer === "fog") {
+            for (const lit of State.lights) {
+              if (lit.x >= minX && lit.x <= maxX && lit.y >= minY && lit.y <= maxY) {
+                hits.push(lit.id);
+              }
+            }
+          }
+          return hits;
+        },
+
+        applyMarquee(layer, x1, y1, x2, y2, additive = false, baseIds = []) {
+          const boxIds = this.findIdsInBox(layer, x1, y1, x2, y2);
+          const merged = additive ? [...baseIds, ...boxIds] : boxIds;
+          this.setSelection(layer, merged);
+        },
+
+        startGroupDrag(layer, worldX, worldY, clickedId = null, wasMulti = false) {
+          const ids = this.getIds(layer);
+          if (ids.length === 0) return false;
+          const idSet = new Set(ids);
+          const snapshots = [];
+
+          if (layer === "tokens") {
+            for (const tok of State.tokens) {
+              if (idSet.has(tok.id)) snapshots.push({ id: tok.id, x: tok.x, y: tok.y });
+            }
+          } else if (layer === "walls") {
+            for (const obs of State.obstacles) {
+              if (idSet.has(obs.id)) snapshots.push({ id: obs.id, x1: obs.x1, y1: obs.y1, x2: obs.x2, y2: obs.y2 });
+            }
+          } else if (layer === "fog") {
+            for (const lit of State.lights) {
+              if (idSet.has(lit.id)) snapshots.push({ id: lit.id, x: lit.x, y: lit.y });
+            }
+          }
+
+          if (snapshots.length === 0) return false;
+          const gd = State.multiSelect.groupDrag;
+          gd.active = true;
+          gd.layer = layer;
+          gd.startWorldX = worldX;
+          gd.startWorldY = worldY;
+          gd.moved = false;
+          gd.clickedId = clickedId;
+          gd.wasMulti = wasMulti;
+          gd.snapshots = snapshots;
+          return true;
+        },
+
+        updateGroupDrag(worldX, worldY) {
+          const gd = State.multiSelect.groupDrag;
+          if (!gd.active) return;
+
+          let dx = worldX - gd.startWorldX;
+          let dy = worldY - gd.startWorldY;
+          if (Math.hypot(dx, dy) > 2 / State.camera.zoom) {
+            gd.moved = true;
+          }
+          if (!gd.moved) return;
+
+          if (State.grid.snapToGrid) {
+            const s = State.grid.cellSize || 70;
+            const step = gd.layer === "tokens" ? s : s * 0.5;
+            dx = Math.round(dx / step) * step;
+            dy = Math.round(dy / step) * step;
+          }
+
+          if (gd.layer === "tokens") {
+            for (const snap of gd.snapshots) {
+              const tok = TokenManager.getById(snap.id);
+              if (tok) {
+                tok.x = snap.x + dx;
+                tok.y = snap.y + dy;
+              }
+            }
+          } else if (gd.layer === "walls") {
+            for (const snap of gd.snapshots) {
+              const obs = ObstacleManager.getById(snap.id);
+              if (obs) {
+                obs.x1 = snap.x1 + dx;
+                obs.y1 = snap.y1 + dy;
+                obs.x2 = snap.x2 + dx;
+                obs.y2 = snap.y2 + dy;
+              }
+            }
+          } else if (gd.layer === "fog") {
+            for (const snap of gd.snapshots) {
+              const lit = LightManager.getById(snap.id);
+              if (lit) {
+                lit.x = snap.x + dx;
+                lit.y = snap.y + dy;
+              }
+            }
+          }
+          FogEngine.markDirty();
+        },
+
+        cancelGroupDrag() {
+          const gd = State.multiSelect.groupDrag;
+          if (!gd.active) return;
+          if (gd.layer === "tokens") {
+            for (const snap of gd.snapshots) {
+              const tok = TokenManager.getById(snap.id);
+              if (tok) { tok.x = snap.x; tok.y = snap.y; }
+            }
+          } else if (gd.layer === "walls") {
+            for (const snap of gd.snapshots) {
+              const obs = ObstacleManager.getById(snap.id);
+              if (obs) { obs.x1 = snap.x1; obs.y1 = snap.y1; obs.x2 = snap.x2; obs.y2 = snap.y2; }
+            }
+          } else if (gd.layer === "fog") {
+            for (const snap of gd.snapshots) {
+              const lit = LightManager.getById(snap.id);
+              if (lit) { lit.x = snap.x; lit.y = snap.y; }
+            }
+          }
+          gd.active = false;
+          gd.snapshots = [];
+          FogEngine.markDirty();
+          Renderer.requestRender();
+        },
+
+        nudgeSelected(layer, dx, dy) {
+          const ids = this.getIds(layer);
+          if (ids.length === 0) return;
+          const idSet = new Set(ids);
+          if (layer === "tokens") {
+            for (const tok of State.tokens) {
+              if (idSet.has(tok.id)) { tok.x += dx; tok.y += dy; }
+            }
+          } else if (layer === "walls") {
+            for (const obs of State.obstacles) {
+              if (idSet.has(obs.id)) { obs.x1 += dx; obs.y1 += dy; obs.x2 += dx; obs.y2 += dy; }
+            }
+          } else if (layer === "fog") {
+            for (const lit of State.lights) {
+              if (idSet.has(lit.id)) { lit.x += dx; lit.y += dy; }
+            }
+          }
+          FogEngine.markDirty();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+        },
+
+        deleteSelected(layer) {
+          const ids = this.getIds(layer);
+          if (ids.length === 0) return;
+          const idSet = new Set(ids);
+          const count = ids.length;
+
+          if (layer === "tokens") {
+            State.tokens = State.tokens.filter(t => !idSet.has(t.id));
+            this.clear("tokens");
+            UI.showToast(count === 1 ? "Deleted 1 token" : `Deleted ${count} tokens`);
+          } else if (layer === "walls") {
+            State.obstacles = State.obstacles.filter(o => !idSet.has(o.id));
+            this.clear("walls");
+            UI.showToast(count === 1 ? "Deleted 1 segment" : `Deleted ${count} walls/doors/windows`);
+          } else if (layer === "fog") {
+            State.lights = State.lights.filter(l => !idSet.has(l.id));
+            this.clear("fog");
+            UI.showToast(count === 1 ? "Removed 1 light" : `Removed ${count} lights`);
+          }
+
+          FogEngine.markDirty();
+          UI.renderInspector();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+        },
+
+        duplicateSelectedTokens() {
+          const ids = this.getIds("tokens");
+          if (ids.length === 0) return;
+          const s = State.grid.cellSize || 70;
+          const newIds = [];
+          for (const id of ids) {
+            const orig = TokenManager.getById(id);
+            if (!orig) continue;
+            const copy = {
+              ...orig,
+              id: TokenManager.makeId(),
+              name: `${orig.name} (Copy)`,
+              statuses: [...orig.statuses],
+              x: orig.x + s,
+              y: orig.y + s
+            };
+            State.tokens.push(copy);
+            newIds.push(copy.id);
+          }
+          this.setSelection("tokens", newIds);
+          FogEngine.markDirty();
+          UI.renderInspector();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+          UI.showToast(`Duplicated ${newIds.length} tokens`);
+        },
+
+        bulkSetPortals(prop, val) {
+          const ids = this.getIds("walls");
+          const idSet = new Set(ids);
+          let changed = 0;
+          for (const obs of State.obstacles) {
+            if (!idSet.has(obs.id)) continue;
+            if (obs.type !== "door" && obs.type !== "window") continue;
+            obs[prop] = val;
+            if (prop === "locked" && val) obs.open = false;
+            changed++;
+          }
+          if (changed > 0) {
+            FogEngine.markDirty();
+            UI.renderInspector();
+            Renderer.requestRender();
+            SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+            UI.showToast(`Updated ${changed} door${changed === 1 ? "" : "s"}/window${changed === 1 ? "" : "s"}`);
+          }
+        },
+
+        bulkSetLightsEnabled(val) {
+          const ids = this.getIds("fog");
+          const idSet = new Set(ids);
+          let changed = 0;
+          for (const lit of State.lights) {
+            if (!idSet.has(lit.id)) continue;
+            lit.enabled = val;
+            changed++;
+          }
+          if (changed > 0) {
+            FogEngine.markDirty();
+            UI.renderInspector();
+            Renderer.requestRender();
+            SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+            UI.showToast(`${val ? "Ignited" : "Extinguished"} ${changed} lights`);
+          }
+        },
+
+        renderMultiCardHtml(layer) {
+          const ids = this.getIds(layer);
+          if (ids.length < 2) return "";
+          const idSet = new Set(ids);
+          let breakdown = "";
+          let extraBtns = "";
+
+          if (layer === "tokens") {
+            const pcs = State.tokens.filter(t => idSet.has(t.id) && t.type === "player").length;
+            const npcs = ids.length - pcs;
+            const parts = [];
+            if (pcs) parts.push(`${pcs} PC${pcs > 1 ? "s" : ""}`);
+            if (npcs) parts.push(`${npcs} Monster${npcs > 1 ? "s" : ""}`);
+            breakdown = parts.join(" · ");
+            extraBtns = `<button class="btn" id="btn-multi-dup-tokens">Duplicate (${ids.length})</button>`;
+          } else if (layer === "walls") {
+            const selObs = State.obstacles.filter(o => idSet.has(o.id));
+            const wCnt = selObs.filter(o => o.type === "wall").length;
+            const dCnt = selObs.filter(o => o.type === "door").length;
+            const winCnt = selObs.filter(o => o.type === "window").length;
+            const parts = [];
+            if (wCnt) parts.push(`${wCnt} Wall${wCnt > 1 ? "s" : ""}`);
+            if (dCnt) parts.push(`${dCnt} Door${dCnt > 1 ? "s" : ""}`);
+            if (winCnt) parts.push(`${winCnt} Window${winCnt > 1 ? "s" : ""}`);
+            breakdown = parts.join(" · ");
+            if (dCnt + winCnt > 0) {
+              extraBtns = `
+                <div class="btn-row">
+                  <button class="btn btn-xs" id="btn-multi-portals-open">Open All</button>
+                  <button class="btn btn-xs" id="btn-multi-portals-close">Close All</button>
+                  <button class="btn btn-xs" id="btn-multi-portals-lock">🔒 Lock</button>
+                  <button class="btn btn-xs" id="btn-multi-portals-unlock">🔓 Unlock</button>
+                </div>
+              `;
+            }
+          } else if (layer === "fog") {
+            breakdown = `${ids.length} Map Light Fixtures`;
+            extraBtns = `
+              <div class="btn-row">
+                <button class="btn" id="btn-multi-lights-on">Ignite All</button>
+                <button class="btn" id="btn-multi-lights-off">Extinguish All</button>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="card" style="border-color:rgba(76, 139, 245, 0.55); background:rgba(76, 139, 245, 0.08);">
+              <div class="card-title">
+                <span style="color:#8ab4f8;">Multi-Selection</span>
+                <span class="badge-pill" style="background:rgba(76,139,245,0.22); color:#a8c7fa;">${ids.length} selected</span>
+              </div>
+              <div style="font-size:12px; color:var(--text-primary); font-weight:600;">${breakdown}</div>
+              <div style="font-size:11px; color:var(--text-secondary); line-height:1.4;">
+                Drag any selected item on the map to move all together · Arrow keys nudge · <strong>Del</strong> removes.
+              </div>
+              ${extraBtns}
+              <div class="btn-row">
+                <button class="btn btn-danger" id="btn-multi-delete">Delete Selected (${ids.length})</button>
+                <button class="btn" id="btn-multi-clear" style="flex:0 0 auto;">Clear</button>
+              </div>
+            </div>
+          `;
+        },
+
+        bindMultiCardEvents(layer) {
+          const delBtn = document.getElementById("btn-multi-delete");
+          if (delBtn) delBtn.addEventListener("click", () => this.deleteSelected(layer));
+          const clrBtn = document.getElementById("btn-multi-clear");
+          if (clrBtn) {
+            clrBtn.addEventListener("click", () => {
+              this.clear(layer);
+              UI.renderInspector();
+              Renderer.requestRender();
+            });
+          }
+          const dupTok = document.getElementById("btn-multi-dup-tokens");
+          if (dupTok) dupTok.addEventListener("click", () => this.duplicateSelectedTokens());
+          const pOpen = document.getElementById("btn-multi-portals-open");
+          if (pOpen) pOpen.addEventListener("click", () => this.bulkSetPortals("open", true));
+          const pClose = document.getElementById("btn-multi-portals-close");
+          if (pClose) pClose.addEventListener("click", () => this.bulkSetPortals("open", false));
+          const pLock = document.getElementById("btn-multi-portals-lock");
+          if (pLock) pLock.addEventListener("click", () => this.bulkSetPortals("locked", true));
+          const pUnlock = document.getElementById("btn-multi-portals-unlock");
+          if (pUnlock) pUnlock.addEventListener("click", () => this.bulkSetPortals("locked", false));
+          const lOn = document.getElementById("btn-multi-lights-on");
+          if (lOn) lOn.addEventListener("click", () => this.bulkSetLightsEnabled(true));
+          const lOff = document.getElementById("btn-multi-lights-off");
+          if (lOff) lOff.addEventListener("click", () => this.bulkSetLightsEnabled(false));
         }
       };
 
@@ -3866,71 +4608,11 @@
           effCtx.drawImage(this.dmHideCanvas, 0, 0);
           effCtx.restore();
 
-          // 6. Compose final Player POV Map Canvas (3-Tier Fog + Grayscale Darkvision + Dim/Bright Light)
-          const pCtx = this.playerCompositeCanvas._ctx;
-          pCtx.save();
-          pCtx.globalCompositeOperation = "source-over";
-          pCtx.fillStyle = "#000000"; // Tier 1: Unexplored pitch black
-          pCtx.fillRect(0, 0, W, H);
-
-          const tCtx2 = this.tempCanvas._ctx;
-
-          // Tier 2: Explored (Memory) — dimmed static map
-          this.clearCanvas(this.tempCanvas);
-          tCtx2.save();
-          tCtx2.globalCompositeOperation = "source-over";
-          tCtx2.drawImage(State.map.image, 0, 0, W, H);
-          tCtx2.fillStyle = "rgba(6, 9, 16, 0.72)";
-          tCtx2.fillRect(0, 0, W, H);
-          tCtx2.globalCompositeOperation = "destination-in";
-          tCtx2.drawImage(this.effectiveExploredCanvas, 0, 0);
-          tCtx2.restore();
-          pCtx.drawImage(this.tempCanvas, 0, 0);
-
-          // Tier 3A: Grayscale Darkvision (in Darkness)
-          if (isDarkness && State.map.grayCanvas) {
-            this.clearCanvas(this.tempCanvas);
-            tCtx2.save();
-            tCtx2.globalCompositeOperation = "source-over";
-            tCtx2.drawImage(State.map.grayCanvas, 0, 0, W, H);
-            tCtx2.fillStyle = "rgba(12, 16, 26, 0.25)";
-            tCtx2.fillRect(0, 0, W, H);
-            tCtx2.globalCompositeOperation = "destination-in";
-            tCtx2.drawImage(this.activeDarkvisionCanvas, 0, 0);
-            tCtx2.restore();
-            pCtx.drawImage(this.tempCanvas, 0, 0);
-          }
-
-          // Tier 3B: Dim Light Color (in Darkness)
-          if (isDarkness) {
-            this.clearCanvas(this.tempCanvas);
-            tCtx2.save();
-            tCtx2.globalCompositeOperation = "source-over";
-            tCtx2.drawImage(State.map.image, 0, 0, W, H);
-            tCtx2.fillStyle = "rgba(8, 10, 18, 0.44)";
-            tCtx2.fillRect(0, 0, W, H);
-            tCtx2.globalCompositeOperation = "destination-in";
-            tCtx2.drawImage(this.activeDimCanvas, 0, 0);
-            tCtx2.restore();
-            pCtx.drawImage(this.tempCanvas, 0, 0);
-          }
-
-          // Tier 3C: Active Bright Color Vision + DM Reveal Map
-          this.clearCanvas(this.tempCanvas);
-          tCtx2.save();
-          tCtx2.globalCompositeOperation = "source-over";
-          tCtx2.drawImage(State.map.image, 0, 0, W, H);
-          if (isDarkness) {
-            tCtx2.globalCompositeOperation = "lighter";
-            tCtx2.drawImage(this.lightTintCanvas, 0, 0);
-          }
-          tCtx2.globalCompositeOperation = "destination-in";
-          tCtx2.drawImage(this.activeColorCanvas, 0, 0);
-          tCtx2.restore();
-          pCtx.drawImage(this.tempCanvas, 0, 0);
-          pCtx.restore();
+          // 6. Compose final Player POV Map Canvas (fast frame compositor — also called live for animated videos!)
+          this.composePlayerFrame();
 
           // 7. Compose semi-transparent DM Fog Overlay (DM sees entire map + exact player visibility status)
+          const tCtx2 = this.tempCanvas._ctx;
           const dmCtx = this.dmFogOverlayCanvas._ctx;
           this.clearCanvas(this.dmFogOverlayCanvas);
           dmCtx.save();
@@ -4053,6 +4735,84 @@
             if (best === "color") return "color";
           }
           return best;
+        },
+
+        // Fast per-frame Player POV compositor (supports both static images AND live animated <video> maps!)
+        composePlayerFrame() {
+          if (!this.playerCompositeCanvas || !State.map.image) return;
+          if (State.map.isVideo && State.map.videoEl && State.map.videoEl.readyState < 2) return;
+
+          const W = this.width;
+          const H = this.height;
+          const isDarkness = State.lighting.globalMode === "darkness";
+          const pCtx = this.playerCompositeCanvas._ctx;
+          const tCtx2 = this.tempCanvas._ctx;
+
+          pCtx.save();
+          pCtx.globalCompositeOperation = "source-over";
+          pCtx.fillStyle = "#000000"; // Tier 1: Unexplored pitch black
+          pCtx.fillRect(0, 0, W, H);
+
+          // Tier 2: Explored (Memory) — dimmed map
+          this.clearCanvas(this.tempCanvas);
+          tCtx2.save();
+          tCtx2.globalCompositeOperation = "source-over";
+          tCtx2.drawImage(State.map.image, 0, 0, W, H);
+          tCtx2.fillStyle = "rgba(6, 9, 16, 0.72)";
+          tCtx2.fillRect(0, 0, W, H);
+          tCtx2.globalCompositeOperation = "destination-in";
+          tCtx2.drawImage(this.effectiveExploredCanvas, 0, 0);
+          tCtx2.restore();
+          pCtx.drawImage(this.tempCanvas, 0, 0);
+
+          // Tier 3A: Grayscale Darkvision (precomputed grayCanvas for static, live CSS filter for animated video!)
+          if (isDarkness && (State.map.grayCanvas || State.map.isVideo)) {
+            this.clearCanvas(this.tempCanvas);
+            tCtx2.save();
+            tCtx2.globalCompositeOperation = "source-over";
+            if (State.map.grayCanvas) {
+              tCtx2.drawImage(State.map.grayCanvas, 0, 0, W, H);
+            } else {
+              tCtx2.filter = "grayscale(100%)";
+              tCtx2.drawImage(State.map.image, 0, 0, W, H);
+              tCtx2.filter = "none";
+            }
+            tCtx2.fillStyle = "rgba(12, 16, 26, 0.25)";
+            tCtx2.fillRect(0, 0, W, H);
+            tCtx2.globalCompositeOperation = "destination-in";
+            tCtx2.drawImage(this.activeDarkvisionCanvas, 0, 0);
+            tCtx2.restore();
+            pCtx.drawImage(this.tempCanvas, 0, 0);
+          }
+
+          // Tier 3B: Dim Light Color (in Darkness)
+          if (isDarkness) {
+            this.clearCanvas(this.tempCanvas);
+            tCtx2.save();
+            tCtx2.globalCompositeOperation = "source-over";
+            tCtx2.drawImage(State.map.image, 0, 0, W, H);
+            tCtx2.fillStyle = "rgba(8, 10, 18, 0.44)";
+            tCtx2.fillRect(0, 0, W, H);
+            tCtx2.globalCompositeOperation = "destination-in";
+            tCtx2.drawImage(this.activeDimCanvas, 0, 0);
+            tCtx2.restore();
+            pCtx.drawImage(this.tempCanvas, 0, 0);
+          }
+
+          // Tier 3C: Active Bright Color Vision + DM Reveal Map
+          this.clearCanvas(this.tempCanvas);
+          tCtx2.save();
+          tCtx2.globalCompositeOperation = "source-over";
+          tCtx2.drawImage(State.map.image, 0, 0, W, H);
+          if (isDarkness) {
+            tCtx2.globalCompositeOperation = "lighter";
+            tCtx2.drawImage(this.lightTintCanvas, 0, 0);
+          }
+          tCtx2.globalCompositeOperation = "destination-in";
+          tCtx2.drawImage(this.activeColorCanvas, 0, 0);
+          tCtx2.restore();
+          pCtx.drawImage(this.tempCanvas, 0, 0);
+          pCtx.restore();
         }
       };
 
@@ -4069,7 +4829,11 @@
 
         loadMaskOntoCanvas(dataUrl, targetCanvas) {
           return new Promise((resolve) => {
-            if (!dataUrl || !targetCanvas) return resolve();
+            if (!targetCanvas) return resolve();
+            if (!dataUrl) {
+              FogEngine.clearCanvas(targetCanvas);
+              return resolve();
+            }
             const img = new Image();
             img.onload = () => {
               FogEngine.clearCanvas(targetCanvas);
@@ -4089,9 +4853,11 @@
             map: {
               name: State.map.name,
               isSample: State.map.isSample,
+              isVideo: State.map.isVideo,
+              videoUrl: State.map.videoUrl || null,
               width: State.map.width,
               height: State.map.height,
-              dataUrl: includeMap ? (State.map.isSample ? null : State.map.dataUrl) : undefined
+              dataUrl: includeMap ? (State.map.isSample || State.map.isVideo ? null : State.map.dataUrl) : undefined
             },
             grid: {
               visible: State.grid.visible,
@@ -4159,7 +4925,13 @@
               data.map.height !== State.map.height;
 
             if (needMapReload) {
-              if (data.map.isSample) {
+              if (data.map.isVideo && data.map.videoUrl) {
+                if (State.map.videoUrl !== data.map.videoUrl) {
+                  MapManager.loadVideoFromUrl(data.map.videoUrl, { name: data.map.name, fromSync: true });
+                }
+                mapChanged = false;
+              } else if (data.map.isSample) {
+                MapManager.clearVideo();
                 const sampleCanvas = SampleDungeon.generate();
                 State.map.name = data.map.name || "Sunken Keep (Built-in Sample)";
                 State.map.isSample = true;
@@ -4170,6 +4942,7 @@
                 State.map.dataUrl = null;
                 mapChanged = true;
               } else if (data.map.dataUrl) {
+                MapManager.clearVideo();
                 await new Promise((resolve) => {
                   const img = new Image();
                   img.onload = () => {
@@ -4204,6 +4977,11 @@
           }
 
           // 3. Restore Obstacles, Tokens, Lights & Lighting Settings
+          State.map.foundryPendingMedia = null;
+          State.drawingObstacle = null;
+          SelectionManager.clear();
+          if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
+
           if (data.obstacleStyle && typeof data.obstacleStyle === "object") {
             State.obstacleStyle.wallThickness = Math.max(2, Math.min(36, Number(data.obstacleStyle.wallThickness ?? 5)));
             State.obstacleStyle.doorThickness = Math.max(5, Math.min(40, Number(data.obstacleStyle.doorThickness ?? 12)));
@@ -4221,6 +4999,8 @@
               opaque: Boolean(o.opaque),
               thickness: o.thickness != null ? Number(o.thickness) : null
             }));
+          } else if (data.map) {
+            State.obstacles = [];
           }
 
           if (Array.isArray(data.tokens)) {
@@ -4255,6 +5035,8 @@
               color: l.color || "#ffae42",
               enabled: l.enabled !== false
             }));
+          } else if (data.map) {
+            State.lights = [];
           }
 
           if (data.lighting) {
@@ -4300,6 +5082,14 @@
         importFromFile(file) {
           if (!file) return;
           const lowerName = file.name.toLowerCase();
+          if (lowerName.endsWith(".zip")) {
+            FoundryImporter.importZipFile(file);
+            return;
+          }
+          if (lowerName.endsWith(".db")) {
+            FoundryImporter.importNeDbFile(file);
+            return;
+          }
           if (lowerName.endsWith(".dd2vtt") || lowerName.endsWith(".uvtt")) {
             UVTTImporter.importFile(file, { asNewScene: false });
             return;
@@ -4308,14 +5098,18 @@
           reader.onload = (e) => {
             try {
               const parsed = JSON.parse(e.target.result);
-              if (parsed && parsed.campaignVersion && Array.isArray(parsed.scenes)) {
+              if (FoundryImporter.isFoundryModuleManifest(parsed)) {
+                FoundryImporter.handleModuleManifest(parsed);
+              } else if (FoundryImporter.isFoundrySceneJson(parsed)) {
+                FoundryImporter.importSceneObject(parsed, file.name);
+              } else if (parsed && parsed.campaignVersion && Array.isArray(parsed.scenes)) {
                 SceneManager.importCampaignObject(parsed);
               } else {
                 this.importFromObject(parsed, { fromSync: false });
               }
             } catch (err) {
               console.error("Session JSON import failed:", err);
-              UI.showToast("Failed to parse session JSON file.");
+              UI.showToast("Failed to parse JSON file.");
             }
           };
           reader.readAsText(file);
@@ -4367,6 +5161,7 @@
             FogEngine.recompute();
           }
           active.snapshot = SessionManager.serialize({ includeMap: true, includeFog: true });
+          active.videoBlob = State.map.isVideo ? State.map.videoBlob : null;
           active.camera = { x: State.camera.x, y: State.camera.y, zoom: State.camera.zoom };
         },
 
@@ -4388,11 +5183,23 @@
 
           this.captureCurrentIntoActive();
           this.activeSceneId = id;
-          State.selectedTokenId = null;
-          State.selectedObstacleId = null;
-          State.selectedLightId = null;
+          SelectionManager.clear();
+          State.drawingObstacle = null;
+          State.map.foundryPendingMedia = null;
+          if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
 
           await SessionManager.importFromObject(target.snapshot, { fromSync: true });
+          if (target.videoBlob && target.snapshot?.map?.isVideo && !target.snapshot?.map?.videoUrl) {
+            await new Promise((resolve) => {
+              MapManager.loadVideoFromFile(target.videoBlob, {
+                fromSync: true,
+                overrideName: target.snapshot.map.name || target.name,
+                onReady: resolve
+              });
+            });
+            FogEngine.markDirty(true);
+            FogEngine.recompute();
+          }
           if (target.camera && target.camera.zoom) {
             State.camera.x = target.camera.x;
             State.camera.y = target.camera.y;
@@ -4447,12 +5254,7 @@
             map: { name, isSample: false, width: blank.width, height: blank.height, dataUrl: blank.dataUrl },
             grid: { visible: true, cellSize: 70, offsetX: 0, offsetY: 0, opacity: 0.35, color: "#ffffff", snapToGrid: true },
             obstacles: [],
-            tokens: State.tokens.filter(t => t.type === "player").map((t, i) => ({
-              ...t,
-              id: TokenManager.makeId(),
-              x: (2.5 + i) * 70,
-              y: 2.5 * 70
-            })),
+            tokens: [],
             lights: [],
             lighting: { enabled: true, globalMode: "bright", dmFogOpacity: State.lighting.dmFogOpacity },
             fog: { exploredDataUrl: null, dmRevealDataUrl: null, dmHideDataUrl: null }
@@ -4464,6 +5266,18 @@
           UI.showToast(`Created "${name}" — Upload a map or click "Send to Players" when ready`);
         },
 
+        resetActiveStateForFreshScene() {
+          MapManager.clearVideo();
+          State.map.isSample = true;
+          State.map.foundryPendingMedia = null;
+          State.obstacles = [];
+          State.drawingObstacle = null;
+          State.lights = [];
+          SelectionManager.clear();
+          State.tokens = [];
+          if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
+        },
+
         importSceneIntoNewTab(file) {
           if (!file) return;
           const lowerName = file.name.toLowerCase();
@@ -4471,10 +5285,52 @@
             UVTTImporter.importFile(file, { asNewScene: true });
             return;
           }
+          if (lowerName.endsWith(".zip")) {
+            this.captureCurrentIntoActive();
+            const id = this.makeId();
+            this.scenes.push({ id, name: file.name.replace(/\.zip$/i, "").slice(0, 32), snapshot: null, camera: null });
+            this.activeSceneId = id;
+            this.resetActiveStateForFreshScene();
+            FoundryImporter.importZipFile(file);
+            return;
+          }
+          if (lowerName.endsWith(".db")) {
+            this.captureCurrentIntoActive();
+            const id = this.makeId();
+            this.scenes.push({ id, name: file.name.replace(/\.db$/i, "").slice(0, 32), snapshot: null, camera: null });
+            this.activeSceneId = id;
+            this.resetActiveStateForFreshScene();
+            FoundryImporter.importNeDbFile(file);
+            return;
+          }
+          if (lowerName.endsWith(".webm") || lowerName.endsWith(".mp4") || (file.type && file.type.startsWith("video/"))) {
+            this.captureCurrentIntoActive();
+            const id = this.makeId();
+            this.scenes.push({ id, name: file.name.replace(/\.(webm|mp4)$/i, "").slice(0, 32), snapshot: null, camera: null });
+            this.activeSceneId = id;
+            this.resetActiveStateForFreshScene();
+            MapManager.loadVideoFromFile(file);
+            this.renderSceneBar();
+            return;
+          }
           const reader = new FileReader();
           reader.onload = async (e) => {
             try {
               const parsed = JSON.parse(e.target.result);
+              if (FoundryImporter.isFoundryModuleManifest(parsed)) {
+                await FoundryImporter.handleModuleManifest(parsed, null);
+                return;
+              }
+              if (FoundryImporter.isFoundrySceneJson(parsed)) {
+                this.captureCurrentIntoActive();
+                const id = this.makeId();
+                const name = (parsed.name || file.name.replace(/\.json$/i, "")).slice(0, 32);
+                this.scenes.push({ id, name, snapshot: null, camera: null });
+                this.activeSceneId = id;
+                this.resetActiveStateForFreshScene();
+                FoundryImporter.importSceneObject(parsed, file.name, { forceFreshCanvas: true });
+                return;
+              }
               if (parsed && parsed.campaignVersion && Array.isArray(parsed.scenes)) {
                 await this.importCampaignObject(parsed);
                 return;
@@ -5087,6 +5943,18 @@
           OnlineRoom.broadcastEnvelope(msg);
         },
 
+        postLocalVideoBlob(blob, name) {
+          if (!blob || State.viewMode !== "dm") return;
+          const msg = { type: "dm-video-blob", blob, name, __vttSync: true, senderId: this.tabId };
+          this.playerWindows = this.playerWindows.filter(w => w && !w.closed);
+          for (const w of this.playerWindows) {
+            try { w.postMessage(msg, "*"); } catch (_) {}
+          }
+          if (this.channel) {
+            try { this.channel.postMessage(msg); } catch (_) {}
+          }
+        },
+
         announcePlayerHello() {
           this.postEnvelope({ type: "player-hello" });
         },
@@ -5145,6 +6013,23 @@
             this.updateSyncUI();
             const fullPayload = SceneManager.getLiveScenePayload({ includeMap: true, includeFog: true });
             this.postEnvelope({ type: "dm-state", payload: fullPayload }, sourceWin || null, sourcePeerConn || null);
+            // If DM has a local animated video file loaded on the live scene, send Blob directly to local Player TV!
+            if (sourceWin && SceneManager.isViewingLiveScene() && State.map.isVideo && State.map.videoBlob) {
+              try {
+                sourceWin.postMessage({
+                  type: "dm-video-blob",
+                  blob: State.map.videoBlob,
+                  name: State.map.name,
+                  __vttSync: true,
+                  senderId: this.tabId
+                }, "*");
+              } catch (_) {}
+            }
+            return;
+          }
+
+          if (msg.type === "dm-video-blob" && State.viewMode === "player" && msg.blob) {
+            MapManager.loadVideoFromFile(msg.blob, { fromSync: true, overrideName: msg.name });
             return;
           }
 
@@ -5533,13 +6418,179 @@
         // Downscale current map to a lightweight JPEG data URL for optional AI Vision
         getMapVisionBase64() {
           if (!State.map.image) return null;
-          const maxSide = 768;
-          const scale = Math.min(1, maxSide / Math.max(State.map.width, State.map.height, 1));
-          const c = document.createElement("canvas");
-          c.width = Math.max(1, Math.round(State.map.width * scale));
-          c.height = Math.max(1, Math.round(State.map.height * scale));
-          c.getContext("2d").drawImage(State.map.image, 0, 0, c.width, c.height);
-          return c.toDataURL("image/jpeg", 0.72).split(",")[1];
+          // Ensure animated video has at least one decoded frame
+          if (State.map.isVideo && State.map.videoEl && State.map.videoEl.readyState < 2) return null;
+          try {
+            const maxSide = 768;
+            const scale = Math.min(1, maxSide / Math.max(State.map.width, State.map.height, 1));
+            const c = document.createElement("canvas");
+            c.width = Math.max(1, Math.round(State.map.width * scale));
+            c.height = Math.max(1, Math.round(State.map.height * scale));
+            c.getContext("2d").drawImage(State.map.image, 0, 0, c.width, c.height);
+            return c.toDataURL("image/jpeg", 0.72).split(",")[1];
+          } catch (err) {
+            console.warn("Map vision snapshot skipped (tainted cross-origin media):", err);
+            return null;
+          }
+        },
+
+        extractJsonObject(rawReply) {
+          const stripped = String(rawReply || "")
+            .replace(/```(?:json)?/gi, "")
+            .replace(/```/g, "")
+            .trim();
+          try {
+            return JSON.parse(stripped);
+          } catch (_) {
+            const start = stripped.indexOf("{");
+            const end = stripped.lastIndexOf("}");
+            if (start !== -1 && end > start) {
+              return JSON.parse(stripped.slice(start, end + 1));
+            }
+            throw new Error(`Model did not return valid JSON (${stripped.slice(0, 80) || "empty response"})`);
+          }
+        },
+
+        async readApiError(res, label) {
+          let detail = "";
+          try {
+            const txt = await res.text();
+            try {
+              const j = JSON.parse(txt);
+              detail = j?.error?.message || j?.message || txt.slice(0, 180);
+            } catch (_) {
+              detail = txt.slice(0, 180);
+            }
+          } catch (_) {}
+          return `${label} HTTP ${res.status}${detail ? `: ${detail}` : ""}`;
+        },
+
+        availableGeminiModels: [],
+
+        async fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+          try {
+            return await fetch(url, { ...options, signal: ctrl.signal });
+          } catch (err) {
+            if (err && err.name === "AbortError") {
+              throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s — try a faster Flash model chip above.`);
+            }
+            throw err;
+          } finally {
+            clearTimeout(timer);
+          }
+        },
+
+        async fetchGeminiModels() {
+          const key = (this.settings.apiKey || "").trim();
+          if (!key) return { ok: false, models: [], message: "Paste your Gemini API key first." };
+          try {
+            const res = await this.fetchWithTimeout(
+              `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
+              {},
+              12000
+            );
+            if (!res.ok) return { ok: false, models: [], message: await this.readApiError(res, "Gemini") };
+            const json = await res.json();
+            const list = (json.models || [])
+              .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+              .map(m => String(m.name || "").replace(/^models\//, ""))
+              .filter(id => id.startsWith("gemini-") && !/embedding|imagen|veo|tts|audio|image|live|research|robotics|computer-use|customtools/i.test(id));
+            // Sort newest standard Flash / Pro text+vision models to the top
+            const verScore = (id) => {
+              const m = id.match(/gemini-(\d+)(?:\.(\d+))?/);
+              const maj = m ? parseInt(m[1], 10) : 0;
+              const min = m && m[2] ? parseInt(m[2], 10) : 0;
+              const isFlash = /flash/i.test(id) && !/lite/i.test(id) ? 4 : /flash-lite/i.test(id) ? 3 : /pro/i.test(id) ? 2 : 1;
+              const isStable = /preview|exp|thinking/i.test(id) ? 0 : 1;
+              return maj * 1000 + min * 50 + isStable * 15 + isFlash;
+            };
+            list.sort((a, b) => verScore(b) - verScore(a));
+            this.availableGeminiModels = list;
+            return { ok: list.length > 0, models: list, recommended: list[0] || null, message: list.length ? `Found ${list.length} models` : "No Gemini text/vision models found for this key." };
+          } catch (err) {
+            return { ok: false, models: [], message: err.message };
+          }
+        },
+
+        buildGeminiThinkingConfig(mdl, isPing = false) {
+          const id = String(mdl || "").toLowerCase();
+          if (/gemini-2\.5-flash/.test(id)) {
+            return { thinkingBudget: isPing ? 0 : 1024 };
+          }
+          if (/gemini-[3-9]/.test(id)) {
+            return { thinkingLevel: isPing ? "minimal" : "low" };
+          }
+          return null;
+        },
+
+        async geminiPostGenerate(mdl, apiKey, bodyObj, timeoutMs) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+          let res = await this.fetchWithTimeout(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bodyObj)
+          }, timeoutMs);
+          // If a specific model rejects thinkingConfig with HTTP 400, retry once without thinkingConfig
+          if (res.status === 400 && bodyObj.generationConfig?.thinkingConfig) {
+            const errTxt = await res.clone().text().catch(() => "");
+            if (/thinking/i.test(errTxt)) {
+              const retryBody = {
+                ...bodyObj,
+                generationConfig: { ...bodyObj.generationConfig }
+              };
+              delete retryBody.generationConfig.thinkingConfig;
+              res = await this.fetchWithTimeout(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(retryBody)
+              }, timeoutMs);
+            }
+          }
+          return res;
+        },
+
+        async testConnection() {
+          const { provider, apiKey, model, endpoint } = this.settings;
+          if (provider === "offline") return { ok: true, message: "Offline 5e Parser is always ready." };
+          if (!apiKey || !apiKey.trim()) return { ok: false, message: "Please paste an API key first." };
+          try {
+            if (provider === "gemini") {
+              const mdl = (model || "gemini-2.5-flash").trim().replace(/^models\//, "");
+              const genCfg = { maxOutputTokens: 256 };
+              const tc = this.buildGeminiThinkingConfig(mdl, true);
+              if (tc) genCfg.thinkingConfig = tc;
+              const res = await this.geminiPostGenerate(mdl, apiKey, {
+                contents: [{ role: "user", parts: [{ text: "Reply with the single word OK." }] }],
+                generationConfig: genCfg
+              }, 35000);
+              if (!res.ok) {
+                const errMsg = await this.readApiError(res, "Gemini");
+                if (res.status === 404) {
+                  await this.fetchGeminiModels();
+                }
+                return { ok: false, message: errMsg, refreshModels: res.status === 404 };
+              }
+              return { ok: true, message: `✓ Connected to Gemini (${mdl})` };
+            } else {
+              const url = (endpoint || "https://api.openai.com/v1/chat/completions").trim();
+              const mdl = (model || "gpt-4o-mini").trim();
+              const res = await this.fetchWithTimeout(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey.trim()}` },
+                body: JSON.stringify({
+                  model: mdl,
+                  max_tokens: 16,
+                  messages: [{ role: "user", content: "Reply with the single word OK." }]
+                })
+              }, 35000);
+              if (!res.ok) return { ok: false, message: await this.readApiError(res, "API") };
+              return { ok: true, message: `✓ Connected to ${mdl}` };
+            }
+          } catch (err) {
+            return { ok: false, message: err.message };
+          }
         },
 
         // Optional Gemini or OpenAI-compatible AI call with strict JSON output
@@ -5560,23 +6611,39 @@
           let rawReply = "";
 
           if (provider === "gemini") {
-            const mdl = (model || "gemini-2.5-flash").trim();
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+            const mdl = (model || "gemini-2.5-flash").trim().replace(/^models\//, "");
             const parts = [{ text: `${systemPrompt}\n\nMap description:\n${text}` }];
             if (imgBase64) {
-              parts.push({ inline_data: { mime_type: "image/jpeg", data: imgBase64 } });
+              parts.push({ inlineData: { mimeType: "image/jpeg", data: imgBase64 } });
             }
-            const res = await fetch(url, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [{ parts }],
-                generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
-              })
-            });
-            if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
+            const genCfg = {
+              responseMimeType: "application/json",
+              temperature: 0.2,
+              maxOutputTokens: 8192
+            };
+            const tc = this.buildGeminiThinkingConfig(mdl, false);
+            if (tc) genCfg.thinkingConfig = tc;
+            const res = await this.geminiPostGenerate(mdl, apiKey, {
+              contents: [{ role: "user", parts }],
+              generationConfig: genCfg
+            }, 90000);
+            if (!res.ok) throw new Error(await this.readApiError(res, "Gemini"));
             const json = await res.json();
-            rawReply = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            const cand = json.candidates?.[0];
+            if (!cand) {
+              const reason = json.promptFeedback?.blockReason || "no candidate returned";
+              throw new Error(`Gemini blocked or empty response (${reason})`);
+            }
+            const respParts = Array.isArray(cand.content?.parts) ? cand.content.parts : [];
+            // Gemini 2.5 thinking models may emit thought parts first; prefer non-thought text parts
+            const answerParts = respParts.filter(p => typeof p.text === "string" && !p.thought);
+            rawReply = (answerParts.length > 0 ? answerParts : respParts)
+              .map(p => p.text || "")
+              .join("\n")
+              .trim();
+            if (!rawReply) {
+              throw new Error(`Gemini returned empty text (finishReason: ${cand.finishReason || "unknown"})`);
+            }
           } else {
             const url = (endpoint || "https://api.openai.com/v1/chat/completions").trim();
             const mdl = (model || "gpt-4o-mini").trim();
@@ -5586,29 +6653,30 @@
                   { type: "image_url", image_url: { url: `data:image/jpeg;base64,${imgBase64}` } }
                 ]
               : text;
-            const res = await fetch(url, {
+            const reqBody = {
+              model: mdl,
+              temperature: 0.2,
+              max_tokens: 4096,
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userContent }
+              ]
+            };
+            if (url.includes("openai.com")) reqBody.response_format = { type: "json_object" };
+            const res = await this.fetchWithTimeout(url, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
                 "Authorization": `Bearer ${apiKey.trim()}`
               },
-              body: JSON.stringify({
-                model: mdl,
-                temperature: 0.2,
-                messages: [
-                  { role: "system", content: systemPrompt },
-                  { role: "user", content: userContent }
-                ]
-              })
-            });
-            if (!res.ok) throw new Error(`API HTTP ${res.status}`);
+              body: JSON.stringify(reqBody)
+            }, 90000);
+            if (!res.ok) throw new Error(await this.readApiError(res, "API"));
             const json = await res.json();
             rawReply = json.choices?.[0]?.message?.content || "";
           }
 
-          // Strip accidental markdown fences and parse JSON
-          const cleaned = rawReply.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-          const parsed = JSON.parse(cleaned);
+          const parsed = this.extractJsonObject(rawReply);
           return {
             globalLighting: parsed.globalLighting === "bright" || parsed.globalLighting === "darkness" ? parsed.globalLighting : null,
             walls: Array.isArray(parsed.walls) ? parsed.walls.slice(0, 80) : [],
@@ -6009,6 +7077,10 @@
           }
 
           // 1. Load Map Image + Grayscale Darkvision Buffer + Exact Grid
+          MapManager.clearVideo();
+          State.map.foundryPendingMedia = null;
+          State.drawingObstacle = null;
+          if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
           State.map.name = fileName.replace(/\.(dd2vtt|uvtt)$/i, "");
           State.map.isSample = false;
           State.map.width = img.naturalWidth;
@@ -6094,8 +7166,8 @@
             State.lighting.globalMode = "darkness";
           }
 
-          // Keep Player tokens and clamp inside map bounds
-          State.tokens = State.tokens.filter(t => t.type === "player");
+          // Keep custom Player tokens (never sample Aldric/Lyra) and clamp inside map bounds
+          State.tokens = State.tokens.filter(t => t.type === "player" && !TokenManager.isSampleToken(t));
           State.tokens.forEach((t, i) => {
             const snapped = Coords.snapTokenCenter((2.5 + i) * ppg, 2.5 * ppg, t.size, true);
             t.x = Math.min(State.map.width - ppg, snapped.x);
@@ -6597,6 +7669,609 @@
       };
 
       /* =====================================================================
+         4G. PHASE 10 — FOUNDRY VTT IMPORTER (Scene JSON, NeDB .db, Module .zip) & URL LOADER
+         ===================================================================== */
+      const FoundryImporter = {
+        lastUrlNote: null, // Helpful status / CORS download button displayed in Map Inspector
+
+        isFoundryModuleManifest(obj) {
+          return Boolean(
+            obj && typeof obj === "object" &&
+            !Array.isArray(obj.walls) &&
+            (typeof obj.download === "string" || typeof obj.manifest === "string" || Array.isArray(obj.packs))
+          );
+        },
+
+        isFoundrySceneJson(obj) {
+          return Boolean(
+            obj && typeof obj === "object" &&
+            Array.isArray(obj.walls) &&
+            (obj.grid !== undefined || obj.background !== undefined || obj.img !== undefined || obj.padding !== undefined)
+          );
+        },
+
+        // Pure-JS ZIP reader using browser-native DecompressionStream('deflate-raw') — zero dependencies!
+        async readZipEntries(arrayBuffer) {
+          const view = new DataView(arrayBuffer);
+          const bytes = new Uint8Array(arrayBuffer);
+          const dec = new TextDecoder("utf-8");
+
+          // Locate End of Central Directory (EOCD signature 0x06054b50)
+          let eocd = -1;
+          for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
+            if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+          }
+          if (eocd === -1) throw new Error("Invalid ZIP archive (missing EOCD)");
+
+          const totalEntries = view.getUint16(eocd + 10, true);
+          let offset = view.getUint32(eocd + 16, true);
+          const entries = [];
+
+          for (let i = 0; i < totalEntries; i++) {
+            if (view.getUint32(offset, true) !== 0x02014b50) break;
+            const method = view.getUint16(offset + 10, true);
+            const compSize = view.getUint32(offset + 20, true);
+            const uncompSize = view.getUint32(offset + 24, true);
+            const nameLen = view.getUint16(offset + 28, true);
+            const extraLen = view.getUint16(offset + 30, true);
+            const commentLen = view.getUint16(offset + 32, true);
+            const localHeaderOff = view.getUint32(offset + 42, true);
+            const name = dec.decode(bytes.subarray(offset + 46, offset + 46 + nameLen));
+            offset += 46 + nameLen + extraLen + commentLen;
+
+            if (name.endsWith("/")) continue;
+
+            // Read local file header to find exact data offset
+            const lNameLen = view.getUint16(localHeaderOff + 26, true);
+            const lExtraLen = view.getUint16(localHeaderOff + 28, true);
+            const dataStart = localHeaderOff + 30 + lNameLen + lExtraLen;
+            const compressed = bytes.subarray(dataStart, dataStart + compSize);
+
+            entries.push({
+              name,
+              method,
+              compSize,
+              uncompSize,
+              async getBytes() {
+                if (method === 0) return compressed.slice();
+                if (method === 8) {
+                  if (typeof DecompressionStream === "undefined") {
+                    throw new Error("Browser does not support DecompressionStream");
+                  }
+                  const ds = new DecompressionStream("deflate-raw");
+                  const stream = new Blob([compressed]).stream().pipeThrough(ds);
+                  return new Uint8Array(await new Response(stream).arrayBuffer());
+                }
+                throw new Error(`Unsupported ZIP compression method ${method}`);
+              },
+              async getText() {
+                return dec.decode(await this.getBytes());
+              }
+            });
+          }
+          return entries;
+        },
+
+        // Extract walls, doors, windows, lights, grid & lighting from a Foundry v9–v13 Scene JSON
+        parseSceneData(sc) {
+          const gridSize = typeof sc.grid === "number"
+            ? sc.grid
+            : Number(sc.grid?.size) || 100;
+          const gridDistance = Number(sc.grid?.distance ?? sc.gridDistance ?? 5) || 5;
+          const width = Number(sc.width) || 1680;
+          const height = Number(sc.height) || 1120;
+          const padding = Number(sc.padding ?? 0);
+          const bgOffsetX = Number(sc.background?.offsetX ?? sc.shiftX ?? 0);
+          const bgOffsetY = Number(sc.background?.offsetY ?? sc.shiftY ?? 0);
+
+          // Foundry pads scene coordinates by ceil(dim * padding / gridSize) * gridSize
+          let padX = padding > 0 ? Math.ceil((width * padding) / gridSize) * gridSize : 0;
+          let padY = padding > 0 ? Math.ceil((height * padding) / gridSize) * gridSize : 0;
+
+          // Auto-verify whether coordinates are actually padded (handles third-party unpadded exports cleanly)
+          const rawWalls = Array.isArray(sc.walls) ? sc.walls : [];
+          if (padX > 0 && rawWalls.length > 0) {
+            let minWx = Infinity, maxWx = -Infinity;
+            for (const w of rawWalls) {
+              if (!Array.isArray(w.c) || w.c.length < 4) continue;
+              minWx = Math.min(minWx, w.c[0], w.c[2]);
+              maxWx = Math.max(maxWx, w.c[0], w.c[2]);
+            }
+            // If wall coordinates clearly live in [0..width] instead of [padX..padX+width], disable padding subtraction
+            if (minWx < padX * 0.45 && maxWx <= width + gridSize * 0.5) {
+              padX = 0;
+              padY = 0;
+            }
+          }
+
+          const shiftX = padX + bgOffsetX;
+          const shiftY = padY + bgOffsetY;
+
+          // Map Foundry walls -> ArcaneTable Walls, Doors, Clear Windows & Opaque Windows
+          const obstacles = [];
+          for (const w of rawWalls) {
+            if (!Array.isArray(w.c) || w.c.length < 4) continue;
+            const x1 = Number(w.c[0]) - shiftX;
+            const y1 = Number(w.c[1]) - shiftY;
+            const x2 = Number(w.c[2]) - shiftX;
+            const y2 = Number(w.c[3]) - shiftY;
+            if (Math.hypot(x2 - x1, y2 - y1) < 2) continue;
+
+            const doorType = Number(w.door ?? 0); // 0=none, 1=door, 2=secret door
+            const ds = Number(w.ds ?? 0);         // 0=closed, 1=open, 2=locked
+            const sight = Number(w.sight ?? 20);  // 0=none(transparent), 10=limited, 20=normal, 30=proximity(window)
+            const move = Number(w.move ?? 20);    // 0=none, 20=normal
+
+            if (doorType === 1 || doorType === 2) {
+              obstacles.push({
+                type: "door",
+                x1, y1, x2, y2,
+                open: ds === 1,
+                locked: ds === 2 || doorType === 2,
+                opaque: false
+              });
+            } else if ((sight === 0 && move !== 0) || sight === 30) {
+              obstacles.push({
+                type: "window",
+                x1, y1, x2, y2,
+                open: false,
+                locked: sight === 0,
+                opaque: false
+              });
+            } else if (sight !== 0 || move !== 0) {
+              obstacles.push({
+                type: "wall",
+                x1, y1, x2, y2,
+                open: false,
+                locked: false,
+                opaque: false
+              });
+            }
+          }
+
+          // Map Foundry lights -> ArcaneTable Map Light Fixtures
+          const lights = [];
+          const rawLights = Array.isArray(sc.lights) ? sc.lights : [];
+          rawLights.forEach((l, i) => {
+            const cfg = l.config || l;
+            const brightRaw = Number(cfg.bright ?? l.bright ?? 0);
+            const dimRaw = Number(cfg.dim ?? l.dim ?? 0);
+            if (brightRaw <= 0 && dimRaw <= 0) return;
+            // Foundry stores light radii in scene distance units (typically feet)
+            const unitMult = gridDistance === 5 ? 1 : (5 / gridDistance);
+            const color = cfg.color || l.tintColor || "#ffae42";
+            lights.push({
+              name: l.name || `Foundry Light ${i + 1}`,
+              preset: "sconce",
+              x: Number(l.x) - shiftX,
+              y: Number(l.y) - shiftY,
+              brightFt: Math.round(brightRaw * unitMult),
+              dimFt: Math.round(Math.max(brightRaw, dimRaw) * unitMult),
+              color: typeof color === "string" && color.startsWith("#") ? color : "#ffae42",
+              enabled: !l.hidden
+            });
+          });
+
+          const darkness = Number(sc.environment?.darknessLevel ?? sc.darkness ?? 0);
+          const globalLight = Boolean(sc.environment?.globalLight?.enabled ?? sc.globalLight ?? false);
+          const globalMode = (darkness >= 0.4 && !globalLight) || (lights.length > 0 && !globalLight)
+            ? "darkness"
+            : "bright";
+
+          const bgSrc = sc.background?.src || sc.img || "";
+          const bgFilename = bgSrc ? bgSrc.split("/").pop() : null;
+
+          return {
+            name: sc.name || "Foundry Scene",
+            width,
+            height,
+            gridSize,
+            offsetX: Coords.normalizeOffset(-bgOffsetX, gridSize),
+            offsetY: Coords.normalizeOffset(-bgOffsetY, gridSize),
+            obstacles,
+            lights,
+            globalMode,
+            bgSrc,
+            bgFilename
+          };
+        },
+
+        // Apply a parsed Foundry Scene JSON onto the current map (or create a sized placeholder awaiting media)
+        importSceneObject(sc, fileName = "Foundry Scene", { forceFreshCanvas = false } = {}) {
+          const parsed = this.parseSceneData(sc);
+          const hasCustomMedia = !forceFreshCanvas && !State.map.isSample && State.map.image && !State.map.foundryPendingMedia;
+          let scaleX = 1, scaleY = 1;
+          State.drawingObstacle = null;
+          if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
+
+          if (hasCustomMedia && State.map.width > 0 && State.map.height > 0) {
+            // Overlay Foundry walls/lights directly onto the already-loaded custom image or animated video!
+            scaleX = State.map.width / parsed.width;
+            scaleY = State.map.height / parsed.height;
+          } else {
+            // Create a dark Foundry-sized placeholder canvas so dropping the .webm/.mp4/.png next aligns 1:1
+            MapManager.clearVideo();
+            const blank = document.createElement("canvas");
+            blank.width = parsed.width;
+            blank.height = parsed.height;
+            const g = blank.getContext("2d");
+            g.fillStyle = "#191d26";
+            g.fillRect(0, 0, blank.width, blank.height);
+            State.map.name = parsed.name || fileName.replace(/\.json$/i, "");
+            State.map.isSample = false;
+            State.map.width = parsed.width;
+            State.map.height = parsed.height;
+            State.map.image = blank;
+            State.map.grayCanvas = MapManager.buildGrayscaleBuffer(blank);
+            State.map.dataUrl = null;
+            State.map.foundryPendingMedia = parsed.bgFilename || "matching .webm / .mp4 / .png map";
+            State.tokens = State.tokens.filter(t => t.type === "player" && !TokenManager.isSampleToken(t));
+          }
+
+          Coords.setGridCalibration({
+            cellSize: parsed.gridSize * ((scaleX + scaleY) / 2),
+            offsetX: parsed.offsetX * scaleX,
+            offsetY: parsed.offsetY * scaleY
+          });
+
+          State.obstacles = [];
+          State.selectedObstacleId = null;
+          for (const o of parsed.obstacles) {
+            ObstacleManager.create({
+              ...o,
+              x1: o.x1 * scaleX, y1: o.y1 * scaleY,
+              x2: o.x2 * scaleX, y2: o.y2 * scaleY
+            });
+          }
+
+          State.lights = [];
+          State.selectedLightId = null;
+          for (const l of parsed.lights) {
+            LightManager.create({
+              ...l,
+              x: l.x * scaleX, y: l.y * scaleY
+            });
+          }
+
+          State.lighting.globalMode = parsed.globalMode;
+          FogEngine.initForMap(State.map.width, State.map.height);
+
+          const activeSc = SceneManager.getActiveScene();
+          if (activeSc) {
+            activeSc.name = (parsed.name || activeSc.name).slice(0, 32);
+            SceneManager.captureCurrentIntoActive();
+            SceneManager.renderSceneBar();
+          }
+
+          Viewport.fitToMap();
+          UI.syncTopbarLighting();
+          UI.renderInspector();
+          Renderer.requestRender();
+          SyncManager.scheduleBroadcast({ includeMap: true, includeFog: true });
+
+          const doorsCnt = parsed.obstacles.filter(o => o.type === "door").length;
+          const winsCnt = parsed.obstacles.filter(o => o.type === "window").length;
+          const wallsCnt = parsed.obstacles.length - doorsCnt - winsCnt;
+          UI.showToast(State.map.foundryPendingMedia
+            ? `Foundry "${parsed.name}": ${wallsCnt}W, ${doorsCnt}D, ${winsCnt}Win, ${parsed.lights.length}L — Drop "${State.map.foundryPendingMedia}" to attach map!`
+            : `Applied Foundry "${parsed.name}": ${wallsCnt}W, ${doorsCnt}D, ${winsCnt}Win, ${parsed.lights.length}L`);
+        },
+
+        // Parse a Foundry NeDB (.db) newline-delimited scenes file
+        importNeDbText(text, fileName = "Foundry Pack") {
+          const scenes = [];
+          for (const line of text.split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("{")) continue;
+            try {
+              const obj = JSON.parse(trimmed);
+              if (this.isFoundrySceneJson(obj)) scenes.push(obj);
+            } catch (_) {}
+          }
+          if (scenes.length === 0) {
+            UI.showToast("No Foundry Scene records found in this .db pack.");
+            return;
+          }
+          this.importSceneObject(scenes[0], fileName);
+          if (scenes.length > 1) {
+            UI.showToast(`Loaded "${scenes[0].name}" (found ${scenes.length} scenes in pack)`);
+          }
+        },
+
+        importNeDbFile(file) {
+          const reader = new FileReader();
+          reader.onload = (e) => this.importNeDbText(e.target.result, file.name);
+          reader.readAsText(file);
+        },
+
+        // Handle Foundry module.json manifest (like The MAD Cartographer's DeathHouse/module.json)
+        async handleModuleManifest(manifest, sourceUrl = null) {
+          const title = manifest.title || manifest.id || "Foundry Module";
+          const downloadUrl = manifest.download
+            ? (sourceUrl ? new URL(manifest.download, sourceUrl).href : manifest.download)
+            : null;
+
+          if (!downloadUrl) {
+            UI.showToast(`Foundry module "${title}" has no download ZIP URL.`);
+            return;
+          }
+
+          UI.showToast(`Found Foundry module "${title}" — fetching module ZIP…`);
+          try {
+            const res = await fetch(downloadUrl);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const buf = await res.arrayBuffer();
+            this.lastUrlNote = null;
+            await this.importZipBuffer(buf, title);
+          } catch (err) {
+            console.warn("Module ZIP fetch blocked (likely CORS):", err);
+            this.lastUrlNote = {
+              type: "cors-download",
+              title,
+              downloadUrl,
+              message: `Found Foundry module "${title}", but the host blocks direct browser downloads (CORS). Click below to download the ZIP, then drop it right onto the canvas!`
+            };
+            UI.setLayer("map");
+            UI.renderInspector();
+            UI.showToast(`CORS blocked direct ZIP download — click "Download Module ZIP" in Inspector, then drop it here!`);
+          }
+        },
+
+        async importZipFile(file) {
+          try {
+            const buf = await file.arrayBuffer();
+            await this.importZipBuffer(buf, file.name.replace(/\.zip$/i, ""));
+          } catch (err) {
+            console.error("ZIP import failed:", err);
+            UI.showToast(`Failed to read ZIP: ${err.message}`);
+          }
+        },
+
+        async importZipBuffer(arrayBuffer, bundleName = "Foundry Module") {
+          UI.showToast(`Unpacking "${bundleName}"…`);
+          const entries = await this.readZipEntries(arrayBuffer);
+
+          // Index all media files inside the ZIP by lowercase path & basename
+          const mediaByPath = new Map();
+          const mediaByBase = new Map();
+          const mediaEntries = [];
+          const foundScenes = [];
+          let hasLevelDb = false;
+
+          for (const ent of entries) {
+            const low = ent.name.toLowerCase();
+            if (/\.(png|jpg|jpeg|webp|webm|mp4)$/.test(low) && !low.includes("__macosx/")) {
+              const base = low.split("/").pop();
+              mediaByPath.set(low, ent);
+              if (!mediaByBase.has(base)) mediaByBase.set(base, ent);
+              mediaEntries.push(ent);
+            } else if (low.endsWith(".db") && !low.includes("__macosx/")) {
+              try {
+                const txt = await ent.getText();
+                for (const line of txt.split(/\r?\n/)) {
+                  const tr = line.trim();
+                  if (!tr.startsWith("{")) continue;
+                  const obj = JSON.parse(tr);
+                  if (this.isFoundrySceneJson(obj)) foundScenes.push(obj);
+                }
+              } catch (_) {}
+            } else if (low.endsWith(".json") && !low.endsWith("module.json") && !low.includes("__macosx/")) {
+              try {
+                const obj = JSON.parse(await ent.getText());
+                if (this.isFoundrySceneJson(obj)) foundScenes.push(obj);
+              } catch (_) {}
+            } else if (/packs\/.+\/manifest-\d+/i.test(low) || low.endsWith(".ldb")) {
+              hasLevelDb = true;
+            }
+          }
+
+          // Helper to match a Foundry background.src to an entry inside the ZIP
+          const findMediaEntry = (bgSrc) => {
+            if (!bgSrc) return null;
+            const low = decodeURIComponent(bgSrc).toLowerCase();
+            const base = low.split("/").pop();
+            if (mediaByBase.has(base)) return mediaByBase.get(base);
+            for (const [p, ent] of mediaByPath.entries()) {
+              if (p.endsWith(base)) return ent;
+            }
+            return null;
+          };
+
+          const mimeFor = (name) => {
+            const l = name.toLowerCase();
+            if (l.endsWith(".webm")) return "video/webm";
+            if (l.endsWith(".mp4")) return "video/mp4";
+            if (l.endsWith(".webp")) return "image/webp";
+            if (l.endsWith(".jpg") || l.endsWith(".jpeg")) return "image/jpeg";
+            return "image/png";
+          };
+
+          // Case 1: Found Foundry Scene JSON / NeDB records! Load each into Scene tabs with matching media!
+          if (foundScenes.length > 0) {
+            const limit = Math.min(foundScenes.length, 10);
+            for (let i = 0; i < limit; i++) {
+              const scObj = foundScenes[i];
+              if (i > 0) {
+                SceneManager.captureCurrentIntoActive();
+                const nid = SceneManager.makeId();
+                SceneManager.scenes.push({ id: nid, name: (scObj.name || `Scene ${i + 1}`).slice(0, 32), snapshot: null, camera: null });
+                SceneManager.activeSceneId = nid;
+                SceneManager.resetActiveStateForFreshScene();
+              }
+              this.importSceneObject(scObj, scObj.name || bundleName, { forceFreshCanvas: true });
+              const mediaEnt = findMediaEntry(scObj.background?.src || scObj.img);
+              if (mediaEnt) {
+                const rawBytes = await mediaEnt.getBytes();
+                const mime = mimeFor(mediaEnt.name);
+                const blob = new Blob([rawBytes], { type: mime });
+                const fileLike = new File([blob], mediaEnt.name.split("/").pop(), { type: mime });
+                if (mime.startsWith("video/")) {
+                  await new Promise((resolve) => {
+                    MapManager.loadVideoFromFile(fileLike, { onReady: resolve });
+                  });
+                } else {
+                  const dataUrl = await new Promise((resolve) => {
+                    const fr = new FileReader();
+                    fr.onload = () => resolve(fr.result);
+                    fr.readAsDataURL(fileLike);
+                  });
+                  await new Promise((resolve) => {
+                    const im = new Image();
+                    im.onload = () => {
+                      const prevW = State.map.width, prevH = State.map.height;
+                      State.map.image = im;
+                      State.map.width = im.naturalWidth;
+                      State.map.height = im.naturalHeight;
+                      State.map.grayCanvas = MapManager.buildGrayscaleBuffer(im);
+                      State.map.dataUrl = dataUrl;
+                      State.map.foundryPendingMedia = null;
+                      if (prevW > 0 && prevH > 0) MapManager.scaleSceneGeometry(im.naturalWidth / prevW, im.naturalHeight / prevH);
+                      FogEngine.initForMap(im.naturalWidth, im.naturalHeight);
+                      resolve();
+                    };
+                    im.onerror = () => resolve();
+                    im.src = dataUrl;
+                  });
+                }
+              }
+              SceneManager.captureCurrentIntoActive();
+            }
+            SceneManager.renderSceneBar();
+            Viewport.fitToMap();
+            UI.renderInspector();
+            Renderer.requestRender();
+            UI.showToast(`Imported ${limit} Foundry scene${limit > 1 ? "s" : ""} from "${bundleName}"!`);
+            return;
+          }
+
+          // Case 2: No NeDB .db scenes (e.g., newer Foundry v11+ binary LevelDB pack), but we found map images/videos!
+          if (mediaEntries.length > 0) {
+            // Sort largest files first (battlemaps are much larger than tiny thumbnails/icons)
+            mediaEntries.sort((a, b) => b.uncompSize - a.uncompSize);
+            const primary = mediaEntries[0];
+            const rawBytes = await primary.getBytes();
+            const mime = mimeFor(primary.name);
+            const fileLike = new File([rawBytes], primary.name.split("/").pop(), { type: mime });
+            MapManager.loadFromFile(fileLike);
+            this.lastUrlNote = hasLevelDb ? {
+              type: "info",
+              title: bundleName,
+              message: `Loaded "${fileLike.name}" (${mediaEntries.length} media files in ZIP). Note: This module uses Foundry v11+ binary LevelDB packs—to import its exact walls & lights, right-click the scene in Foundry → Export Data (.json) and drop that JSON here!`
+            } : null;
+            UI.renderInspector();
+            UI.showToast(`Loaded "${fileLike.name}" from ZIP${hasLevelDb ? " (binary LevelDB walls require Foundry Scene Export JSON)" : ""}`);
+          } else {
+            UI.showToast("No Foundry scenes or map media found inside this ZIP.");
+          }
+        }
+      };
+
+      const UrlImporter = {
+        async loadUrl(rawUrl) {
+          const url = (rawUrl || "").trim();
+          if (!url) return;
+          FoundryImporter.lastUrlNote = null;
+
+          const low = url.toLowerCase().split("?")[0];
+          // Direct animated video URL
+          if (/\.(webm|mp4|m4v|ogv)$/.test(low)) {
+            MapManager.loadVideoFromUrl(url);
+            return;
+          }
+          // Direct image URL
+          if (/\.(png|jpg|jpeg|webp)$/.test(low)) {
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.onload = () => {
+              const prevW = State.map.width, prevH = State.map.height;
+              const wasSample = State.map.isSample;
+              const hadFoundryPending = Boolean(State.map.foundryPendingMedia);
+              MapManager.clearVideo();
+              State.map.name = decodeURIComponent(url.split("/").pop().split("?")[0] || "Remote Map");
+              State.map.isSample = false;
+              State.map.width = img.naturalWidth;
+              State.map.height = img.naturalHeight;
+              State.map.image = img;
+              State.map.grayCanvas = MapManager.buildGrayscaleBuffer(img);
+              State.map.dataUrl = url;
+              State.map.foundryPendingMedia = null;
+              if (!hadFoundryPending) {
+                State.obstacles = [];
+                State.selectedObstacleId = null;
+                State.drawingObstacle = null;
+                State.lights = [];
+                State.selectedLightId = null;
+                State.tokens = State.tokens.filter(t => t.type === "player" && !TokenManager.isSampleToken(t));
+                if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
+              } else if (prevW > 0 && prevH > 0) {
+                MapManager.scaleSceneGeometry(img.naturalWidth / prevW, img.naturalHeight / prevH);
+              }
+              FogEngine.initForMap(img.naturalWidth, img.naturalHeight);
+              const activeSc = SceneManager.getActiveScene();
+              if (activeSc) {
+                if (wasSample || /^Scene \d+$/.test(activeSc.name)) {
+                  activeSc.name = State.map.name.replace(/\.[^/.]+$/, "").slice(0, 32);
+                }
+                SceneManager.captureCurrentIntoActive();
+                SceneManager.renderSceneBar();
+              }
+              Viewport.fitToMap();
+              UI.renderInspector();
+              Renderer.requestRender();
+              SyncManager.scheduleBroadcast({ includeMap: true, includeFog: true });
+              UI.showToast(hadFoundryPending
+                ? `Attached map image to Foundry walls & lights (${img.naturalWidth}×${img.naturalHeight})`
+                : `Loaded map image from URL (${img.naturalWidth}×${img.naturalHeight})`);
+            };
+            img.onerror = () => UI.showToast("Could not load image URL (check link or CORS headers).");
+            img.src = url;
+            return;
+          }
+
+          UI.showToast("Fetching URL…");
+          try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+            if (low.endsWith(".zip")) {
+              const buf = await res.arrayBuffer();
+              await FoundryImporter.importZipBuffer(buf, url.split("/").pop().replace(/\.zip$/i, ""));
+              return;
+            }
+
+            const text = await res.text();
+            if (low.endsWith(".db")) {
+              FoundryImporter.importNeDbText(text, url.split("/").pop());
+              return;
+            }
+
+            const parsed = JSON.parse(text);
+            if (FoundryImporter.isFoundryModuleManifest(parsed)) {
+              await FoundryImporter.handleModuleManifest(parsed, url);
+            } else if (FoundryImporter.isFoundrySceneJson(parsed)) {
+              FoundryImporter.importSceneObject(parsed, url.split("/").pop());
+            } else if (parsed.image && parsed.resolution) {
+              await UVTTImporter.importObject(parsed, url.split("/").pop());
+            } else if (parsed.campaignVersion && Array.isArray(parsed.scenes)) {
+              await SceneManager.importCampaignObject(parsed);
+            } else {
+              await SessionManager.importFromObject(parsed, { fromSync: false });
+            }
+          } catch (err) {
+            console.warn("URL import error:", err);
+            FoundryImporter.lastUrlNote = {
+              type: "cors-url",
+              title: "Direct Browser Fetch Blocked (CORS)",
+              downloadUrl: url,
+              message: `The remote host blocked direct browser fetch (${err.message}). Open the link in a new tab to download the JSON or Module ZIP, then drag & drop it right onto the canvas!`
+            };
+            UI.renderInspector();
+            UI.showToast("Remote host blocked CORS — click Open Link in Inspector to download & drop it here.");
+          }
+        }
+      };
+
+      /* =====================================================================
          5. VIEWPORT & CAMERA CONTROLLER (Pan, Cursor-Anchored Zoom, Fit)
          ===================================================================== */
       const canvas = document.getElementById("vtt-canvas");
@@ -6667,11 +8342,11 @@
 
         updateCursor() {
           viewportEl.classList.remove("cursor-grab", "cursor-grabbing", "cursor-crosshair");
-          if (State.pointer.isPanning || State.tokenDrag.active || State.endpointDrag.active || State.lightDrag.active) {
+          if (State.pointer.isPanning || State.tokenDrag.active || State.endpointDrag.active || State.lightDrag.active || State.multiSelect.groupDrag.active) {
             viewportEl.classList.add("cursor-grabbing");
           } else if (State.pointer.spaceDown || State.activeTool === "pan") {
             viewportEl.classList.add("cursor-grab");
-          } else if (["align-grid", "ruler", "draw-wall", "draw-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light"].includes(State.activeTool)) {
+          } else if (State.multiSelect.marquee.active || ["align-grid", "ruler", "draw-wall", "draw-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light"].includes(State.activeTool)) {
             viewportEl.classList.add("cursor-crosshair");
           }
         }
@@ -6682,6 +8357,24 @@
          ===================================================================== */
       const Renderer = {
         rafId: null,
+        videoLoopId: null,
+        lastVideoDrawTs: 0,
+
+        startVideoLoop() {
+          if (this.videoLoopId !== null) return;
+          const tick = (ts) => {
+            if (!State.map.isVideo || !State.map.videoEl || !State.map.videoPlaying) {
+              this.videoLoopId = null;
+              return;
+            }
+            if (ts - this.lastVideoDrawTs >= 32) { // Smooth ~30fps animated battlemap playback
+              this.lastVideoDrawTs = ts;
+              this.draw();
+            }
+            this.videoLoopId = requestAnimationFrame(tick);
+          };
+          this.videoLoopId = requestAnimationFrame(tick);
+        },
 
         requestRender() {
           if (this.rafId !== null) return;
@@ -6696,12 +8389,16 @@
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, width, height);
 
-          // Phase 5: Recompute raycasting, shared lighting & 3-tier fog masks only when dirty
-          if (State.lighting.enabled && FogEngine.dirty && State.map.image) {
-            FogEngine.recompute();
-          }
-
           const isPlayerPOV = State.viewMode === "player" || State.lighting.previewPlayerFog;
+
+          // Phase 5 & 10: Recompute raycasting only when dirty; refresh animated video frame in Player POV cheaply!
+          if (State.lighting.enabled && State.map.image) {
+            if (FogEngine.dirty) {
+              FogEngine.recompute();
+            } else if (State.map.isVideo && isPlayerPOV) {
+              FogEngine.composePlayerFrame();
+            }
+          }
 
           // Draw subtle canvas backdrop grid (screen-space dots)
           this.drawBackdrop(width, height);
@@ -6817,6 +8514,51 @@
             this.drawAlignPreview();
           }
 
+          // Multi-Select Marquee Box Overlay
+          if (State.multiSelect.marquee.active) {
+            this.drawMarqueeBox();
+          }
+
+          ctx.restore();
+        },
+
+        drawMarqueeBox() {
+          const mq = State.multiSelect.marquee;
+          const x = Math.min(mq.startX, mq.curX);
+          const y = Math.min(mq.startY, mq.curY);
+          const w = Math.abs(mq.curX - mq.startX);
+          const h = Math.abs(mq.curY - mq.startY);
+          const invZ = 1 / State.camera.zoom;
+
+          ctx.save();
+          ctx.fillStyle = "rgba(76, 139, 245, 0.14)";
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeStyle = "#6ea8fe";
+          ctx.lineWidth = 1.6 * invZ;
+          ctx.setLineDash([6 * invZ, 4 * invZ]);
+          ctx.strokeRect(x, y, w, h);
+          ctx.setLineDash([]);
+
+          const cnt = SelectionManager.count(mq.layer);
+          if (w > 12 * invZ || h > 12 * invZ) {
+            const label = `${cnt} selected`;
+            ctx.font = `600 ${11 * invZ}px system-ui, sans-serif`;
+            const tw = ctx.measureText(label).width;
+            const padX = 7 * invZ;
+            const bh = 18 * invZ;
+            const bx = x + 4 * invZ;
+            const by = Math.max(4 * invZ, y - bh - 4 * invZ);
+            ctx.fillStyle = "rgba(17, 19, 24, 0.88)";
+            ctx.beginPath();
+            ctx.roundRect(bx, by, tw + padX * 2, bh, 4 * invZ);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(110, 168, 254, 0.7)";
+            ctx.lineWidth = 1 * invZ;
+            ctx.stroke();
+            ctx.fillStyle = "#d8e6ff";
+            ctx.textBaseline = "middle";
+            ctx.fillText(label, bx + padX, by + bh / 2);
+          }
           ctx.restore();
         },
 
@@ -6862,7 +8604,7 @@
           const onFogLayer = State.activeLayer === "fog";
 
           for (const lit of State.lights) {
-            const isSel = onFogLayer && lit.id === State.selectedLightId;
+            const isSel = onFogLayer && SelectionManager.isSelected("fog", lit.id);
 
             ctx.save();
             // Show subtle radius circles for selected light fixture
@@ -6993,7 +8735,7 @@
           ctx.save();
 
           for (const obs of State.obstacles) {
-            const isSel = onWallsLayer && obs.id === State.selectedObstacleId;
+            const isSel = onWallsLayer && SelectionManager.isSelected("walls", obs.id);
 
             if (obs.type === "wall") {
               if (!showWalls) continue;
@@ -7621,7 +9363,7 @@
           const invZ = 1 / State.camera.zoom;
           const boxSize = tok.size * s;
           const radius = boxSize * 0.44;
-          const isSelected = tok.id === State.selectedTokenId && !opts.ghost;
+          const isSelected = SelectionManager.isSelected("tokens", tok.id) && !opts.ghost;
           const isDead = tok.hp <= 0 || tok.statuses.includes("Dead");
 
           ctx.save();
@@ -8199,19 +9941,38 @@
             return;
           }
 
-          // Phase 5: Select & Drag Light Fixtures on Fog Layer
+          // Phase 5: Select, Multi-Select & Drag Light Fixtures on Fog Layer
           if (e.button === 0 && State.activeTool === "select" && State.activeLayer === "fog") {
             const hitLight = LightManager.hitTest(w.x, w.y);
             if (hitLight) {
-              State.selectedLightId = hitLight.id;
-              State.lightDrag.active = true;
-              State.lightDrag.lightId = hitLight.id;
+              if (e.shiftKey) {
+                SelectionManager.toggleId("fog", hitLight.id);
+              } else if (SelectionManager.isSelected("fog", hitLight.id) && SelectionManager.count("fog") > 1) {
+                SelectionManager.startGroupDrag("fog", w.x, w.y, hitLight.id, true);
+                viewportEl.setPointerCapture(e.pointerId);
+                Viewport.updateCursor();
+              } else {
+                SelectionManager.setSelection("fog", [hitLight.id]);
+                State.lightDrag.active = true;
+                State.lightDrag.lightId = hitLight.id;
+                viewportEl.setPointerCapture(e.pointerId);
+                Viewport.updateCursor();
+                UI.renderInspector();
+                Renderer.requestRender();
+              }
+            } else {
+              const mq = State.multiSelect.marquee;
+              mq.active = true;
+              mq.layer = "fog";
+              mq.startX = w.x;
+              mq.startY = w.y;
+              mq.curX = w.x;
+              mq.curY = w.y;
+              mq.additive = e.shiftKey;
+              mq.baseIds = e.shiftKey ? [...SelectionManager.getIds("fog")] : [];
+              if (!e.shiftKey) SelectionManager.clear("fog");
               viewportEl.setPointerCapture(e.pointerId);
               Viewport.updateCursor();
-              UI.renderInspector();
-              Renderer.requestRender();
-            } else if (State.selectedLightId !== null) {
-              State.selectedLightId = null;
               UI.renderInspector();
               Renderer.requestRender();
             }
@@ -8281,59 +10042,92 @@
             return;
           }
 
-          // Phase 4: Select / Edit Walls, Doors, Windows & Drag Endpoints (Walls Layer)
+          // Phase 4: Select, Multi-Select, Move & Drag Endpoints of Walls/Doors/Windows (Walls Layer)
           if (e.button === 0 && State.activeTool === "select" && State.activeLayer === "walls") {
-            const curSel = ObstacleManager.getSelected();
-            const ep = ObstacleManager.hitTestEndpoint(w.x, w.y, curSel);
-            if (curSel && ep) {
-              State.endpointDrag.active = true;
-              State.endpointDrag.obstacleId = curSel.id;
-              State.endpointDrag.endpoint = ep;
+            const multiCount = SelectionManager.count("walls");
+            if (!e.shiftKey && multiCount <= 1) {
+              const curSel = ObstacleManager.getSelected();
+              const ep = ObstacleManager.hitTestEndpoint(w.x, w.y, curSel);
+              if (curSel && ep) {
+                State.endpointDrag.active = true;
+                State.endpointDrag.obstacleId = curSel.id;
+                State.endpointDrag.endpoint = ep;
+                viewportEl.setPointerCapture(e.pointerId);
+                Viewport.updateCursor();
+                e.preventDefault();
+                return;
+              }
+
+              // Clicking a door badge selects it AND toggles open/closed
+              const doorBadge = ObstacleManager.hitTestDoorBadge(w.x, w.y);
+              if (doorBadge) {
+                SelectionManager.setSelection("walls", [doorBadge.id]);
+                ObstacleManager.toggleDoorOpen(doorBadge, State.viewMode === "dm");
+                e.preventDefault();
+                return;
+              }
+            }
+
+            const hitObs = ObstacleManager.hitTestObstacle(w.x, w.y, !e.shiftKey && multiCount <= 1);
+            if (hitObs) {
+              if (e.shiftKey) {
+                SelectionManager.toggleId("walls", hitObs.id);
+              } else if (SelectionManager.isSelected("walls", hitObs.id) && multiCount > 1) {
+                SelectionManager.startGroupDrag("walls", w.x, w.y, hitObs.id, true);
+                viewportEl.setPointerCapture(e.pointerId);
+                Viewport.updateCursor();
+              } else {
+                SelectionManager.setSelection("walls", [hitObs.id]);
+                SelectionManager.startGroupDrag("walls", w.x, w.y, hitObs.id, false);
+                viewportEl.setPointerCapture(e.pointerId);
+                Viewport.updateCursor();
+                UI.renderInspector();
+                Renderer.requestRender();
+              }
+            } else {
+              const mq = State.multiSelect.marquee;
+              mq.active = true;
+              mq.layer = "walls";
+              mq.startX = w.x;
+              mq.startY = w.y;
+              mq.curX = w.x;
+              mq.curY = w.y;
+              mq.additive = e.shiftKey;
+              mq.baseIds = e.shiftKey ? [...SelectionManager.getIds("walls")] : [];
+              if (!e.shiftKey) SelectionManager.clear("walls");
               viewportEl.setPointerCapture(e.pointerId);
               Viewport.updateCursor();
-              e.preventDefault();
-              return;
+              UI.renderInspector();
+              Renderer.requestRender();
             }
-
-            // Clicking a door badge selects it AND toggles open/closed
-            const doorBadge = ObstacleManager.hitTestDoorBadge(w.x, w.y);
-            if (doorBadge) {
-              State.selectedObstacleId = doorBadge.id;
-              ObstacleManager.toggleDoorOpen(doorBadge, State.viewMode === "dm");
-              e.preventDefault();
-              return;
-            }
-
-            const hitObs = ObstacleManager.hitTestObstacle(w.x, w.y, true);
-            State.selectedObstacleId = hitObs ? hitObs.id : null;
-            UI.renderInspector();
-            Renderer.requestRender();
             e.preventDefault();
             return;
           }
 
-          // Phase 3, 4 & 6: Token Selection, Door/Window Interaction & Waypoint Dragging
+          // Phase 3, 4 & 6: Token Selection, Multi-Select, Door/Window Interaction & Waypoint Dragging
           // Active on Token Layer in DM View, OR always active in Player View with Select tool
           if (e.button === 0 && State.activeTool === "select" && (State.viewMode === "player" || State.activeLayer === "tokens")) {
             const isDM = State.viewMode === "dm";
 
             // Check interactive Door/Window badges first so clicking opens/closes immediately
-            const doorBadge = ObstacleManager.hitTestDoorBadge(w.x, w.y);
-            if (doorBadge) {
-              // In Player View, ignore undiscovered doors/windows hidden in Unexplored fog
-              if (!isDM && State.lighting.enabled && FogEngine.getPortalVisibility(doorBadge) === "unexplored") {
-                // fall through (unexplored area)
-              } else {
-                const toggled = ObstacleManager.toggleDoorOpen(doorBadge, isDM);
-                if (toggled && !isDM) {
-                  SyncManager.sendPlayerAction({
-                    kind: "toggle-portal",
-                    obstacleId: doorBadge.id,
-                    open: doorBadge.open
-                  });
+            if (!e.shiftKey) {
+              const doorBadge = ObstacleManager.hitTestDoorBadge(w.x, w.y);
+              if (doorBadge) {
+                // In Player View, ignore undiscovered doors/windows hidden in Unexplored fog
+                if (!isDM && State.lighting.enabled && FogEngine.getPortalVisibility(doorBadge) === "unexplored") {
+                  // fall through (unexplored area)
+                } else {
+                  const toggled = ObstacleManager.toggleDoorOpen(doorBadge, isDM);
+                  if (toggled && !isDM) {
+                    SyncManager.sendPlayerAction({
+                      kind: "toggle-portal",
+                      obstacleId: doorBadge.id,
+                      open: doorBadge.open
+                    });
+                  }
+                  e.preventDefault();
+                  return;
                 }
-                e.preventDefault();
-                return;
               }
             }
 
@@ -8343,7 +10137,19 @@
               if (!isDM && hit.type !== "player") {
                 return;
               }
-              State.selectedTokenId = hit.id;
+              if (isDM && e.shiftKey) {
+                SelectionManager.toggleId("tokens", hit.id);
+                e.preventDefault();
+                return;
+              }
+              if (isDM && SelectionManager.isSelected("tokens", hit.id) && SelectionManager.count("tokens") > 1) {
+                SelectionManager.startGroupDrag("tokens", w.x, w.y, hit.id, true);
+                viewportEl.setPointerCapture(e.pointerId);
+                Viewport.updateCursor();
+                e.preventDefault();
+                return;
+              }
+              SelectionManager.setSelection("tokens", [hit.id]);
               // Bring selected token to top of render order
               const idx = State.tokens.indexOf(hit);
               if (idx !== -1 && idx !== State.tokens.length - 1) {
@@ -8365,9 +10171,25 @@
               if (isDM) UI.renderInspector();
               Renderer.requestRender();
               e.preventDefault();
+            } else if (isDM) {
+              // Drag marquee box on empty map space to multi-select tokens
+              const mq = State.multiSelect.marquee;
+              mq.active = true;
+              mq.layer = "tokens";
+              mq.startX = w.x;
+              mq.startY = w.y;
+              mq.curX = w.x;
+              mq.curY = w.y;
+              mq.additive = e.shiftKey;
+              mq.baseIds = e.shiftKey ? [...SelectionManager.getIds("tokens")] : [];
+              if (!e.shiftKey) SelectionManager.clear("tokens");
+              viewportEl.setPointerCapture(e.pointerId);
+              Viewport.updateCursor();
+              UI.renderInspector();
+              Renderer.requestRender();
+              e.preventDefault();
             } else if (State.selectedTokenId !== null) {
-              State.selectedTokenId = null;
-              if (isDM) UI.renderInspector();
+              SelectionManager.clear("tokens");
               Renderer.requestRender();
             }
           }
@@ -8440,6 +10262,15 @@
             State.wallDraw.curX = snap.x;
             State.wallDraw.curY = snap.y;
             State.wallDraw.snappedVertex = snap.snappedVertex;
+          } else if (State.multiSelect.marquee.active) {
+            const w = Coords.screenToWorld(sx, sy);
+            const mq = State.multiSelect.marquee;
+            mq.curX = w.x;
+            mq.curY = w.y;
+            SelectionManager.applyMarquee(mq.layer, mq.startX, mq.startY, mq.curX, mq.curY, mq.additive, mq.baseIds);
+          } else if (State.multiSelect.groupDrag.active) {
+            const w = Coords.screenToWorld(sx, sy);
+            SelectionManager.updateGroupDrag(w.x, w.y);
           } else if (State.endpointDrag.active) {
             const w = Coords.screenToWorld(sx, sy);
             const obs = ObstacleManager.getById(State.endpointDrag.obstacleId);
@@ -8568,6 +10399,56 @@
             try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
             Viewport.updateCursor();
             FogEngine.markDirty();
+            Renderer.requestRender();
+          }
+
+          if (State.multiSelect.marquee.active) {
+            const mq = State.multiSelect.marquee;
+            const dragDist = Math.hypot(mq.curX - mq.startX, mq.curY - mq.startY) * State.camera.zoom;
+            const layer = mq.layer;
+            mq.active = false;
+            try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
+            Viewport.updateCursor();
+            if (!cancelled && dragDist >= 4) {
+              SelectionManager.applyMarquee(layer, mq.startX, mq.startY, mq.curX, mq.curY, mq.additive, mq.baseIds);
+              const cnt = SelectionManager.count(layer);
+              if (cnt >= 2) {
+                UI.showToast(`Selected ${cnt} items — drag to move or press Del to delete`);
+              }
+            } else if (!mq.additive) {
+              SelectionManager.clear(layer);
+            }
+            UI.renderInspector();
+            Renderer.requestRender();
+          }
+
+          if (State.multiSelect.groupDrag.active) {
+            const gd = State.multiSelect.groupDrag;
+            const didMove = gd.moved;
+            const layer = gd.layer;
+            const cnt = gd.snapshots.length;
+            const clickedId = gd.clickedId;
+            const wasMulti = gd.wasMulti;
+            if (cancelled) {
+              SelectionManager.cancelGroupDrag();
+            } else {
+              gd.active = false;
+              gd.snapshots = [];
+              if (!didMove && wasMulti && clickedId) {
+                // Plain click (no drag) on one item inside a multi-selection narrows selection to that item
+                SelectionManager.setSelection(layer, [clickedId]);
+              }
+            }
+            try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
+            Viewport.updateCursor();
+            if (!cancelled && didMove) {
+              FogEngine.markDirty();
+              SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+              if (cnt > 1) {
+                UI.showToast(`Moved ${cnt} selected items`);
+              }
+            }
+            UI.renderInspector();
             Renderer.requestRender();
           }
 
@@ -8708,8 +10589,19 @@
               UI.showToast(mode === "reveal" ? "Revealed polygon area" : "Drew Fog of War polygon");
               Renderer.requestRender();
             }
+          } else if (State.viewMode === "dm" && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && ["tokens", "walls", "fog"].includes(State.activeLayer)) {
+            e.preventDefault();
+            SelectionManager.selectAll(State.activeLayer);
           } else if (e.key === "Escape") {
-            if (State.tokenDrag.active) {
+            if (State.multiSelect.groupDrag.active) {
+              SelectionManager.cancelGroupDrag();
+              Viewport.updateCursor();
+              UI.showToast("Move cancelled");
+            } else if (State.multiSelect.marquee.active) {
+              State.multiSelect.marquee.active = false;
+              Viewport.updateCursor();
+              Renderer.requestRender();
+            } else if (State.tokenDrag.active) {
               State.tokenDrag.active = false;
               State.tokenDrag.tokenId = null;
               State.tokenDrag.waypoints = [];
@@ -8732,16 +10624,21 @@
               Renderer.requestRender();
             } else if (State.activeTool !== "select") {
               UI.setTool("select");
+            } else if (SelectionManager.count(State.activeLayer) > 0) {
+              SelectionManager.clear(State.activeLayer);
+              UI.renderInspector();
+              Renderer.requestRender();
             }
-          } else if (State.viewMode === "dm" && (e.key === "Delete" || e.key === "Backspace") && State.activeLayer === "tokens" && State.selectedTokenId) {
+          } else if (State.viewMode === "dm" && (e.key === "Delete" || e.key === "Backspace") && ["tokens", "walls", "fog"].includes(State.activeLayer) && SelectionManager.count(State.activeLayer) > 0) {
             e.preventDefault();
-            TokenManager.deleteToken(State.selectedTokenId);
-          } else if (State.viewMode === "dm" && (e.key === "Delete" || e.key === "Backspace") && State.activeLayer === "walls" && State.selectedObstacleId) {
+            SelectionManager.deleteSelected(State.activeLayer);
+          } else if (State.viewMode === "dm" && State.activeTool === "select" && ["tokens", "walls", "fog"].includes(State.activeLayer) && SelectionManager.count(State.activeLayer) > 0 && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
             e.preventDefault();
-            ObstacleManager.deleteObstacle(State.selectedObstacleId);
-          } else if (State.viewMode === "dm" && (e.key === "Delete" || e.key === "Backspace") && State.activeLayer === "fog" && State.selectedLightId) {
-            e.preventDefault();
-            LightManager.deleteLight(State.selectedLightId);
+            const s = State.grid.cellSize || 70;
+            const step = e.shiftKey ? 5 : (State.grid.snapToGrid ? (State.activeLayer === "tokens" ? s : s * 0.5) : 10);
+            const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+            const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+            SelectionManager.nudgeSelected(State.activeLayer, dx, dy);
           } else if (State.viewMode === "dm" && State.activeTool === "align-grid" && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "[", "]"].includes(e.key)) {
             e.preventDefault();
             const step = e.altKey ? 0.25 : e.shiftKey ? 5 : 1;
@@ -8797,6 +10694,10 @@
         },
 
         setLayer(layer) {
+          if (State.activeLayer !== layer) {
+            State.multiSelect.marquee.active = false;
+            State.multiSelect.groupDrag.active = false;
+          }
           State.activeLayer = layer;
           // Auto-exit layer-specific tools when switching to another layer
           if (layer !== "map" && State.activeTool === "align-grid") {
@@ -9124,7 +11025,8 @@
 
               <div class="card">
                 <div class="card-title">
-                  <span>Base Battlemap</span>
+                  <span>Base Battlemap &amp; Foundry Import</span>
+                  ${State.map.isVideo ? `<span style="font-family:var(--font-mono); font-size:10px; color:#6fe3a8;">● ANIMATED</span>` : ""}
                 </div>
                 <div class="upload-dropzone" id="inspector-upload-zone">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d99b38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -9132,9 +11034,47 @@
                     <circle cx="8.5" cy="8.5" r="1.5"></circle>
                     <polyline points="21 15 16 10 5 21"></polyline>
                   </svg>
-                  <strong>Click to Upload Map Image</strong>
-                  <span>PNG, JPG, WebP — or drop directly on canvas</span>
+                  <strong>Upload Map, Video, or Foundry Pack</strong>
+                  <span>PNG, JPG, WebP, .webm/.mp4, Foundry JSON/.zip/.db, or .dd2vtt</span>
                 </div>
+
+                <div class="control-group" style="margin-top:4px;">
+                  <label class="field-label" for="inp-map-url">Import from URL (Foundry module.json, .webm/.mp4, UVTT)</label>
+                  <div class="control-inline" style="gap:6px;">
+                    <input type="text" class="text-input" id="inp-map-url" style="flex:1; min-width:0;" placeholder="https://…/module.json or .webm" />
+                    <button class="btn btn-blue" id="btn-load-map-url" style="flex:0 0 auto; padding:0 10px;">Load URL</button>
+                  </div>
+                </div>
+
+                ${State.map.foundryPendingMedia ? `
+                  <div style="background:rgba(217,155,56,0.12); border:1px solid rgba(217,155,56,0.45); border-radius:6px; padding:8px 10px; font-size:11.5px; line-height:1.45; color:#f3d28f;">
+                    <strong>Foundry Walls &amp; Lights Ready!</strong><br/>
+                    Drop or upload <code>${State.map.foundryPendingMedia.replace(/</g, "&lt;")}</code> (or load its URL above) to attach the map underneath without losing walls.
+                  </div>
+                ` : ""}
+
+                ${FoundryImporter.lastUrlNote ? `
+                  <div style="background:rgba(79,195,247,0.1); border:1px solid rgba(79,195,247,0.4); border-radius:6px; padding:8px 10px; font-size:11.5px; line-height:1.45; color:var(--text-primary); display:flex; flex-direction:column; gap:7px;">
+                    <div><strong>${(FoundryImporter.lastUrlNote.title || "Import Note").replace(/</g, "&lt;")}</strong></div>
+                    <div style="color:var(--text-secondary);">${FoundryImporter.lastUrlNote.message.replace(/</g, "&lt;")}</div>
+                    <div class="btn-row">
+                      ${FoundryImporter.lastUrlNote.downloadUrl ? `<a class="btn btn-primary" href="${FoundryImporter.lastUrlNote.downloadUrl.replace(/"/g, "&quot;")}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">${FoundryImporter.lastUrlNote.type === "cors-download" ? "Download Module ZIP" : "Open Link"}</a>` : ""}
+                      <button class="btn" id="btn-dismiss-url-note">Dismiss</button>
+                    </div>
+                  </div>
+                ` : ""}
+
+                ${State.map.isVideo ? `
+                  <div style="background:rgba(63,185,124,0.1); border:1px solid rgba(63,185,124,0.35); border-radius:6px; padding:8px 10px; display:flex; flex-direction:column; gap:6px;">
+                    <div class="btn-row">
+                      <button class="btn ${State.map.videoPlaying ? "" : "btn-primary"}" id="btn-toggle-video">
+                        ${State.map.videoPlaying ? "⏸ Pause Animation" : "▶ Play Animation"}
+                      </button>
+                    </div>
+                    ${!State.map.videoUrl ? `<span style="font-size:11px; color:var(--text-secondary); line-height:1.35;">Local video syncs live to Player TV. To stream video to remote Online Room players, paste a hosted <code>.webm</code>/<code>.mp4</code> URL above.</span>` : ""}
+                  </div>
+                ` : ""}
+
                 <div class="btn-row">
                   <button class="btn" id="insp-sample-btn">Load Sample Dungeon</button>
                 </div>
@@ -9145,6 +11085,8 @@
                 <div class="kv-grid">
                   <span class="k">Source</span>
                   <span class="v" title="${State.map.name}">${State.map.name.length > 22 ? State.map.name.slice(0, 20) + "…" : State.map.name}</span>
+                  <span class="k">Media Type</span>
+                  <span class="v">${State.map.isVideo ? "Animated Video" : "Static Image"}</span>
                   <span class="k">Resolution</span>
                   <span class="v">${State.map.width} × ${State.map.height} px</span>
                   <span class="k">Square Cell (5ft)</span>
@@ -9152,7 +11094,7 @@
                   <span class="k">Map Extent</span>
                   <span class="v" id="insp-extent-readout">${cols}×${rows} sq (${feetW}×${feetH} ft)</span>
                   <span class="k">Darkvision Buffer</span>
-                  <span class="v status-ok">${State.map.grayCanvas ? "Ready" : "Pending"}</span>
+                  <span class="v status-ok">${State.map.isVideo ? "Live Video Filter" : (State.map.grayCanvas ? "Ready" : "Pending")}</span>
                 </div>
               </div>
 
@@ -9171,7 +11113,7 @@
               </div>
 
               <div class="phase-note">
-                <strong>Phase 2 Active:</strong> Strictly square 5ft grid overlay, Roll20-style drag-box "Align to Grid" tool, sub-pixel sliders/nudges, and snap-to-grid helpers.
+                <strong>Foundry &amp; Animated Maps:</strong> Drop looping <code>.webm</code>/<code>.mp4</code> maps, Foundry Scene JSON (<code>fvtt-Scene-*.json</code>), NeDB <code>.db</code>, Foundry Module <code>.zip</code>, or paste a <code>module.json</code> link above. Dynamic lighting, walls, doors, windows &amp; live grayscale Darkvision apply automatically.
                 <br/><br/>
                 <em>Tip for pre-gridded maps:</em> Zoom in, click <strong>Align to Grid</strong>, drag tightly over a <strong>3×3</strong> or <strong>5×5</strong> block of map squares, then fine-tune with <code>±0.25</code> / arrow keys.
               </div>
@@ -9297,6 +11239,33 @@
             document.getElementById("inspector-upload-zone").addEventListener("click", () => {
               document.getElementById("map-file-input").click();
             });
+            const urlInp = document.getElementById("inp-map-url");
+            const loadUrlBtn = document.getElementById("btn-load-map-url");
+            if (loadUrlBtn && urlInp) {
+              const triggerUrlLoad = () => {
+                const v = urlInp.value.trim();
+                if (!v) {
+                  UI.showToast("Paste a Foundry module.json, .webm/.mp4, UVTT, or map URL first.");
+                  return;
+                }
+                UrlImporter.loadUrl(v);
+              };
+              loadUrlBtn.addEventListener("click", triggerUrlLoad);
+              urlInp.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") { e.preventDefault(); triggerUrlLoad(); }
+              });
+            }
+            const dismissUrlNoteBtn = document.getElementById("btn-dismiss-url-note");
+            if (dismissUrlNoteBtn) {
+              dismissUrlNoteBtn.addEventListener("click", () => {
+                FoundryImporter.lastUrlNote = null;
+                this.renderInspector();
+              });
+            }
+            const toggleVideoBtn = document.getElementById("btn-toggle-video");
+            if (toggleVideoBtn) {
+              toggleVideoBtn.addEventListener("click", () => MapManager.toggleVideoPlayback());
+            }
             document.getElementById("insp-sample-btn").addEventListener("click", () => {
               MapManager.loadSampleDungeon();
             });
@@ -9307,7 +11276,8 @@
               Viewport.resetZoom100();
             });
           } else if (State.activeLayer === "tokens") {
-            const sel = TokenManager.getSelected();
+            const multiCount = SelectionManager.count("tokens");
+            const sel = multiCount === 1 ? TokenManager.getSelected() : null;
             const players = State.tokens.filter(t => t.type === "player");
             const monsters = State.tokens.filter(t => t.type === "monster");
             const orderedTokens = [...players, ...monsters];
@@ -9319,7 +11289,7 @@
                 ? `background-image:url('${t.avatarDataUrl}'); border-color:${t.color};`
                 : `background:${t.color}; border-color:rgba(255,255,255,0.4);`;
               return `
-                <div class="token-row ${t.id === State.selectedTokenId ? "selected" : ""}" data-select-tok="${t.id}" title="Click to select · Double-click to center">
+                <div class="token-row ${SelectionManager.isSelected("tokens", t.id) ? "selected" : ""}" data-select-tok="${t.id}" title="Click to select · Shift+Click to multi-select · Double-click to center">
                   <div class="token-dot" style="${dotStyle}">${t.avatarDataUrl ? "" : (t.label || "?").slice(0, 2)}</div>
                   <div class="token-meta">
                     <div class="token-name-line">
@@ -9333,10 +11303,10 @@
               `;
             };
 
-            let editorHtml = `
+            let editorHtml = multiCount >= 2 ? SelectionManager.renderMultiCardHtml("tokens") : `
               <div class="phase-note">
-                Click any token on the map or roster to edit its stats, avatar, HP, conditions, and 5e vision/light settings.<br/><br/>
-                <strong>Drag to Move:</strong> While dragging a token, <strong>Right-Click</strong> or press <strong>Space</strong> to drop waypoints around corners (measured with DMG alternating 5/10/5 ft).
+                Click any token to edit stats, or <strong>drag a box on the map</strong> (or <strong>Shift+Click</strong>) to select multiple tokens, move them together, or press <strong>Del</strong> to remove.<br/><br/>
+                <strong>Single-Token Waypoints:</strong> While dragging one token, <strong>Right-Click</strong> or press <strong>Space</strong> to drop waypoints around corners (DMG 5/10/5 ft).
               </div>
             `;
 
@@ -9511,10 +11481,14 @@
             });
 
             document.querySelectorAll("[data-select-tok]").forEach((row) => {
-              row.addEventListener("click", () => {
-                State.selectedTokenId = row.dataset.selectTok;
-                this.renderInspector();
-                Renderer.requestRender();
+              row.addEventListener("click", (e) => {
+                if (e.shiftKey) {
+                  SelectionManager.toggleId("tokens", row.dataset.selectTok);
+                } else {
+                  SelectionManager.setSelection("tokens", [row.dataset.selectTok]);
+                  this.renderInspector();
+                  Renderer.requestRender();
+                }
               });
               row.addEventListener("dblclick", () => {
                 const tok = TokenManager.getById(row.dataset.selectTok);
@@ -9525,6 +11499,8 @@
                 Renderer.requestRender();
               });
             });
+
+            if (multiCount >= 2) SelectionManager.bindMultiCardEvents("tokens");
 
             // Selected token editor listeners
             if (sel) {
@@ -9667,15 +11643,16 @@
               document.getElementById("btn-tok-del").addEventListener("click", () => TokenManager.deleteToken(sel.id));
             }
           } else if (State.activeLayer === "walls") {
-            const selObs = ObstacleManager.getSelected();
+            const multiObsCount = SelectionManager.count("walls");
+            const selObs = multiObsCount === 1 ? ObstacleManager.getSelected() : null;
             const wallsCount = State.obstacles.filter(o => o.type === "wall").length;
             const doors = State.obstacles.filter(o => o.type === "door");
             const windowsCount = State.obstacles.filter(o => o.type === "window").length;
 
-            let selHtml = `
+            let selHtml = multiObsCount >= 2 ? SelectionManager.renderMultiCardHtml("walls") : `
               <div class="phase-note">
-                Choose <strong>Wall (W)</strong>, <strong>Door (D)</strong>, or <strong>Window (N)</strong> to draw geometry, or use <strong>Select (V)</strong> to click segments and drag endpoint handles.<br/><br/>
-                <em>Tip:</em> Endpoints automatically snap to nearby vertices (green ring) to keep corners watertight for Phase 5 raycasting.
+                Choose <strong>Wall (W)</strong>, <strong>Door (D)</strong>, or <strong>Window (N/M)</strong> to draw geometry, or use <strong>Select (V)</strong> to click segments, drag a selection box, move segments, or press <strong>Del</strong> to delete.<br/><br/>
+                <em>Tip:</em> Endpoints automatically snap to nearby vertices (green ring) to keep corners watertight for raycasting.
               </div>
             `;
 
@@ -9752,7 +11729,7 @@
             }
 
             const doorsHtml = doors.length > 0 ? doors.map((d, i) => `
-              <div class="obs-row ${d.id === State.selectedObstacleId ? "selected" : ""}" data-select-obs="${d.id}">
+              <div class="obs-row ${SelectionManager.isSelected("walls", d.id) ? "selected" : ""}" data-select-obs="${d.id}">
                 <div style="display:flex; align-items:center; gap:6px;">
                   <strong>Door #${i + 1}</strong>
                   <span class="badge-pill ${d.open ? "badge-open" : d.locked ? "badge-locked" : "badge-closed"}">
@@ -9768,7 +11745,7 @@
 
             const windows = State.obstacles.filter(o => o.type === "window");
             const windowsHtml = windows.length > 0 ? windows.map((win, i) => `
-              <div class="obs-row ${win.id === State.selectedObstacleId ? "selected" : ""}" data-select-obs="${win.id}">
+              <div class="obs-row ${SelectionManager.isSelected("walls", win.id) ? "selected" : ""}" data-select-obs="${win.id}">
                 <div style="display:flex; align-items:center; gap:5px; min-width:0;">
                   <strong>Win #${i + 1}</strong>
                   <span class="badge-pill ${win.opaque ? "badge-opaque" : "badge-window"}">${win.opaque ? "Opaque" : "Clear"}</span>
@@ -9994,13 +11971,19 @@
               UI.showToast("Reset Wall, Door & Window thickness to defaults");
             });
 
+            if (multiObsCount >= 2) SelectionManager.bindMultiCardEvents("walls");
+
             document.querySelectorAll("[data-select-obs]").forEach((row) => {
               row.addEventListener("click", (e) => {
                 if (e.target.closest("button")) return;
-                State.selectedObstacleId = row.dataset.selectObs;
                 this.setTool("select");
-                this.renderInspector();
-                Renderer.requestRender();
+                if (e.shiftKey) {
+                  SelectionManager.toggleId("walls", row.dataset.selectObs);
+                } else {
+                  SelectionManager.setSelection("walls", [row.dataset.selectObs]);
+                  this.renderInspector();
+                  Renderer.requestRender();
+                }
               });
             });
             document.querySelectorAll("[data-quick-open]").forEach((btn) => {
@@ -10083,14 +12066,15 @@
               UI.showToast("Cleared all walls, doors, and windows");
             });
           } else if (State.activeLayer === "fog") {
-            const selLit = LightManager.getSelected();
+            const multiLitCount = SelectionManager.count("fog");
+            const selLit = multiLitCount === 1 ? LightManager.getSelected() : null;
             const dmOpPct = Math.round(State.lighting.dmFogOpacity * 100);
             const brushFt = ((State.fogTool.brushRadiusPx / (State.grid.cellSize || 70)) * 5).toFixed(0);
             const isDark = State.lighting.globalMode === "darkness";
             const lightSwatches = ["#ffae42", "#ff7833", "#ffd27d", "#5ce1e6", "#a478f0", "#62d89c"];
 
             const lightsListHtml = State.lights.length > 0 ? State.lights.map((l) => `
-              <div class="obs-row ${l.id === State.selectedLightId ? "selected" : ""}" data-select-light="${l.id}">
+              <div class="obs-row ${SelectionManager.isSelected("fog", l.id) ? "selected" : ""}" data-select-light="${l.id}">
                 <div style="display:flex; align-items:center; gap:6px; min-width:0;">
                   <span style="width:10px; height:10px; border-radius:50%; background:${l.enabled ? l.color : "#4a5162"}; flex:0 0 10px; box-shadow:${l.enabled ? `0 0 6px ${l.color}` : "none"};"></span>
                   <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;">${l.name}</span>
@@ -10103,7 +12087,7 @@
               </div>
             `).join("") : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">No map light fixtures placed.</div>`;
 
-            const selLightHtml = selLit ? `
+            const selLightHtml = multiLitCount >= 2 ? SelectionManager.renderMultiCardHtml("fog") : (selLit ? `
               <div class="card">
                 <div class="card-title">
                   <span>Selected Light Fixture</span>
@@ -10135,7 +12119,7 @@
                   <button class="btn btn-danger" id="btn-lit-del">Delete</button>
                 </div>
               </div>
-            ` : "";
+            ` : "");
 
             body.innerHTML = `
               <div class="card">
@@ -10277,13 +12261,19 @@
             });
             document.getElementById("btn-select-light").addEventListener("click", () => this.setTool("select"));
 
+            if (multiLitCount >= 2) SelectionManager.bindMultiCardEvents("fog");
+
             document.querySelectorAll("[data-select-light]").forEach((row) => {
               row.addEventListener("click", (e) => {
                 if (e.target.closest("button")) return;
-                State.selectedLightId = row.dataset.selectLight;
                 this.setTool("select");
-                this.renderInspector();
-                Renderer.requestRender();
+                if (e.shiftKey) {
+                  SelectionManager.toggleId("fog", row.dataset.selectLight);
+                } else {
+                  SelectionManager.setSelection("fog", [row.dataset.selectLight]);
+                  this.renderInspector();
+                  Renderer.requestRender();
+                }
               });
             });
             document.querySelectorAll("[data-toggle-light]").forEach((btn) => {
@@ -10390,6 +12380,11 @@
                     <label class="field-label" for="ai-model">Model</label>
                     <input type="text" class="text-input" id="ai-model" value="${escapeHtml(st.model)}" />
                   </div>
+                  ${st.provider === "gemini" && MapAssistant.availableGeminiModels.length > 0 ? `
+                    <div style="display:flex; flex-wrap:wrap; gap:4px;">
+                      ${MapAssistant.availableGeminiModels.slice(0, 6).map(m => `<button class="chat-chip" data-pick-gemini-model="${escapeHtml(m)}" style="${st.model === m ? "border-color:var(--accent); color:var(--accent);" : ""}">${escapeHtml(m)}</button>`).join("")}
+                    </div>
+                  ` : ""}
                   ${st.provider === "openai" ? `
                     <div>
                       <label class="field-label" for="ai-endpoint">Endpoint URL</label>
@@ -10400,6 +12395,11 @@
                     <span>Send Map Image (AI Vision Placement)</span>
                     <input type="checkbox" id="chk-ai-vision" ${st.useVision ? "checked" : ""} />
                   </label>
+                  <div class="btn-row">
+                    ${st.provider === "gemini" ? `<button class="btn" id="btn-ai-detect-models" title="Fetch models enabled for your Gemini API key">↻ Auto-Detect Model</button>` : ""}
+                    <button class="btn btn-blue" id="btn-ai-test">Test Connection</button>
+                  </div>
+                  <div id="ai-test-status" style="font-size:11px; line-height:1.4; color:var(--text-secondary); word-break:break-word;"></div>
                 ` : `
                   <div style="font-size:11px; color:var(--text-muted); line-height:1.4;">
                     Runs 100% locally with zero API keys—detects lighting, torches/braziers/sconces/crystals, locked doors, clear/opaque windows, and 55+ 5e monsters.
@@ -10471,6 +12471,71 @@
               if (epEl) epEl.addEventListener("input", (e) => { st.endpoint = e.target.value; MapAssistant.saveSettings(); });
               const visEl = document.getElementById("chk-ai-vision");
               if (visEl) visEl.addEventListener("change", (e) => { st.useVision = e.target.checked; MapAssistant.saveSettings(); });
+              const testBtn = document.getElementById("btn-ai-test");
+              const testStatus = document.getElementById("ai-test-status");
+              const detectBtn = document.getElementById("btn-ai-detect-models");
+              if (detectBtn && testStatus) {
+                detectBtn.addEventListener("click", async () => {
+                  detectBtn.disabled = true;
+                  detectBtn.textContent = "Checking…";
+                  testStatus.style.color = "var(--accent)";
+                  testStatus.textContent = "Fetching available Gemini models for your key…";
+                  const res = await MapAssistant.fetchGeminiModels();
+                  if (res.ok && res.recommended) {
+                    st.model = res.recommended;
+                    MapAssistant.saveSettings();
+                    this.renderInspector();
+                    const stEl = document.getElementById("ai-test-status");
+                    if (stEl) {
+                      stEl.style.color = "#6fe3a8";
+                      stEl.textContent = `✓ Selected "${res.recommended}" (${res.models.length} models available — click Test Connection to verify)`;
+                    }
+                  } else {
+                    detectBtn.disabled = false;
+                    detectBtn.textContent = "↻ Auto-Detect Model";
+                    testStatus.style.color = "#f28b8b";
+                    testStatus.textContent = res.message;
+                  }
+                });
+              }
+              document.querySelectorAll("[data-pick-gemini-model]").forEach((chip) => {
+                chip.addEventListener("click", () => {
+                  st.model = chip.dataset.pickGeminiModel;
+                  MapAssistant.saveSettings();
+                  this.renderInspector();
+                });
+              });
+              if (testBtn && testStatus) {
+                testBtn.addEventListener("click", async () => {
+                  testBtn.disabled = true;
+                  testBtn.textContent = "Testing…";
+                  testStatus.style.color = "var(--accent)";
+                  const t0 = Date.now();
+                  const mdlLabel = (st.model || "model").trim();
+                  testStatus.textContent = `Contacting ${mdlLabel}… (0s)`;
+                  const tick = setInterval(() => {
+                    const sec = Math.floor((Date.now() - t0) / 1000);
+                    if (testStatus.isConnected) {
+                      testStatus.textContent = `Contacting ${mdlLabel}… (${sec}s)`;
+                    }
+                  }, 1000);
+                  const res = await MapAssistant.testConnection();
+                  clearInterval(tick);
+                  if (res.refreshModels) {
+                    this.renderInspector();
+                    const stEl = document.getElementById("ai-test-status");
+                    if (stEl) {
+                      stEl.style.color = "#f28b8b";
+                      stEl.textContent = res.message + (MapAssistant.availableGeminiModels.length ? " — Pick an available model chip above!" : "");
+                    }
+                    return;
+                  }
+                  testBtn.disabled = false;
+                  testBtn.textContent = "Test Connection";
+                  testStatus.style.color = res.ok ? "#6fe3a8" : "#f28b8b";
+                  testStatus.textContent = res.message;
+                });
+              }
             }
 
             document.querySelectorAll("[data-undo-batch]").forEach((btn) => {
