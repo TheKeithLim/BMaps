@@ -2712,6 +2712,10 @@
       <!-- Shared Ground Effects / Terrain Drawing Bar (DM & Players) -->
       <div class="align-banner" id="terrain-banner" style="border-color:rgba(249,115,22,0.65); flex-wrap:wrap; justify-content:center; gap:6px;">
         <span class="align-banner-title" style="color:#fb923c;">Terrain</span>
+        <div class="seg-group" id="terrain-mode-group">
+          <button class="seg-btn active" data-tr-mode="place" title="Click empty map to place, drag to move">✨ Place</button>
+          <button class="seg-btn" data-tr-mode="erase" title="Click any terrain you placed to delete it">🧹 Erase</button>
+        </div>
         <div class="seg-group" id="terrain-type-group" style="flex-wrap:wrap;">
           <button class="seg-btn active" data-tr-type="fire" title="Fire / Flames">🔥</button>
           <button class="seg-btn" data-tr-type="darkness" title="Magical Darkness Spell">🌑</button>
@@ -2734,7 +2738,8 @@
           <button class="seg-btn" data-tr-rad="20">20ft</button>
           <button class="seg-btn" data-tr-rad="30">30ft</button>
         </div>
-        <span style="font-size:10.5px; color:var(--text-muted);">Click place · Drag move · Right-click remove</span>
+        <button class="btn btn-xs" id="btn-terrain-undo" style="flex:0 0 auto; padding:0 8px; height:24px;" title="Remove last terrain placed">↩ Undo</button>
+        <button class="btn btn-xs btn-danger" id="btn-terrain-clear" style="flex:0 0 auto; padding:0 8px; height:24px;" title="Clear your terrain effects">Clear</button>
         <button class="btn btn-xs" id="btn-exit-terrain" style="flex:0 0 auto; padding:0 9px; height:24px;">Done</button>
       </div>
 
@@ -7008,6 +7013,7 @@
           hand:    { label: "Handwritten Script", css: '"Segoe Script", "Bradley Hand", "Brush Script MT", cursive',      weight: "600" },
           mono:    { label: "Runic Monospace",    css: '"Cascadia Mono", Consolas, ui-monospace, monospace',              weight: "700" }
         },
+        terrainToolMode: "place", // "place" | "erase"
         nextEffectType: "fire",
         nextEffectShape: "circle", // "circle" | "square"
         nextEffectRadiusFt: 10,
@@ -7416,6 +7422,75 @@
           State.selectedEffectId = null;
           State.selectedAnnotationId = null;
           State.selectedPropId = null;
+        },
+
+        removeEffectInteractive(fx) {
+          if (!fx) return false;
+          if (State.viewMode === "player") {
+            if (fx.author !== "player") {
+              UI.showToast("You can only remove terrain you placed");
+              return false;
+            }
+            const idx = State.groundEffects.findIndex(f => f.id === fx.id);
+            if (idx === -1) return false;
+            State.groundEffects.splice(idx, 1);
+            if (State.selectedEffectId === fx.id) State.selectedEffectId = null;
+            if (fx.type === "darkness") FogEngine.markDirty(true);
+            SyncManager.sendPlayerAction({ kind: "delete-effect", id: fx.id });
+            Renderer.requestRender();
+            UI.showToast("Removed terrain effect");
+            return true;
+          }
+          this.deleteEffect(fx.id);
+          return true;
+        },
+
+        undoLastEffect() {
+          const isPl = State.viewMode === "player";
+          for (let i = State.groundEffects.length - 1; i >= 0; i--) {
+            const fx = State.groundEffects[i];
+            if (isPl && fx.author !== "player") continue;
+            return this.removeEffectInteractive(fx);
+          }
+          UI.showToast(isPl ? "No player terrain to undo" : "No terrain effects to undo");
+          return false;
+        },
+
+        clearEffectsInteractive() {
+          const isPl = State.viewMode === "player";
+          if (isPl) {
+            const own = State.groundEffects.filter(f => f.author === "player");
+            if (own.length === 0) {
+              UI.showToast("No player terrain to clear");
+              return;
+            }
+            const hadDark = own.some(f => f.type === "darkness");
+            State.groundEffects = State.groundEffects.filter(f => f.author !== "player");
+            if (!State.groundEffects.some(f => f.id === State.selectedEffectId)) State.selectedEffectId = null;
+            if (hadDark) FogEngine.markDirty(true);
+            SyncManager.sendPlayerAction({ kind: "clear-effects" });
+            Renderer.requestRender();
+            UI.showToast(`Cleared ${own.length} terrain effect${own.length === 1 ? "" : "s"}`);
+          } else {
+            if (State.groundEffects.length === 0) {
+              UI.showToast("No terrain effects to clear");
+              return;
+            }
+            const prev = State.groundEffects.map(e => ({ ...e, exemptTokenIds: [...(e.exemptTokenIds || [])] }));
+            const hadDark = prev.some(e => e.type === "darkness");
+            State.groundEffects = [];
+            State.selectedEffectId = null;
+            if (hadDark) FogEngine.markDirty(true);
+            if (typeof UndoManager !== "undefined") {
+              UndoManager.push("Clear Ground Effects", () => {
+                State.groundEffects = prev.map(e => ({ ...e, exemptTokenIds: [...(e.exemptTokenIds || [])] }));
+                if (hadDark) FogEngine.markDirty(true);
+                this.syncChange({ renderInspector: true });
+              });
+            }
+            this.syncChange({ renderInspector: true });
+            UI.showToast("Cleared all terrain effects");
+          }
         }
       };
 
@@ -8583,6 +8658,7 @@
           this.activeColorCanvas = this.makeCanvas(W, H);
           this.activeDimCanvas = this.makeCanvas(W, H);
           this.activeDarkvisionCanvas = this.makeCanvas(W, H);
+          this.activeVisionCanvas = this.makeCanvas(W, H);
           this.effectiveExploredCanvas = this.makeCanvas(W, H);
           this.exemptDarknessCanvas = this.makeCanvas(W, H);
           this.tempCanvas = this.makeCanvas(W, H);
@@ -8897,6 +8973,7 @@
           this.clearCanvas(this.activeColorCanvas);
           this.clearCanvas(this.activeDimCanvas);
           this.clearCanvas(this.activeDarkvisionCanvas);
+          this.clearCanvas(this.activeVisionCanvas);
           this.clearCanvas(this.effectiveExploredCanvas);
           this.clearCanvas(this.exemptDarknessCanvas);
 
@@ -9230,6 +9307,18 @@
           dvCtx.drawImage(this.dmRevealCanvas, 0, 0);
           dvCtx.drawImage(this.dmHideCanvas, 0, 0);
           dvCtx.restore();
+
+          // Combined active vision mask (Bright ∪ Dim ∪ Darkvision ∪ Exempt Darkness ∪ DM Reveal - DM Hide)
+          // Used to pixel-mask dynamic terrain effects so players in darkness NEVER see terrain effects!
+          if (this.activeVisionCanvas) {
+            const avCtx = this.activeVisionCanvas._ctx;
+            avCtx.save();
+            avCtx.globalCompositeOperation = "source-over";
+            avCtx.drawImage(this.activeColorCanvas, 0, 0);
+            avCtx.drawImage(this.activeDimCanvas, 0, 0);
+            avCtx.drawImage(this.activeDarkvisionCanvas, 0, 0);
+            avCtx.restore();
+          }
 
           // 5. Stamp currently seen areas permanently into Explored Memory
           // Skip stamping during uncommitted token drags so peeking around a corner & hitting Esc never leaks fog!
@@ -11446,6 +11535,17 @@
                   Renderer.requestRender();
                   this.broadcastNow({ includeMap: false, includeFog: wasDark });
                 }
+              } else if (act.kind === "clear-effects") {
+                const removed = State.groundEffects.filter(f => f.author === "player");
+                if (removed.length > 0) {
+                  const hadDark = removed.some(f => f.type === "darkness");
+                  State.groundEffects = State.groundEffects.filter(f => f.author !== "player");
+                  if (!State.groundEffects.some(f => f.id === State.selectedEffectId)) State.selectedEffectId = null;
+                  if (hadDark) { FogEngine.markDirty(true); FogEngine.recompute(); }
+                  UI.renderInspector();
+                  Renderer.requestRender();
+                  this.broadcastNow({ includeMap: false, includeFog: hadDark });
+                }
               } else if (act.kind === "add-note" && act.note) {
                 const n = act.note;
                 const nx = Number(n.x), ny = Number(n.y);
@@ -11613,6 +11713,12 @@
                     const wasDark = arr[idx].type === "darkness";
                     arr.splice(idx, 1);
                     this.broadcastNow({ includeMap: false, includeFog: wasDark });
+                  }
+                } else if (act.kind === "clear-effects") {
+                  if (Array.isArray(liveScene.snapshot.groundEffects)) {
+                    const hadDark = liveScene.snapshot.groundEffects.some(f => f.author === "player" && f.type === "darkness");
+                    liveScene.snapshot.groundEffects = liveScene.snapshot.groundEffects.filter(f => f.author !== "player");
+                    this.broadcastNow({ includeMap: false, includeFog: hadDark });
                   }
                 } else if (act.kind === "add-note" && act.note) {
                   const n = act.note;
@@ -15053,45 +15159,74 @@
             return x - Math.floor(x);
           };
 
+          const maskByActiveVision = Boolean(isPlayerPOV && State.lighting.enabled && FogEngine.activeVisionCanvas);
+          const nonDarkEffects = [];
+          const darkEffects = [];
           for (const fx of State.groundEffects) {
             if (isPlayerPOV && fx.hidden) continue;
+            if (fx.type === "darkness") darkEffects.push(fx);
+            else nonDarkEffects.push(fx);
+          }
+
+          const renderOneEffect = (g, fx) => {
             const r = Math.max(12, (Number(fx.radiusFt) || 10) * pxPerFt);
             let fogAlpha = 1;
+            let onlyDarkvision = false;
             if (isPlayerPOV && State.lighting.enabled) {
               const pts = [
                 [fx.x, fx.y],
                 [fx.x - r * 0.55, fx.y], [fx.x + r * 0.55, fx.y],
-                [fx.x, fx.y - r * 0.55], [fx.x, fx.y + r * 0.55]
+                [fx.x, fx.y - r * 0.55], [fx.x, fx.y + r * 0.55],
+                [fx.x - r * 0.45, fx.y - r * 0.45], [fx.x + r * 0.45, fx.y - r * 0.45],
+                [fx.x - r * 0.45, fx.y + r * 0.45], [fx.x + r * 0.45, fx.y + r * 0.45]
               ];
-              let best = 0; // 0=unexplored, 1=explored, 2=active
+              let hasColor = false;
+              let hasDv = false;
+              let hasExplored = false;
               for (const [px, py] of pts) {
                 const v = FogEngine.getVisibilityAt(px, py);
-                if (v === "color" || v === "darkvision") { best = 2; break; }
-                if (v === "explored") best = Math.max(best, 1);
+                if (v === "color") { hasColor = true; break; }
+                if (v === "darkvision") hasDv = true;
+                else if (v === "explored") hasExplored = true;
               }
-              if (best === 0) continue;
-              if (best === 1) fogAlpha = 0.42;
+              if (fx.type !== "darkness") {
+                // Non-darkness terrain effects require ACTIVE vision — players in darkness CANNOT see them!
+                if (!hasColor && !hasDv) return;
+                onlyDarkvision = !hasColor && hasDv;
+              } else {
+                // Darkness spell zone is visible if explored/active OR if a player token is standing inside it
+                const playerInside = State.tokens.some(tk => tk.type === "player" && !tk.hidden && (
+                  fx.shape === "square"
+                    ? (Math.abs(tk.x - fx.x) <= r && Math.abs(tk.y - fx.y) <= r)
+                    : (Math.hypot(tk.x - fx.x, tk.y - fx.y) <= r)
+                ));
+                if (!hasColor && !hasDv && !hasExplored && !playerInside) return;
+                if (!hasColor && !hasDv && !playerInside) fogAlpha = 0.65;
+              }
             }
 
-            const isSel = onEffectsLayer && State.selectedEffectId === fx.id;
+            const isSel = State.selectedEffectId === fx.id && (onEffectsLayer || State.activeTool === "terrain" || (isPlayerPOV && fx.author === "player"));
             const rgb = hexRgb(fx.color);
             const seed = Number(fx.seed) || 101;
             const baseAlpha = Math.max(0.2, Math.min(1, Number(fx.opacity) || 0.85)) * fogAlpha * (fx.hidden ? 0.55 : 1);
 
-            ctx.save();
-            ctx.translate(fx.x, fx.y);
-            ctx.globalAlpha = baseAlpha;
+            g.save();
+            g.translate(fx.x, fx.y);
+            g.globalAlpha = baseAlpha;
+            if (onlyDarkvision) {
+              g.filter = "grayscale(100%) brightness(0.85)";
+            }
 
             // Define clip region (circle or rounded square patch)
             const traceShape = (inset = 0) => {
               const rr = Math.max(4, r - inset);
-              ctx.beginPath();
+              g.beginPath();
               if (fx.shape === "square") {
                 const rad = Math.min(14, rr * 0.16);
-                if (typeof ctx.roundRect === "function") ctx.roundRect(-rr, -rr, rr * 2, rr * 2, rad);
-                else ctx.rect(-rr, -rr, rr * 2, rr * 2);
+                if (typeof g.roundRect === "function") g.roundRect(-rr, -rr, rr * 2, rr * 2, rad);
+                else g.rect(-rr, -rr, rr * 2, rr * 2);
               } else {
-                ctx.arc(0, 0, rr, 0, Math.PI * 2);
+                g.arc(0, 0, rr, 0, Math.PI * 2);
               }
             };
 
@@ -15099,38 +15234,35 @@
             const seedAngle = hash01(seed, 777) * Math.PI * 2;
             const drawR = fx.shape === "square" ? r * 1.44 : r * 1.08;
 
-            ctx.save();
+            g.save();
             if (fx.shape === "square") {
               traceShape(0);
-              ctx.clip();
+              g.clip();
             }
 
             if (fx.type === "fire") {
-              // Photorealistic scorched ember & flame texture + live breathing glow & rising sparks
               const pulse = 0.94 + 0.06 * Math.sin(t * 7.2 + seed);
               if (texImg) {
-                ctx.save();
-                ctx.rotate(seedAngle + Math.sin(t * 1.6 + seed) * 0.045);
-                ctx.scale(pulse, 2 - pulse);
-                ctx.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
-                ctx.restore();
-                // Counter-flickering layered fire tongue shimmer
-                ctx.save();
-                ctx.globalAlpha = baseAlpha * 0.34 * pulse;
-                ctx.rotate(-seedAngle - t * 0.35);
+                g.save();
+                g.rotate(seedAngle + Math.sin(t * 1.6 + seed) * 0.045);
+                g.scale(pulse, 2 - pulse);
+                g.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
+                g.restore();
+                g.save();
+                g.globalAlpha = baseAlpha * 0.34 * pulse;
+                g.rotate(-seedAngle - t * 0.35);
                 const subR = drawR * 0.82;
-                ctx.drawImage(texImg, -subR, -subR, subR * 2, subR * 2);
-                ctx.restore();
+                g.drawImage(texImg, -subR, -subR, subR * 2, subR * 2);
+                g.restore();
               } else {
-                const bg = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r * 1.15);
+                const bg = g.createRadialGradient(0, 0, r * 0.08, 0, 0, r * 1.15);
                 bg.addColorStop(0, `rgba(255, 224, 110, ${0.72 * pulse})`);
                 bg.addColorStop(0.45, `rgba(${rgb}, ${0.58 * pulse})`);
                 bg.addColorStop(1, "rgba(120, 15, 15, 0)");
-                ctx.fillStyle = bg;
-                ctx.fillRect(-r, -r, r * 2, r * 2);
+                g.fillStyle = bg;
+                g.fillRect(-r, -r, r * 2, r * 2);
               }
 
-              // Rising live glowing embers
               const sparkCount = Math.max(7, Math.min(16, Math.round(r / 9)));
               for (let i = 0; i < sparkCount; i++) {
                 const life = (t * (0.52 + hash01(seed, i + 90) * 0.48) + hash01(seed, i + 120)) % 1;
@@ -15138,46 +15270,43 @@
                 const d = hash01(seed, i + 180) * r * 0.82;
                 const sx = Math.cos(ang) * d + Math.sin(t * 4.2 + i) * 4;
                 const sy = Math.sin(ang) * d - life * r * 0.42;
-                ctx.fillStyle = `rgba(255, 236, 153, ${(1 - life) * 0.92})`;
-                ctx.beginPath();
-                ctx.arc(sx, sy, Math.max(1.4, r * 0.025 * (1 - life * 0.5)), 0, Math.PI * 2);
-                ctx.fill();
+                g.fillStyle = `rgba(255, 236, 153, ${(1 - life) * 0.92})`;
+                g.beginPath();
+                g.arc(sx, sy, Math.max(1.4, r * 0.025 * (1 - life * 0.5)), 0, Math.PI * 2);
+                g.fill();
               }
             } else if (fx.type === "darkness") {
-              // Magical Darkness spell zone (swirling eldritch void — translucent for DM/exempt, opaque pitch black otherwise!)
               const anyPlayerExempt = isPlayerPOV && State.tokens.some(tk => tk.type === "player" && tk.visionEnabled && !tk.hidden && EffectsManager.isTokenExemptFromDarkness(tk, fx));
               const opaqueVoid = isPlayerPOV && !anyPlayerExempt;
               if (opaqueVoid) {
-                const bg = ctx.createRadialGradient(0, 0, r * 0.12, 0, 0, r * 1.02);
+                const bg = g.createRadialGradient(0, 0, r * 0.12, 0, 0, r * 1.02);
                 bg.addColorStop(0, "rgba(2, 2, 6, 0.995)");
                 bg.addColorStop(0.84, "rgba(6, 4, 14, 0.98)");
                 bg.addColorStop(1, "rgba(12, 6, 26, 0.85)");
-                ctx.fillStyle = bg;
-                ctx.beginPath();
-                if (fx.shape === "square") ctx.rect(-r, -r, r * 2, r * 2);
-                else ctx.arc(0, 0, r, 0, Math.PI * 2);
-                ctx.fill();
+                g.fillStyle = bg;
+                g.beginPath();
+                if (fx.shape === "square") g.rect(-r, -r, r * 2, r * 2);
+                else g.arc(0, 0, r, 0, Math.PI * 2);
+                g.fill();
               }
               if (texImg) {
-                ctx.save();
-                ctx.globalAlpha = opaqueVoid ? Math.min(1, baseAlpha * 1.05) : baseAlpha * 0.68;
-                ctx.rotate(seedAngle + t * 0.14);
-                ctx.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
-                ctx.restore();
-                // Counter-rotating subtle shadow mist ring
-                ctx.save();
-                ctx.globalAlpha = opaqueVoid ? baseAlpha * 0.42 : baseAlpha * 0.28;
-                ctx.rotate(-seedAngle - t * 0.09);
-                ctx.drawImage(texImg, -drawR * 0.94, -drawR * 0.94, drawR * 1.88, drawR * 1.88);
-                ctx.restore();
+                g.save();
+                g.globalAlpha = opaqueVoid ? Math.min(1, baseAlpha * 1.05) : baseAlpha * 0.68;
+                g.rotate(seedAngle + t * 0.14);
+                g.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
+                g.restore();
+                g.save();
+                g.globalAlpha = opaqueVoid ? baseAlpha * 0.42 : baseAlpha * 0.28;
+                g.rotate(-seedAngle - t * 0.09);
+                g.drawImage(texImg, -drawR * 0.94, -drawR * 0.94, drawR * 1.88, drawR * 1.88);
+                g.restore();
               }
             } else if (fx.type === "acid") {
-              // Photorealistic bubbling corrosive acid puddle + live popping bubble rings
               if (texImg) {
-                ctx.save();
-                ctx.rotate(seedAngle);
-                ctx.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
-                ctx.restore();
+                g.save();
+                g.rotate(seedAngle);
+                g.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
+                g.restore();
               }
               const bubCount = Math.max(5, Math.min(12, Math.round(r / 12)));
               for (let i = 0; i < bubCount; i++) {
@@ -15187,19 +15316,18 @@
                 const bx = Math.cos(ang) * dist;
                 const by = Math.sin(ang) * dist;
                 const br = r * (0.032 + 0.058 * hash01(seed, i + 120)) * (0.25 + cyc * 0.9);
-                ctx.strokeStyle = `rgba(217, 249, 157, ${(1 - cyc) * 0.82})`;
-                ctx.lineWidth = Math.max(1.0, r * 0.016);
-                ctx.beginPath();
-                ctx.arc(bx, by, br, 0, Math.PI * 2);
-                ctx.stroke();
+                g.strokeStyle = `rgba(217, 249, 157, ${(1 - cyc) * 0.82})`;
+                g.lineWidth = Math.max(1.0, r * 0.016);
+                g.beginPath();
+                g.arc(bx, by, br, 0, Math.PI * 2);
+                g.stroke();
               }
             } else if (fx.type === "ice") {
-              // Photorealistic fractured glacial ice sheet + live twinkling frost glints
               if (texImg) {
-                ctx.save();
-                ctx.rotate(seedAngle);
-                ctx.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
-                ctx.restore();
+                g.save();
+                g.rotate(seedAngle);
+                g.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
+                g.restore();
               }
               for (let i = 0; i < 6; i++) {
                 const twinkle = Math.max(0, Math.sin(t * 2.6 + i * 2.1 + seed));
@@ -15208,140 +15336,170 @@
                 const d = hash01(seed, i + 70) * r * 0.72;
                 const gx = Math.cos(a) * d, gy = Math.sin(a) * d;
                 const gs = Math.max(2.5, r * 0.058) * twinkle;
-                ctx.strokeStyle = `rgba(255, 255, 255, ${twinkle * 0.92})`;
-                ctx.lineWidth = Math.max(1.0, r * 0.014);
-                ctx.beginPath();
-                ctx.moveTo(gx - gs, gy); ctx.lineTo(gx + gs, gy);
-                ctx.moveTo(gx, gy - gs); ctx.lineTo(gx, gy + gs);
-                ctx.stroke();
+                g.strokeStyle = `rgba(255, 255, 255, ${twinkle * 0.92})`;
+                g.lineWidth = Math.max(1.0, r * 0.014);
+                g.beginPath();
+                g.moveTo(gx - gs, gy); g.lineTo(gx + gs, gy);
+                g.moveTo(gx, gy - gs); g.lineTo(gx, gy + gs);
+                g.stroke();
               }
             } else if (fx.type === "web") {
-              // Photorealistic delicate gossamer spiderweb silk
               if (texImg) {
-                ctx.save();
-                ctx.rotate(seedAngle);
-                ctx.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
-                ctx.restore();
+                g.save();
+                g.rotate(seedAngle);
+                g.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
+                g.restore();
               }
             } else if (fx.type === "cloud") {
-              // Photorealistic billowing volumetric fog / gas cloud (2 slowly counter-drifting layers)
               if (texImg) {
-                ctx.save();
-                ctx.rotate(seedAngle + t * 0.075);
-                ctx.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
-                ctx.restore();
-                ctx.save();
-                ctx.globalAlpha = baseAlpha * 0.48;
-                ctx.rotate(-seedAngle - t * 0.05);
+                g.save();
+                g.rotate(seedAngle + t * 0.075);
+                g.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
+                g.restore();
+                g.save();
+                g.globalAlpha = baseAlpha * 0.48;
+                g.rotate(-seedAngle - t * 0.05);
                 const driftX = Math.sin(t * 0.45 + seed) * r * 0.06;
                 const driftY = Math.cos(t * 0.38 + seed) * r * 0.05;
-                ctx.drawImage(texImg, -drawR * 0.94 + driftX, -drawR * 0.94 + driftY, drawR * 1.88, drawR * 1.88);
-                ctx.restore();
+                g.drawImage(texImg, -drawR * 0.94 + driftX, -drawR * 0.94 + driftY, drawR * 1.88, drawR * 1.88);
+                g.restore();
               }
             } else if (fx.type === "grease") {
-              // Photorealistic glossy pitch-black iridescent oil slick + subtle wet sheen drift
               if (texImg) {
-                ctx.save();
-                ctx.rotate(seedAngle);
-                ctx.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
-                ctx.restore();
+                g.save();
+                g.rotate(seedAngle);
+                g.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
+                g.restore();
               }
               const glint = 0.25 + 0.35 * Math.sin(t * 1.8 + seed);
               const gx = Math.cos(t * 0.5 + seed) * r * 0.16 - r * 0.15;
               const gy = Math.sin(t * 0.4 + seed) * r * 0.12 - r * 0.15;
-              const sheen = ctx.createRadialGradient(gx, gy, r * 0.02, gx, gy, r * 0.35);
+              const sheen = g.createRadialGradient(gx, gy, r * 0.02, gx, gy, r * 0.35);
               sheen.addColorStop(0, `rgba(186, 230, 253, ${glint * 0.42})`);
               sheen.addColorStop(0.5, `rgba(167, 139, 250, ${glint * 0.22})`);
               sheen.addColorStop(1, "rgba(0, 0, 0, 0)");
-              ctx.fillStyle = sheen;
-              ctx.beginPath();
-              ctx.arc(gx, gy, r * 0.35, 0, Math.PI * 2);
-              ctx.fill();
+              g.fillStyle = sheen;
+              g.beginPath();
+              g.arc(gx, gy, r * 0.35, 0, Math.PI * 2);
+              g.fill();
             } else if (fx.type === "rune") {
-              // Photorealistic glowing summoning circle slowly rotating with subtle magical pulse
               const pulse = 0.88 + 0.12 * Math.sin(t * 2.8 + seed);
               if (texImg) {
-                ctx.save();
-                ctx.globalAlpha = baseAlpha * pulse;
-                ctx.rotate(seedAngle + t * 0.18);
-                ctx.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
-                ctx.restore();
+                g.save();
+                g.globalAlpha = baseAlpha * pulse;
+                g.rotate(seedAngle + t * 0.18);
+                g.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
+                g.restore();
               }
             } else {
-              // Photorealistic 3D shaded rubble / difficult terrain stones & scree
               if (texImg) {
-                ctx.save();
-                ctx.rotate(seedAngle);
-                ctx.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
-                ctx.restore();
+                g.save();
+                g.rotate(seedAngle);
+                g.drawImage(texImg, -drawR, -drawR, drawR * 2, drawR * 2);
+                g.restore();
               }
             }
 
-            // Optional subtle custom-color aura if DM customized fx.color away from default preset color
             const presetDef = EffectsManager.getPreset(fx.type);
             if (presetDef && fx.color && fx.color.toLowerCase() !== presetDef.color.toLowerCase() && fx.type !== "darkness") {
-              const tint = ctx.createRadialGradient(0, 0, r * 0.05, 0, 0, r);
+              const tint = g.createRadialGradient(0, 0, r * 0.05, 0, 0, r);
               tint.addColorStop(0, `rgba(${rgb}, 0.28)`);
               tint.addColorStop(0.75, `rgba(${rgb}, 0.14)`);
               tint.addColorStop(1, `rgba(${rgb}, 0)`);
-              ctx.fillStyle = tint;
-              ctx.beginPath();
-              if (fx.shape === "square") ctx.rect(-r, -r, r * 2, r * 2);
-              else ctx.arc(0, 0, r, 0, Math.PI * 2);
-              ctx.fill();
+              g.fillStyle = tint;
+              g.beginPath();
+              if (fx.shape === "square") g.rect(-r, -r, r * 2, r * 2);
+              else g.arc(0, 0, r, 0, Math.PI * 2);
+              g.fill();
             }
 
-            ctx.restore(); // end optional square clip
+            g.restore(); // end optional square clip
 
-            // Clean tactical perimeter outline (gold when selected, faint when editing on Effects layer or Square patch)
             if (isSel || fx.hidden || onEffectsLayer || fx.shape === "square" || (fx.type === "darkness" && !isPlayerPOV)) {
               traceShape(0);
-              ctx.strokeStyle = isSel ? "#f7ca78" : `rgba(${rgb}, ${onEffectsLayer || fx.hidden ? 0.5 : 0.28})`;
-              ctx.lineWidth = (isSel ? 2.6 : 1.3) * invZ;
-              if (isSel || fx.hidden || fx.type === "darkness") ctx.setLineDash([6 * invZ, 4 * invZ]);
-              ctx.stroke();
-              ctx.setLineDash([]);
+              g.strokeStyle = isSel ? "#f7ca78" : `rgba(${rgb}, ${onEffectsLayer || fx.hidden ? 0.5 : 0.28})`;
+              g.lineWidth = (isSel ? 2.6 : 1.3) * invZ;
+              if (isSel || fx.hidden || fx.type === "darkness") g.setLineDash([6 * invZ, 4 * invZ]);
+              g.stroke();
+              g.setLineDash([]);
             }
 
-            // Optional label pill
             if (fx.label) {
-              ctx.globalAlpha = fogAlpha;
+              g.globalAlpha = fogAlpha;
               const fs = Math.max(10 * invZ, Math.min(13 * invZ, State.grid.cellSize * 0.2));
-              ctx.font = `700 ${fs}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-              const tw = ctx.measureText(fx.label).width;
+              g.font = `700 ${fs}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+              const tw = g.measureText(fx.label).width;
               const padX = 6 * invZ;
               const ph = fs + 6 * invZ;
               const py = r + 4 * invZ;
-              ctx.fillStyle = "rgba(12, 15, 22, 0.86)";
-              ctx.fillRect(-tw / 2 - padX, py, tw + padX * 2, ph);
-              ctx.strokeStyle = `rgba(${rgb}, 0.72)`;
-              ctx.lineWidth = 1.1 * invZ;
-              ctx.strokeRect(-tw / 2 - padX, py, tw + padX * 2, ph);
-              ctx.fillStyle = "#f8fafc";
-              ctx.textAlign = "center";
-              ctx.textBaseline = "middle";
-              ctx.fillText(fx.label, 0, py + ph / 2);
+              g.fillStyle = "rgba(12, 15, 22, 0.86)";
+              g.fillRect(-tw / 2 - padX, py, tw + padX * 2, ph);
+              g.strokeStyle = `rgba(${rgb}, 0.72)`;
+              g.lineWidth = 1.1 * invZ;
+              g.strokeRect(-tw / 2 - padX, py, tw + padX * 2, ph);
+              g.fillStyle = "#f8fafc";
+              g.textAlign = "center";
+              g.textBaseline = "middle";
+              g.fillText(fx.label, 0, py + ph / 2);
             }
 
-            // DM-only Hidden badge
             if (!isPlayerPOV && fx.hidden) {
-              ctx.globalAlpha = 1;
+              g.globalAlpha = 1;
               const br = 9 * invZ;
-              ctx.fillStyle = "#7c3aed";
-              ctx.beginPath();
-              ctx.arc(-r * 0.7, -r * 0.7, br, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = "#e9d5ff";
-              ctx.lineWidth = 1.3 * invZ;
-              ctx.stroke();
-              ctx.fillStyle = "#ffffff";
-              ctx.font = `700 ${10 * invZ}px -apple-system, sans-serif`;
-              ctx.textAlign = "center";
-              ctx.textBaseline = "middle";
-              ctx.fillText("H", -r * 0.7, -r * 0.7 + 0.5 * invZ);
+              g.fillStyle = "#7c3aed";
+              g.beginPath();
+              g.arc(-r * 0.7, -r * 0.7, br, 0, Math.PI * 2);
+              g.fill();
+              g.strokeStyle = "#e9d5ff";
+              g.lineWidth = 1.3 * invZ;
+              g.stroke();
+              g.fillStyle = "#ffffff";
+              g.font = `700 ${10 * invZ}px -apple-system, sans-serif`;
+              g.textAlign = "center";
+              g.textBaseline = "middle";
+              g.fillText("H", -r * 0.7, -r * 0.7 + 0.5 * invZ);
             }
 
-            ctx.restore();
+            g.restore();
+          };
+
+          // Pass 1: Non-darkness terrain effects — pixel-masked to live active vision in Player POV so darkness hides them completely!
+          if (nonDarkEffects.length > 0) {
+            if (maskByActiveVision && canvas.width > 0 && canvas.height > 0) {
+              if (!this._fxVisCanvas) {
+                this._fxVisCanvas = document.createElement("canvas");
+                this._fxVisCtx = this._fxVisCanvas.getContext("2d");
+              }
+              if (this._fxVisCanvas.width !== canvas.width || this._fxVisCanvas.height !== canvas.height) {
+                this._fxVisCanvas.width = canvas.width;
+                this._fxVisCanvas.height = canvas.height;
+              }
+              const mCtx = this._fxVisCtx;
+              const curTx = ctx.getTransform();
+              mCtx.setTransform(1, 0, 0, 1, 0, 0);
+              mCtx.clearRect(0, 0, this._fxVisCanvas.width, this._fxVisCanvas.height);
+              mCtx.setTransform(curTx);
+              for (const fx of nonDarkEffects) {
+                renderOneEffect(mCtx, fx);
+              }
+              mCtx.save();
+              mCtx.globalCompositeOperation = "destination-in";
+              mCtx.drawImage(FogEngine.activeVisionCanvas, 0, 0, State.map.width, State.map.height);
+              mCtx.restore();
+              ctx.save();
+              ctx.setTransform(1, 0, 0, 1, 0, 0);
+              ctx.drawImage(this._fxVisCanvas, 0, 0);
+              ctx.restore();
+            } else {
+              for (const fx of nonDarkEffects) {
+                renderOneEffect(ctx, fx);
+              }
+            }
+          }
+
+          // Pass 2: Magical Darkness spell zones drawn above other terrain effects
+          for (const fx of darkEffects) {
+            renderOneEffect(ctx, fx);
           }
         },
 
@@ -17885,17 +18043,7 @@
           if (e.button === 2 && State.activeTool === "terrain") {
             const rw = Coords.screenToWorld(sx, sy);
             const hitFx = EffectsManager.hitTestEffect(rw.x, rw.y);
-            if (hitFx && (State.viewMode === "dm" || hitFx.author === "player")) {
-              if (State.viewMode === "player") {
-                const idx = State.groundEffects.findIndex(f => f.id === hitFx.id);
-                if (idx !== -1) State.groundEffects.splice(idx, 1);
-                if (hitFx.type === "darkness") FogEngine.markDirty(true);
-                SyncManager.sendPlayerAction({ kind: "delete-effect", id: hitFx.id });
-                Renderer.requestRender();
-                UI.showToast("Removed terrain effect");
-              } else {
-                EffectsManager.deleteEffect(hitFx.id);
-              }
+            if (hitFx && EffectsManager.removeEffectInteractive(hitFx)) {
               e.preventDefault();
               return;
             }
@@ -17993,9 +18141,14 @@
             return;
           }
 
-          // Shared Terrain / Ground Effects Tool (DM & Players: drag existing to move, click empty to place)
+          // Shared Terrain / Ground Effects Tool (DM & Players: Erase mode deletes on click; Place mode drags existing or clicks empty to place)
           if (e.button === 0 && State.activeTool === "terrain") {
             const hitFx = EffectsManager.hitTestEffect(w.x, w.y);
+            if (EffectsManager.terrainToolMode === "erase") {
+              if (hitFx) EffectsManager.removeEffectInteractive(hitFx);
+              e.preventDefault();
+              return;
+            }
             if (hitFx && (State.viewMode === "dm" || hitFx.author === "player")) {
               State.selectedEffectId = hitFx.id;
               State.effectDrag = {
@@ -18026,11 +18179,11 @@
               author: isPl ? "player" : "dm",
               skipUndo: isPl
             });
+            State.selectedEffectId = fx.id;
             if (isPl) {
               SyncManager.sendPlayerAction({ kind: "add-effect", effect: fx });
               if (fx.type === "darkness") FogEngine.markDirty(true);
             } else {
-              State.selectedEffectId = fx.id;
               UI.renderInspector();
             }
             Renderer.requestRender();
@@ -18617,9 +18770,10 @@
               Renderer.requestRender();
               e.preventDefault();
             } else if (!isDM && EffectsManager.hitTestAnnotation(w.x, w.y)?.author === "player") {
-              // Allow Players to drag-reposition their own annotations right from Select mode
+              // Allow Players to select & drag-reposition their own annotations right from Select mode
               const hitNote = EffectsManager.hitTestAnnotation(w.x, w.y);
               State.selectedAnnotationId = hitNote.id;
+              State.selectedEffectId = null;
               State.effectDrag = {
                 active: true,
                 kind: "note",
@@ -18632,6 +18786,27 @@
               };
               viewportEl.setPointerCapture(e.pointerId);
               Viewport.updateCursor();
+              Renderer.requestRender();
+              e.preventDefault();
+            } else if (!isDM && EffectsManager.hitTestEffect(w.x, w.y)?.author === "player") {
+              // Allow Players to select, move, or Delete (Del/Backspace) their own dropped terrain right from Select mode!
+              const hitFx = EffectsManager.hitTestEffect(w.x, w.y);
+              SelectionManager.clear("tokens");
+              State.selectedEffectId = hitFx.id;
+              State.selectedAnnotationId = null;
+              State.effectDrag = {
+                active: true,
+                kind: "effect",
+                id: hitFx.id,
+                grabOffsetX: w.x - hitFx.x,
+                grabOffsetY: w.y - hitFx.y,
+                origX: hitFx.x,
+                origY: hitFx.y,
+                moved: false
+              };
+              viewportEl.setPointerCapture(e.pointerId);
+              Viewport.updateCursor();
+              UI.updateTokenQuickBar();
               Renderer.requestRender();
               e.preventDefault();
             } else if (isDM) {
@@ -19662,6 +19837,25 @@
               SelectionManager.clear(State.activeLayer);
               UI.renderInspector();
               Renderer.requestRender();
+            }
+          } else if (State.viewMode === "player" && (e.key === "Delete" || e.key === "Backspace") && (State.selectedEffectId || State.selectedAnnotationId)) {
+            if (State.selectedEffectId) {
+              const fx = EffectsManager.getEffectById(State.selectedEffectId);
+              if (fx && fx.author === "player") {
+                e.preventDefault();
+                EffectsManager.removeEffectInteractive(fx);
+              }
+            } else if (State.selectedAnnotationId) {
+              const note = EffectsManager.getAnnotationById(State.selectedAnnotationId);
+              if (note && note.author === "player") {
+                e.preventDefault();
+                const idx = State.annotations.findIndex(n => n.id === note.id);
+                if (idx !== -1) State.annotations.splice(idx, 1);
+                State.selectedAnnotationId = null;
+                SyncManager.sendPlayerAction({ kind: "delete-note", id: note.id });
+                Renderer.requestRender();
+                UI.showToast("Removed annotation");
+              }
             }
           } else if (State.viewMode === "dm" && (e.key === "Delete" || e.key === "Backspace") && State.activeLayer === "effects" && (State.selectedEffectId || State.selectedAnnotationId || State.selectedPropId)) {
             e.preventDefault();
@@ -24277,6 +24471,12 @@
           });
 
           // Shared Ground Effects / Terrain Banner bindings (DM & Players)
+          document.querySelectorAll("[data-tr-mode]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              EffectsManager.terrainToolMode = btn.dataset.trMode === "erase" ? "erase" : "place";
+              document.querySelectorAll("[data-tr-mode]").forEach(b => b.classList.toggle("active", b === btn));
+            });
+          });
           document.querySelectorAll("[data-tr-type]").forEach((btn) => {
             const texUrl = EffectsManager.EFFECT_TEXTURES[btn.dataset.trType];
             if (texUrl) {
@@ -24286,7 +24486,9 @@
             btn.addEventListener("click", () => {
               const pr = EffectsManager.getPreset(btn.dataset.trType);
               EffectsManager.nextEffectType = pr.id;
+              EffectsManager.terrainToolMode = "place";
               document.querySelectorAll("[data-tr-type]").forEach(b => b.classList.toggle("active", b === btn));
+              document.querySelectorAll("[data-tr-mode]").forEach(b => b.classList.toggle("active", b.dataset.trMode === "place"));
             });
           });
           document.querySelectorAll("[data-tr-shape]").forEach((btn) => {
@@ -24301,6 +24503,8 @@
               document.querySelectorAll("[data-tr-rad]").forEach(b => b.classList.toggle("active", b === btn));
             });
           });
+          document.getElementById("btn-terrain-undo")?.addEventListener("click", () => EffectsManager.undoLastEffect());
+          document.getElementById("btn-terrain-clear")?.addEventListener("click", () => EffectsManager.clearEffectsInteractive());
           document.getElementById("btn-exit-terrain")?.addEventListener("click", () => this.setTool("select"));
 
           // Shared Freehand Pencil / Brush Banner bindings (DM & Players)
