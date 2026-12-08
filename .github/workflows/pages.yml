@@ -60,7 +60,7 @@ jobs:
           fi
 
           # 3. Publish every open same-repo PR at /pr-<number>/
-          OPEN_PRS=$(gh pr list --repo "${{ github.repository }}" --state open --json number,headRefName,headRepository --jq '.[] | select(.headRepository.nameWithOwner == "${{ github.repository }}") | "\(.number) \(.headRefName)"' || true)
+          OPEN_PRS=$(gh pr list --repo "${{ github.repository }}" --state open --json number,headRefName,isCrossRepository --jq '.[] | select(.isCrossRepository == false) | "\(.number) \(.headRefName)"' || true)
           if [ -n "$OPEN_PRS" ]; then
             while read -r PR_NUM PR_BRANCH; do
               [ -z "$PR_NUM" ] && continue
