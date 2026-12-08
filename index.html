@@ -1642,6 +1642,312 @@
       flex: 0 0 38px;
     }
 
+    /* Table Chat & Activity Log Panel */
+    .chat-unread-badge {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #14120e;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .chat-unread-badge.show { display: inline-flex; }
+
+    #chat-panel {
+      right: 12px;
+      bottom: 50px;
+      top: auto;
+      width: 324px;
+      height: 430px;
+      max-height: calc(100% - 68px);
+    }
+
+    .tchat-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 9px;
+      background: rgba(15, 18, 25, 0.72);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tchat-speaker-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 7px;
+      max-width: 116px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .tchat-speaker-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .tchat-feed-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tchat-feed {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .tchat-feed::-webkit-scrollbar { width: 5px; }
+    .tchat-feed::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+    .tchat-jump-btn {
+      position: absolute;
+      left: 50%;
+      bottom: 8px;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--blue);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+      z-index: 4;
+    }
+    .tchat-jump-btn.visible { display: inline-flex; }
+
+    .tchat-item {
+      border-radius: 7px;
+      padding: 6px 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
+    .tchat-item.is-dm {
+      border-left: 3px solid var(--accent);
+    }
+
+    .tchat-item.is-player {
+      border-left: 3px solid var(--green);
+    }
+
+    .tchat-item.is-secret {
+      border-color: rgba(164, 120, 240, 0.52);
+      border-left: 3px solid #a855f7;
+      background: rgba(164, 120, 240, 0.1);
+    }
+
+    .tchat-item.is-emote {
+      font-style: italic;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .tchat-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 2px;
+      font-size: 11px;
+    }
+
+    .tchat-sender {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tchat-role-pill {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(217, 155, 56, 0.2);
+      color: #f7ca78;
+    }
+
+    .tchat-role-pill.secret {
+      background: rgba(168, 85, 247, 0.25);
+      color: #e9d5ff;
+    }
+
+    .tchat-time {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .tchat-text {
+      color: var(--text-primary);
+      white-space: pre-wrap;
+    }
+
+    .tchat-roll {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 3px;
+    }
+
+    .tchat-roll-formula {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .tchat-roll-detail {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tchat-roll-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .tchat-reroll-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel-elev);
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+    .tchat-reroll-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .tchat-event {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-left: 3px solid var(--border-strong);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    .tchat-event.cat-combat { border-left-color: var(--accent); background: rgba(217, 155, 56, 0.08); color: var(--text-primary); }
+    .tchat-event.cat-hp-dmg { border-left-color: var(--red); background: rgba(224, 90, 90, 0.08); }
+    .tchat-event.cat-hp-heal { border-left-color: var(--green); background: rgba(63, 185, 124, 0.08); }
+    .tchat-event.cat-status { border-left-color: #a855f7; background: rgba(168, 85, 247, 0.08); }
+    .tchat-event.cat-spell { border-left-color: #f97316; background: rgba(249, 115, 22, 0.08); }
+    .tchat-event.cat-world { border-left-color: #60a5fa; background: rgba(76, 139, 245, 0.08); }
+    .tchat-event.cat-presence { border-left-color: var(--green); background: rgba(63, 185, 124, 0.07); }
+    .tchat-event.is-secret { border-left-color: #c084fc; background: rgba(168, 85, 247, 0.12); }
+
+    .tchat-event strong { color: var(--text-primary); }
+
+    .tchat-composer {
+      padding: 7px 9px 9px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-panel-elev);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .tchat-quick-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .tchat-quick-dice {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tchat-quick-pill {
+      height: 21px;
+      padding: 0 7px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tchat-quick-pill:hover {
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    .tchat-input-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
     .shortcuts-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -2514,6 +2820,33 @@
         width: min(272px, calc(100% - 16px));
       }
 
+      #chat-panel {
+        width: min(318px, calc(100% - 16px));
+        height: min(390px, calc(100% - 20px));
+        bottom: 10px;
+        right: 8px;
+      }
+
+      .float-panel-header .btn {
+        min-height: 24px;
+        height: 24px;
+        padding: 0 7px;
+      }
+
+      .float-panel-header .btn-icon {
+        min-width: 24px;
+        width: 24px;
+        padding: 0;
+      }
+
+      #inp-table-chat {
+        height: 36px !important;
+      }
+
+      #btn-tchat-send {
+        height: 36px !important;
+      }
+
       .touch-move-bar {
         width: calc(100% - 16px);
         max-width: 440px;
@@ -2645,6 +2978,11 @@
       </div>
 
       <div class="topbar-right">
+        <button class="btn" id="btn-toggle-chat" title="Table Chat, Dice Rolls &amp; Activity Log (C)" aria-pressed="false">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span class="hide-xs">Chat</span>
+          <span class="chat-unread-badge" id="chat-unread-badge" aria-label="Unread messages">0</span>
+        </button>
         <button class="btn" id="btn-toggle-dice" title="Shared Dice Roller" aria-pressed="false">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/></svg>
           <span class="hide-xs">Dice</span>
@@ -3064,6 +3402,56 @@
         <div class="float-panel-resizer-br" data-resize-panel="init-panel" data-resize-dir="xy" title="Drag to resize"></div>
       </div>
 
+      <!-- Collapsible Shared Table Chat & Activity Log Panel (DM & Players) -->
+      <div class="float-panel" id="chat-panel" role="region" aria-label="Table Chat and Activity Log">
+        <div class="float-panel-header" data-drag-panel="chat-panel">
+          <span style="display:inline-flex; align-items:center; gap:5px;">
+            <span class="float-panel-grip" aria-hidden="true">⋮⋮</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Table Chat
+          </span>
+          <div style="display:flex; align-items:center; gap:4px;">
+            <button class="btn btn-xs" id="btn-chat-clear" style="height:22px; padding:0 6px; flex:0 0 auto;" title="Clear local chat feed">Clear</button>
+            <button class="btn btn-ghost btn-icon" id="btn-close-chat" style="width:24px; height:24px;" aria-label="Close Table Chat">✕</button>
+          </div>
+        </div>
+        <div class="tchat-toolbar">
+          <div class="seg-group" id="tchat-filter-group" role="tablist" aria-label="Filter chat feed">
+            <button class="seg-btn active" data-tchat-filter="all" role="tab" aria-selected="true">All</button>
+            <button class="seg-btn" data-tchat-filter="chat" role="tab" aria-selected="false">Chat</button>
+            <button class="seg-btn" data-tchat-filter="roll" role="tab" aria-selected="false">Rolls</button>
+            <button class="seg-btn" data-tchat-filter="event" role="tab" aria-selected="false">Events</button>
+          </div>
+          <button class="tchat-speaker-btn" id="btn-tchat-speaker" title="Click to set your display name in Table Chat">As: DM</button>
+        </div>
+        <div class="tchat-feed-wrap">
+          <div class="tchat-feed" id="table-chat-feed" aria-live="polite"></div>
+          <button class="tchat-jump-btn" id="btn-tchat-jump" title="Scroll to latest message">↓ Latest</button>
+        </div>
+        <div class="tchat-composer">
+          <div class="tchat-quick-bar">
+            <div class="tchat-quick-dice">
+              <button type="button" class="tchat-quick-pill" data-tchat-roll="1d20" title="Roll 1d20 into chat">d20</button>
+              <button type="button" class="tchat-quick-pill" data-tchat-roll="1d12" title="Roll 1d12 into chat">d12</button>
+              <button type="button" class="tchat-quick-pill" data-tchat-roll="1d10" title="Roll 1d10 into chat">d10</button>
+              <button type="button" class="tchat-quick-pill" data-tchat-roll="1d8" title="Roll 1d8 into chat">d8</button>
+              <button type="button" class="tchat-quick-pill" data-tchat-roll="1d6" title="Roll 1d6 into chat">d6</button>
+              <button type="button" class="tchat-quick-pill" data-tchat-roll="1d4" title="Roll 1d4 into chat">d4</button>
+            </div>
+            <label class="dm-only" style="display:inline-flex; align-items:center; gap:4px; font-size:10.5px; color:#d5baff; cursor:pointer;" title="Send private DM-only note or secret roll">
+              <input type="checkbox" id="chk-tchat-secret" style="accent-color:#a855f7; width:13px; height:13px; cursor:pointer;" />
+              <span>Secret</span>
+            </label>
+          </div>
+          <div class="tchat-input-row">
+            <input type="text" class="text-input" id="inp-table-chat" style="flex:1; min-width:0; height:30px;" maxlength="400" autocomplete="off" placeholder="Message, /r 1d20+5, or /me waves…" />
+            <button class="btn btn-blue" id="btn-tchat-send" style="flex:0 0 auto; height:30px; padding:0 11px;">Send</button>
+          </div>
+        </div>
+        <div class="float-panel-resizer-r" data-resize-panel="chat-panel" data-resize-dir="x" title="Drag to widen"></div>
+        <div class="float-panel-resizer-br" data-resize-panel="chat-panel" data-resize-dir="xy" title="Drag to resize"></div>
+      </div>
+
       <!-- Mobile / One-Handed Tap-to-Move & Touch Waypoint Bar -->
       <div class="touch-move-bar" id="touch-move-bar">
         <span class="touch-move-info" id="touch-move-info">Tap a token, then tap squares</span>
@@ -3140,6 +3528,7 @@
             <div class="shortcut-row"><span>Fit Map to Screen</span><kbd>0</kbd></div>
             <div class="shortcut-row"><span>Ping Map (DM &amp; Players)</span><kbd>Ctrl / Ctrl+Click</kbd></div>
             <div class="shortcut-row"><span>Tap-to-Ping Tool</span><kbd>Q</kbd></div>
+            <div class="shortcut-row"><span>Toggle Table Chat</span><kbd>C</kbd></div>
             <div class="shortcut-row"><span>Show Shortcuts</span><kbd>?</kbd></div>
           </div>
           <div class="shortcut-group">
@@ -4943,6 +5332,13 @@
               ? `Locked ${kindLabel} ${obs.open ? "opened" : "closed"} (DM override)`
               : `${cap} ${obs.open ? "opened" : "closed"}`;
           UI.showToast(msg);
+          if (typeof TableChat !== "undefined") {
+            const actor = isDM ? "DM" : TableChat.getSpeakerName();
+            const evtTxt = revealedSecret
+              ? `${actor} revealed and opened a secret ${kindLabel}!`
+              : `${actor} ${obs.open ? "opened" : "closed"} a ${kindLabel}`;
+            TableChat.logEvent(evtTxt, { category: "world", secret: Boolean(obs.secret) });
+          }
           UI.renderInspector();
           Renderer.requestRender();
           SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
@@ -4956,6 +5352,9 @@
           if (obs.locked) obs.open = false;
           FogEngine.markDirty();
           UI.showToast(obs.locked ? `${cap} locked (and closed)` : `${cap} unlocked`);
+          if (typeof TableChat !== "undefined") {
+            TableChat.logEvent(`${cap} ${obs.locked ? "locked" : "unlocked"}`, { category: "world", secret: Boolean(obs.secret) });
+          }
           UI.renderInspector();
           Renderer.requestRender();
           SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
@@ -9899,7 +10298,8 @@
               dmFogOpacity: State.lighting.dmFogOpacity
             },
             aoeTemplates: typeof AoEManager !== "undefined" ? AoEManager.templates.map(t => ({ ...t })) : [],
-            initiative: typeof InitiativeTracker !== "undefined" ? InitiativeTracker.serialize() : null
+            initiative: typeof InitiativeTracker !== "undefined" ? InitiativeTracker.serialize() : null,
+            chatLog: (!sanitizeForPlayers && typeof TableChat !== "undefined") ? TableChat.serialize({ forPlayers: false }) : undefined
           };
 
           if (Object.keys(newAvatars).length > 0) {
@@ -10354,6 +10754,9 @@
           } else if (mapChanged && typeof InitiativeTracker !== "undefined") {
             InitiativeTracker.clear({ silent: true, broadcast: false });
           }
+          if (!fromSync && Array.isArray(data.chatLog) && typeof TableChat !== "undefined") {
+            TableChat.applyRemoteHistory(data.chatLog);
+          }
 
           // 4. Reinitialize & Restore Persistent Fog of War Canvases
           if (mapChanged || !FogEngine.exploredCanvas) {
@@ -10619,6 +11022,9 @@
           this.renderSceneBar();
           SyncManager.broadcastNow({ includeMap: true, includeFog: true });
           UI.showToast(`LIVE on Player Screen & Online Room: "${target.name}"`);
+          if (typeof TableChat !== "undefined") {
+            TableChat.logEvent(`Scene switched to "${target.name}"`, { category: "world" });
+          }
         },
 
         createBlankMapDataUrl(cols = 20, rows = 14, cell = 70) {
@@ -11055,13 +11461,21 @@
                   __vttSync: true,
                   senderId: SyncManager.tabId
                 });
+                if (typeof TableChat !== "undefined") {
+                  SyncManager.broadcastChatHistory(TableChat.serialize({ forPlayers: true }), null, conn);
+                  TableChat.logEvent(`Player joined Online Room (${this.connections.length} online)`, { category: "presence" });
+                }
                 UI.showToast(`Player connected to room (${this.connections.length} online)`);
               });
               conn.on("data", (data) => this.handleRawData(data, conn));
               conn.on("close", () => {
+                const hadConn = this.connections.includes(conn);
                 this.connections = this.connections.filter(c => c !== conn);
                 SyncManager.updateSyncUI();
                 this.renderModal();
+                if (hadConn && typeof TableChat !== "undefined") {
+                  TableChat.logEvent(`Player left Online Room (${this.connections.length} online)`, { category: "presence" });
+                }
               });
               conn.on("error", () => {
                 this.connections = this.connections.filter(c => c !== conn);
@@ -11476,6 +11890,16 @@
           this.postEnvelope({ type: "init-sync", data });
         },
 
+        broadcastChatEntry(entry) {
+          if (!entry || entry.secret) return;
+          this.postEnvelope({ type: "chat-entry", entry });
+        },
+
+        broadcastChatHistory(entries, targetWin = null, targetPeerConn = null) {
+          if (!Array.isArray(entries) || entries.length === 0) return;
+          this.postEnvelope({ type: "chat-history", entries }, targetWin, targetPeerConn);
+        },
+
         handleIncoming(msg, sourceWin, sourcePeerConn = null) {
           if (!msg || msg.senderId === this.tabId) return;
 
@@ -11488,6 +11912,9 @@
             this.updateSyncUI();
             const fullPayload = SceneManager.getLiveScenePayload({ includeMap: true, includeFog: true, includeAvatars: true, forceManualFog: true, sanitizeForPlayers: true });
             this.postEnvelope({ type: "dm-state", payload: fullPayload }, sourceWin || null, sourcePeerConn || null);
+            if (typeof TableChat !== "undefined") {
+              this.broadcastChatHistory(TableChat.serialize({ forPlayers: true }), sourceWin || null, sourcePeerConn || null);
+            }
             // If DM has a local animated video file loaded on the live scene, send Blob directly to local Player TV!
             if (sourceWin && SceneManager.isViewingLiveScene() && State.map.isVideo && State.map.videoBlob) {
               try {
@@ -11605,6 +12032,23 @@
 
           if (msg.type === "init-sync" && msg.data && State.viewMode === "player") {
             InitiativeTracker.applyRemote(msg.data);
+            return;
+          }
+
+          if (msg.type === "chat-entry" && msg.entry) {
+            if (typeof TableChat !== "undefined") {
+              TableChat.receiveRemoteEntry(msg.entry);
+            }
+            if (State.viewMode === "dm" && !msg.entry.secret) {
+              this.broadcastChatEntry(msg.entry);
+            }
+            return;
+          }
+
+          if (msg.type === "chat-history" && Array.isArray(msg.entries) && State.viewMode === "player") {
+            if (typeof TableChat !== "undefined") {
+              TableChat.applyRemoteHistory(msg.entries);
+            }
             return;
           }
 
@@ -12408,13 +12852,25 @@
 
         commitDraft() {
           if (!this.draft) return;
-          this.templates.push({ ...this.draft });
+          const placed = { ...this.draft };
+          this.templates.push(placed);
           if (this.templates.length > 16) this.templates.shift();
           this.draft = null;
           this.syncUI();
           Renderer.requestRender();
           if (State.viewMode === "player" || SceneManager.isViewingLiveScene()) {
             SyncManager.broadcastAoE(this.templates);
+          }
+          if (typeof TableChat !== "undefined") {
+            const shapeLbl = placed.shape ? (placed.shape.charAt(0).toUpperCase() + placed.shape.slice(1)) : "Area";
+            const caster = TableChat.getSpeakerName();
+            const evt = TableChat.logEvent(`${caster} placed a ${Math.round(placed.sizeFt || 20)}ft ${shapeLbl} AoE`, {
+              category: "spell",
+              broadcast: State.viewMode === "dm"
+            });
+            if (evt && State.viewMode === "player") {
+              SyncManager.broadcastChatEntry(evt);
+            }
           }
         },
 
@@ -12489,6 +12945,7 @@
         },
 
         getRollerName() {
+          if (typeof TableChat !== "undefined" && TableChat.customName) return TableChat.customName;
           if (State.viewMode === "dm") return "DM";
           const sel = TokenManager.getSelected();
           if (sel && sel.type === "player") return sel.name.split(/\s+/)[0].slice(0, 16);
@@ -12558,17 +13015,20 @@
           return { formula: clean, total, detail: parts.join(""), isCrit, isFumble };
         },
 
-        roll(rawFormula) {
+        roll(rawFormula, { forceSecret = null } = {}) {
+          const cleanRaw = String(rawFormula || "").replace(/\s+/g, "").toLowerCase();
           const res = this.evalFormula(rawFormula, this.d20Mode);
           if (!res) {
             UI.showToast("Invalid dice formula (try 1d20+5, 2d6+3, or 4d6kh3)");
             return null;
           }
-          const secret = State.viewMode === "dm" && Boolean(document.getElementById("chk-dice-secret")?.checked);
+          const secret = State.viewMode === "dm"
+            && (forceSecret !== null ? Boolean(forceSecret) : Boolean(document.getElementById("chk-dice-secret")?.checked));
           const entry = {
             id: `${SyncManager.tabId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             roller: this.getRollerName(),
             formula: res.formula,
+            rawFormula: cleanRaw || res.formula,
             total: res.total,
             detail: res.detail,
             isCrit: res.isCrit,
@@ -12593,7 +13053,10 @@
           this.history.unshift(entry);
           if (this.history.length > 25) this.history.pop();
           this.render();
-          if (!this.isOpen || !local) {
+          if (typeof TableChat !== "undefined") {
+            TableChat.addRoll(entry, { local });
+          }
+          if ((!this.isOpen && !(typeof TableChat !== "undefined" && TableChat.isOpen)) || !local) {
             const tag = entry.isCrit ? " · NAT 20!" : entry.isFumble ? " · NAT 1!" : "";
             UI.showToast(`🎲 ${entry.roller}: ${entry.formula} → ${entry.total}${tag}`);
           }
@@ -12723,6 +13186,14 @@
             if (this.activeIndex < 0) this.activeIndex = 0;
             this.sync();
             UI.showToast(`Added ${added} combatant${added > 1 ? "s" : ""} to Initiative`);
+            if (typeof TableChat !== "undefined") {
+              const visibleAdded = tokens.filter(t => !t.hidden).length;
+              if (visibleAdded > 0) {
+                TableChat.logEvent(`Added ${visibleAdded} combatant${visibleAdded > 1 ? "s" : ""} to Initiative`, { category: "combat" });
+              } else {
+                TableChat.logEvent(`Added ${added} hidden combatant${added > 1 ? "s" : ""} to Initiative`, { category: "combat", secret: true });
+              }
+            }
           } else {
             UI.showToast("All matching tokens are already in Initiative.");
           }
@@ -12742,6 +13213,12 @@
           this.activeIndex = this.entries.length > 0 ? 0 : -1;
           this.sync();
           UI.showToast("Rolled fresh 1d20 Initiative for all combatants!");
+          if (typeof TableChat !== "undefined") {
+            const first = this.entries[0];
+            const firstTok = first?.tokenId ? TokenManager.getById(first.tokenId) : null;
+            const leadTxt = first && !(firstTok && firstTok.hidden) ? ` · ${first.name} goes first (${first.init})` : "";
+            TableChat.logEvent(`Initiative rolled — Round 1${leadTxt}`, { category: "combat" });
+          }
         },
 
         nextTurn() {
@@ -12752,13 +13229,21 @@
             this.round++;
           }
           const cur = this.entries[this.activeIndex];
+          let isHiddenTurn = false;
           if (cur) {
             const tok = TokenManager.getById(cur.tokenId);
+            isHiddenTurn = Boolean(tok && tok.hidden);
             if (tok && State.viewMode === "dm") {
               SelectionManager.setSelection("tokens", [tok.id]);
             }
           }
           this.sync();
+          if (cur && typeof TableChat !== "undefined") {
+            TableChat.logEvent(`Round ${this.round} — ${cur.name}'s turn (Init ${cur.init})`, {
+              category: "combat",
+              secret: isHiddenTurn
+            });
+          }
         },
 
         clear({ silent = false, broadcast = true } = {}) {
@@ -12859,6 +13344,424 @@
                 }
               });
             });
+          }
+        }
+      };
+
+      /* =====================================================================
+         4D-6. SHARED TABLE CHAT, DICE LOG & ACTIVITY FEED (DM & Players)
+         ===================================================================== */
+      const TableChat = {
+        STORAGE_NAME_KEY: "arcanetable_chat_display_name",
+        MAX_ENTRIES: 200,
+        entries: [],
+        seenIds: new Set(),
+        filter: "all", // "all" | "chat" | "roll" | "event"
+        isOpen: false,
+        unreadCount: 0,
+        customName: "",
+        _hpBatches: new Map(), // tokenId -> { name, delta, hp, maxHp, secret, timer }
+
+        loadPrefs() {
+          try {
+            this.customName = (localStorage.getItem(this.STORAGE_NAME_KEY) || "").trim().slice(0, 24);
+          } catch (_) {
+            this.customName = "";
+          }
+          this.updateSpeakerLabel();
+        },
+
+        setCustomName(name) {
+          this.customName = String(name || "").trim().slice(0, 24);
+          try {
+            if (this.customName) localStorage.setItem(this.STORAGE_NAME_KEY, this.customName);
+            else localStorage.removeItem(this.STORAGE_NAME_KEY);
+          } catch (_) {}
+          this.updateSpeakerLabel();
+        },
+
+        getSpeakerName() {
+          if (this.customName) return this.customName;
+          if (State.viewMode === "dm") return "DM";
+          const sel = typeof TokenManager !== "undefined" ? TokenManager.getSelected() : null;
+          if (sel && sel.type === "player") return sel.name.split(/\s+/)[0].slice(0, 18);
+          return "Player";
+        },
+
+        updateSpeakerLabel() {
+          const btn = document.getElementById("btn-tchat-speaker");
+          if (!btn) return;
+          const name = this.getSpeakerName();
+          btn.textContent = `As: ${name}`;
+          btn.title = `Speaking as "${name}" — click to set a custom display name`;
+        },
+
+        updateUnreadBadge() {
+          const badge = document.getElementById("chat-unread-badge");
+          if (!badge) return;
+          if (this.unreadCount > 0 && !this.isOpen) {
+            badge.textContent = this.unreadCount > 99 ? "99+" : String(this.unreadCount);
+            badge.classList.add("show");
+          } else {
+            badge.textContent = "0";
+            badge.classList.remove("show");
+          }
+        },
+
+        toggle(force = null) {
+          this.isOpen = force !== null ? Boolean(force) : !this.isOpen;
+          const panel = document.getElementById("chat-panel");
+          panel?.classList.toggle("open", this.isOpen);
+          const btn = document.getElementById("btn-toggle-chat");
+          if (btn) {
+            btn.classList.toggle("panel-active", this.isOpen);
+            btn.setAttribute("aria-pressed", String(this.isOpen));
+          }
+          if (this.isOpen) {
+            this.unreadCount = 0;
+            this.updateUnreadBadge();
+            this.updateSpeakerLabel();
+            this.render({ forceScroll: true });
+            UI.layoutFloatingPanels("chat-panel");
+            if (window.innerWidth > 768) {
+              requestAnimationFrame(() => document.getElementById("inp-table-chat")?.focus());
+            }
+          }
+        },
+
+        setFilter(next) {
+          this.filter = ["all", "chat", "roll", "event"].includes(next) ? next : "all";
+          document.querySelectorAll("[data-tchat-filter]").forEach((b) => {
+            const active = b.dataset.tchatFilter === this.filter;
+            b.classList.toggle("active", active);
+            b.setAttribute("aria-selected", String(active));
+          });
+          this.render({ forceScroll: true });
+        },
+
+        makeId(prefix = "msg") {
+          return `${prefix}_${SyncManager.tabId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        },
+
+        formatTime(ts) {
+          const d = new Date(ts || Date.now());
+          return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        },
+
+        isNearBottom(el) {
+          if (!el) return true;
+          return (el.scrollHeight - el.scrollTop - el.clientHeight) < 56;
+        },
+
+        pushEntry(entry, { local = false, silentUnread = false } = {}) {
+          if (!entry || !entry.id) return false;
+          if (this.seenIds.has(entry.id)) return false;
+          // Never render DM-secret items in Player View
+          if (entry.secret && State.viewMode !== "dm") return false;
+
+          this.seenIds.add(entry.id);
+          if (this.seenIds.size > 400) {
+            this.seenIds.delete(this.seenIds.values().next().value);
+          }
+
+          this.entries.push(entry);
+          if (this.entries.length > this.MAX_ENTRIES) {
+            this.entries.shift();
+          }
+
+          if (!this.isOpen && !silentUnread) {
+            this.unreadCount++;
+            this.updateUnreadBadge();
+          }
+
+          this.render({ forceScroll: local });
+          return true;
+        },
+
+        addRoll(rollEntry, { local = false } = {}) {
+          if (!rollEntry || !rollEntry.id) return;
+          const entry = {
+            id: `roll_${rollEntry.id}`,
+            kind: "roll",
+            ts: rollEntry.ts || Date.now(),
+            sender: rollEntry.roller || "Player",
+            role: rollEntry.roller === "DM" ? "dm" : "player",
+            secret: Boolean(rollEntry.secret),
+            roll: {
+              formula: rollEntry.formula || "1d20",
+              rawFormula: rollEntry.rawFormula || rollEntry.formula || "1d20",
+              total: rollEntry.total,
+              detail: rollEntry.detail || "",
+              isCrit: Boolean(rollEntry.isCrit),
+              isFumble: Boolean(rollEntry.isFumble)
+            }
+          };
+          this.pushEntry(entry, { local });
+        },
+
+        logEvent(text, { category = "world", secret = false, broadcast = true, id = null } = {}) {
+          const clean = String(text || "").trim();
+          if (!clean) return null;
+          const entry = {
+            id: id || this.makeId("evt"),
+            kind: "event",
+            ts: Date.now(),
+            sender: "Table",
+            role: "system",
+            category,
+            secret: Boolean(secret),
+            text: clean
+          };
+          const added = this.pushEntry(entry, { local: false });
+          if (added && broadcast && !entry.secret && State.viewMode === "dm" && SceneManager.isViewingLiveScene()) {
+            SyncManager.broadcastChatEntry(entry);
+          }
+          return entry;
+        },
+
+        logHpDelta(tok, delta) {
+          if (!tok || !Number.isFinite(delta) || delta === 0) return;
+          const prev = this._hpBatches.get(tok.id);
+          if (prev) clearTimeout(prev.timer);
+          const batch = {
+            name: tok.name,
+            delta: (prev ? prev.delta : 0) + delta,
+            hp: tok.hp,
+            maxHp: tok.maxHp,
+            secret: Boolean(tok.hidden),
+            timer: null
+          };
+          batch.timer = setTimeout(() => {
+            this._hpBatches.delete(tok.id);
+            if (batch.delta === 0) return;
+            const liveTok = TokenManager.getById(tok.id);
+            const curHp = liveTok ? liveTok.hp : batch.hp;
+            const curMax = liveTok ? liveTok.maxHp : batch.maxHp;
+            const isHidden = liveTok ? Boolean(liveTok.hidden) : batch.secret;
+            const isDmg = batch.delta < 0;
+            const amt = Math.abs(batch.delta);
+            const downTag = isDmg && curHp <= 0 ? " — DOWN!" : "";
+            const msg = isDmg
+              ? `${batch.name} took ${amt} damage (${curHp}/${curMax} HP)${downTag}`
+              : `${batch.name} healed ${amt} HP (${curHp}/${curMax} HP)`;
+            this.logEvent(msg, {
+              category: isDmg ? "hp-dmg" : "hp-heal",
+              secret: isHidden
+            });
+          }, 850);
+          this._hpBatches.set(tok.id, batch);
+        },
+
+        sendChatMessage(text, { emote = false, secret = false } = {}) {
+          const clean = String(text || "").trim().slice(0, 400);
+          if (!clean) return null;
+          const isDM = State.viewMode === "dm";
+          const isSecret = isDM && Boolean(secret);
+          const entry = {
+            id: this.makeId("chat"),
+            kind: "chat",
+            ts: Date.now(),
+            sender: this.getSpeakerName(),
+            role: isDM ? "dm" : "player",
+            emote: Boolean(emote),
+            secret: isSecret,
+            text: clean
+          };
+          this.pushEntry(entry, { local: true });
+          if (!isSecret) {
+            SyncManager.broadcastChatEntry(entry);
+          }
+          return entry;
+        },
+
+        submitInput(rawText) {
+          const text = String(rawText || "").trim();
+          if (!text) return;
+          const isDM = State.viewMode === "dm";
+          const secretChk = isDM && Boolean(document.getElementById("chk-tchat-secret")?.checked);
+
+          // Slash commands: /r, /roll, /gr, /gmroll, /me, /help
+          const rollMatch = text.match(/^\/(?:r|roll)\s+(.+)$/i);
+          if (rollMatch) {
+            DiceRoller.roll(rollMatch[1].trim(), { forceSecret: secretChk });
+            return;
+          }
+          const gmRollMatch = text.match(/^\/(?:gr|gmroll)\s+(.+)$/i);
+          if (gmRollMatch) {
+            if (!isDM) {
+              UI.showToast("Only the DM can make secret /gmroll rolls.");
+              return;
+            }
+            DiceRoller.roll(gmRollMatch[1].trim(), { forceSecret: true });
+            return;
+          }
+          const meMatch = text.match(/^\/me\s+(.+)$/i);
+          if (meMatch) {
+            this.sendChatMessage(meMatch[1].trim(), { emote: true, secret: secretChk });
+            return;
+          }
+          if (/^\/help\b/i.test(text)) {
+            this.pushEntry({
+              id: this.makeId("help"),
+              kind: "event",
+              ts: Date.now(),
+              sender: "Table",
+              role: "system",
+              category: "world",
+              secret: false,
+              text: "Commands: /r 2d6+4 (roll dice) · /me waves (emote) · /gr d20 (DM secret roll)"
+            }, { local: true });
+            return;
+          }
+
+          this.sendChatMessage(text, { emote: false, secret: secretChk });
+        },
+
+        receiveRemoteEntry(entry) {
+          if (!entry || !entry.id) return;
+          if (entry.secret && State.viewMode !== "dm") return;
+          const added = this.pushEntry(entry, { local: false });
+          if (added && entry.kind === "chat" && !this.isOpen) {
+            const preview = entry.text.length > 48 ? entry.text.slice(0, 48) + "…" : entry.text;
+            UI.showToast(`💬 ${entry.sender}: ${preview}`);
+          }
+        },
+
+        serialize({ forPlayers = false } = {}) {
+          const list = forPlayers ? this.entries.filter(e => !e.secret) : this.entries;
+          return list.slice(-120).map(e => ({ ...e, roll: e.roll ? { ...e.roll } : undefined }));
+        },
+
+        applyRemoteHistory(list) {
+          if (!Array.isArray(list) || list.length === 0) return;
+          let addedAny = false;
+          for (const item of list) {
+            if (!item || !item.id || (item.secret && State.viewMode !== "dm")) continue;
+            if (this.seenIds.has(item.id)) continue;
+            this.seenIds.add(item.id);
+            this.entries.push(item);
+            addedAny = true;
+          }
+          if (addedAny) {
+            this.entries.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+            if (this.entries.length > this.MAX_ENTRIES) {
+              this.entries = this.entries.slice(-this.MAX_ENTRIES);
+            }
+            this.render({ forceScroll: true });
+          }
+        },
+
+        clear() {
+          this.entries = [];
+          this.unreadCount = 0;
+          this.updateUnreadBadge();
+          this.render({ forceScroll: true });
+        },
+
+        render({ forceScroll = false } = {}) {
+          const feed = document.getElementById("table-chat-feed");
+          const jumpBtn = document.getElementById("btn-tchat-jump");
+          if (!feed) return;
+          const wasNearBottom = forceScroll || this.isNearBottom(feed);
+
+          const isDM = State.viewMode === "dm";
+          const visible = this.entries.filter((e) => {
+            if (e.secret && !isDM) return false;
+            if (this.filter !== "all" && e.kind !== this.filter) return false;
+            return true;
+          });
+
+          if (visible.length === 0) {
+            const emptyHint = this.filter === "roll"
+              ? "No dice rolls yet. Click d20 below or type /r 1d20+5."
+              : this.filter === "event"
+                ? "Combat turns, HP changes, doors, AoE spells, and scene updates will appear here."
+                : "No messages yet. Say hello, type /r 1d20+5, or /me emotes.";
+            feed.innerHTML = `<div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:18px 10px; line-height:1.45;">${emptyHint}</div>`;
+            jumpBtn?.classList.remove("visible");
+            return;
+          }
+
+          feed.innerHTML = visible.map((e) => {
+            const time = this.formatTime(e.ts);
+            if (e.kind === "event") {
+              const cat = escapeHtml(e.category || "world");
+              const secretPill = e.secret ? `<span class="tchat-role-pill secret" style="margin-right:4px;">DM</span>` : "";
+              return `
+                <div class="tchat-event cat-${cat} ${e.secret ? "is-secret" : ""}">
+                  <div style="min-width:0; flex:1;">${secretPill}${escapeHtml(e.text)}</div>
+                  <span class="tchat-time">${time}</span>
+                </div>
+              `;
+            }
+
+            if (e.kind === "roll" && e.roll) {
+              const r = e.roll;
+              const totCls = r.isCrit ? "crit" : r.isFumble ? "fumble" : "";
+              const badge = e.secret
+                ? `<span class="tchat-role-pill secret">Secret</span>`
+                : e.role === "dm" ? `<span class="tchat-role-pill">DM</span>` : "";
+              const tag = r.isCrit ? " · NAT 20!" : r.isFumble ? " · NAT 1!" : "";
+              const rerollFormula = escapeHtml(r.rawFormula || r.formula || "1d20");
+              return `
+                <div class="tchat-item ${e.secret ? "is-secret" : e.role === "dm" ? "is-dm" : "is-player"}">
+                  <div class="tchat-meta">
+                    <span class="tchat-sender">${escapeHtml(e.sender)} ${badge}</span>
+                    <span class="tchat-time">${time}</span>
+                  </div>
+                  <div class="tchat-roll">
+                    <div style="min-width:0; flex:1;">
+                      <div class="tchat-roll-formula">${escapeHtml(r.formula)}</div>
+                      <div class="tchat-roll-detail" title="${escapeHtml(r.detail)}">${escapeHtml(r.detail)}${tag}</div>
+                    </div>
+                    <div class="tchat-roll-right">
+                      <button type="button" class="tchat-reroll-btn" data-tchat-reroll="${rerollFormula}" title="Roll ${rerollFormula} again" aria-label="Re-roll ${rerollFormula}">↻</button>
+                      <div class="dice-total ${totCls}">${r.total}</div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }
+
+            // Regular chat or /me emote
+            const rolePill = e.secret
+              ? `<span class="tchat-role-pill secret">Secret DM</span>`
+              : e.role === "dm" ? `<span class="tchat-role-pill">DM</span>` : "";
+            if (e.emote) {
+              return `
+                <div class="tchat-item is-emote ${e.secret ? "is-secret" : e.role === "dm" ? "is-dm" : "is-player"}">
+                  <div class="tchat-meta">
+                    <span class="tchat-sender">${rolePill}</span>
+                    <span class="tchat-time">${time}</span>
+                  </div>
+                  <div><strong>${escapeHtml(e.sender)}</strong> ${escapeHtml(e.text)}</div>
+                </div>
+              `;
+            }
+            return `
+              <div class="tchat-item ${e.secret ? "is-secret" : e.role === "dm" ? "is-dm" : "is-player"}">
+                <div class="tchat-meta">
+                  <span class="tchat-sender">${escapeHtml(e.sender)} ${rolePill}</span>
+                  <span class="tchat-time">${time}</span>
+                </div>
+                <div class="tchat-text">${escapeHtml(e.text)}</div>
+              </div>
+            `;
+          }).join("");
+
+          feed.querySelectorAll("[data-tchat-reroll]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const isDM = State.viewMode === "dm";
+              const secretChk = isDM && Boolean(document.getElementById("chk-tchat-secret")?.checked);
+              DiceRoller.roll(btn.dataset.tchatReroll, { forceSecret: secretChk });
+            });
+          });
+
+          if (wasNearBottom) {
+            feed.scrollTop = feed.scrollHeight;
+            jumpBtn?.classList.remove("visible");
+          } else {
+            jumpBtn?.classList.add("visible");
           }
         }
       };
@@ -18075,7 +18978,7 @@
         if (brushBannerEl) {
           brushBannerEl.addEventListener("pointerdown", (e) => e.stopPropagation());
         }
-        ["dice-panel", "init-panel", "token-quick-bar", "quickstart-strip", "controls-hint", "btn-exit-tv-mode"].forEach((pid) => {
+        ["dice-panel", "init-panel", "chat-panel", "token-quick-bar", "quickstart-strip", "controls-hint", "btn-exit-tv-mode"].forEach((pid) => {
           const el = document.getElementById(pid);
           if (el) {
             el.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -19893,6 +20796,9 @@
             Viewport.zoomByFactor(1.2);
           } else if (e.key === "-" || e.key === "_") {
             Viewport.zoomByFactor(1 / 1.2);
+          } else if (e.key.toLowerCase() === "c") {
+            e.preventDefault();
+            TableChat.toggle();
           } else if (e.key.toLowerCase() === "v") {
             UI.setTool("select");
           } else if (e.key.toLowerCase() === "p") {
@@ -20463,6 +21369,10 @@
 
           this.syncTopbarLighting();
           if (typeof InitiativeTracker !== "undefined") InitiativeTracker.render();
+          if (typeof TableChat !== "undefined") {
+            TableChat.updateSpeakerLabel();
+            TableChat.render();
+          }
           SyncManager.updateSyncUI();
           setTimeout(() => Viewport.resize(), 190);
           Renderer.requestRender();
@@ -20528,6 +21438,9 @@
           UI.showToast(State.lighting.enabled
             ? "Fog of War enabled for this scene"
             : "Fog of War disabled for this scene — full map & tokens visible to players");
+          if (typeof TableChat !== "undefined") {
+            TableChat.logEvent(State.lighting.enabled ? "Fog of War enabled" : "Fog of War disabled", { category: "world" });
+          }
         },
 
         setGlobalLighting(mode) {
@@ -20543,6 +21456,10 @@
             darkness: "Global Scene Lighting: Darkness (Torches, Lights & Grayscale Darkvision active)"
           };
           UI.showToast(labels[State.lighting.globalMode]);
+          if (typeof TableChat !== "undefined") {
+            const shortNames = { bright: "Bright Light", dim: "Dim Twilight", darkness: "Darkness" };
+            TableChat.logEvent(`Scene lighting set to ${shortNames[State.lighting.globalMode]}`, { category: "world" });
+          }
         },
 
         setAmbientTint(hex) {
@@ -21028,6 +21945,7 @@
               panel.style.left = `${origLeft}px`;
               panel.style.top = `${origTop}px`;
               panel.style.right = "auto";
+              panel.style.bottom = "auto";
               panel.dataset.dragged = "1";
               panel.classList.add("dragging");
               panel.style.zIndex = String(++this._floatZCounter);
@@ -21073,6 +21991,7 @@
               panel.style.left = `${curLeft}px`;
               panel.style.top = `${curTop}px`;
               panel.style.right = "auto";
+              panel.style.bottom = "auto";
               panel.dataset.dragged = "1";
               panel.dataset.resized = "1";
               panel.classList.add("resized", "resizing");
@@ -21228,12 +22147,20 @@
               if (!curTok) return;
               if (State.viewMode === "player" && curTok.type !== "player") return;
               const idx = curTok.statuses.indexOf(st);
-              if (idx === -1) curTok.statuses.push(st);
+              const added = idx === -1;
+              if (added) curTok.statuses.push(st);
               else curTok.statuses.splice(idx, 1);
               if (State.viewMode === "player") {
                 SyncManager.sendPlayerAction({ kind: "toggle-status", tokenId: curTok.id, status: st });
+                if (typeof TableChat !== "undefined") {
+                  const evt = TableChat.logEvent(`${curTok.name} ${added ? "gained" : "lost"} ${st}`, { category: "status", broadcast: false });
+                  if (evt) SyncManager.broadcastChatEntry(evt);
+                }
               } else {
                 State.hasUnsavedChanges = true;
+                if (typeof TableChat !== "undefined") {
+                  TableChat.logEvent(`${curTok.name} ${added ? "gained" : "lost"} ${st}`, { category: "status", secret: Boolean(curTok.hidden) });
+                }
                 if (State.activeLayer === "tokens") this.renderInspector();
                 SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
               }
@@ -21246,6 +22173,7 @@
         },
 
         updateTokenQuickBar() {
+          if (typeof TableChat !== "undefined") TableChat.updateSpeakerLabel();
           const bar = document.getElementById("token-quick-bar");
           const pop = document.getElementById("status-quick-popover");
           if (!bar) return;
@@ -22596,8 +23524,13 @@
               });
 
               const updateHp = (hp, maxHp = sel.maxHp) => {
+                const prevHp = sel.hp;
                 sel.maxHp = Math.max(1, Number(maxHp) || 1);
                 sel.hp = Math.max(0, Math.min(sel.maxHp, Number(hp) || 0));
+                const diff = sel.hp - prevHp;
+                if (diff !== 0 && typeof TableChat !== "undefined") {
+                  TableChat.logHpDelta(sel, diff);
+                }
                 this.renderInspector();
                 Renderer.requestRender();
                 SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
@@ -22632,8 +23565,12 @@
                 chip.addEventListener("click", () => {
                   const st = chip.dataset.tokStatus;
                   const idx = sel.statuses.indexOf(st);
-                  if (idx === -1) sel.statuses.push(st);
+                  const added = idx === -1;
+                  if (added) sel.statuses.push(st);
                   else sel.statuses.splice(idx, 1);
+                  if (typeof TableChat !== "undefined") {
+                    TableChat.logEvent(`${sel.name} ${added ? "gained" : "lost"} ${st}`, { category: "status", secret: Boolean(sel.hidden) });
+                  }
                   this.renderInspector();
                   Renderer.requestRender();
                   SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
@@ -24738,8 +25675,13 @@
             btn.addEventListener("click", () => {
               const tok = TokenManager.getSelected();
               if (!tok) return;
+              const prevHp = tok.hp;
               const delta = parseInt(btn.dataset.qbarHp, 10) || 0;
               tok.hp = Math.max(0, Math.min(tok.maxHp, tok.hp + delta));
+              const diff = tok.hp - prevHp;
+              if (diff !== 0 && typeof TableChat !== "undefined") {
+                TableChat.logHpDelta(tok, diff);
+              }
               State.hasUnsavedChanges = true;
               if (State.activeLayer === "tokens") this.renderInspector();
               if (typeof InitiativeTracker !== "undefined" && InitiativeTracker.isOpen) InitiativeTracker.render();
@@ -25001,6 +25943,61 @@
           document.getElementById("btn-init-roll-all")?.addEventListener("click", () => InitiativeTracker.rollAll());
           document.getElementById("btn-init-clear")?.addEventListener("click", () => InitiativeTracker.clear());
 
+          // Shared Table Chat & Activity Log bindings
+          document.getElementById("btn-toggle-chat")?.addEventListener("click", () => TableChat.toggle());
+          document.getElementById("btn-close-chat")?.addEventListener("click", () => TableChat.toggle(false));
+          document.getElementById("btn-chat-clear")?.addEventListener("click", () => TableChat.clear());
+          document.querySelectorAll("[data-tchat-filter]").forEach((btn) => {
+            btn.addEventListener("click", () => TableChat.setFilter(btn.dataset.tchatFilter));
+          });
+          document.getElementById("btn-tchat-speaker")?.addEventListener("click", () => {
+            this.openPromptModal({
+              title: "Set Display Name",
+              label: "Name shown in Table Chat & Dice Rolls (leave empty for auto)",
+              value: TableChat.customName || "",
+              placeholder: State.viewMode === "dm" ? "DM" : "Player / Character Name",
+              maxLength: 24,
+              confirmText: "Save",
+              onConfirm: (val) => {
+                TableChat.setCustomName(val);
+                this.showToast(`Chat display name: ${TableChat.getSpeakerName()}`);
+              }
+            });
+          });
+          document.querySelectorAll("[data-tchat-roll]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const isDM = State.viewMode === "dm";
+              const secretChk = isDM && Boolean(document.getElementById("chk-tchat-secret")?.checked);
+              DiceRoller.roll(btn.dataset.tchatRoll, { forceSecret: secretChk });
+            });
+          });
+          const chatInputEl = document.getElementById("inp-table-chat");
+          const sendChatFromInput = () => {
+            if (!chatInputEl) return;
+            const raw = chatInputEl.value;
+            if (!raw.trim()) return;
+            chatInputEl.value = "";
+            TableChat.submitInput(raw);
+          };
+          document.getElementById("btn-tchat-send")?.addEventListener("click", sendChatFromInput);
+          chatInputEl?.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              sendChatFromInput();
+            }
+          });
+          const chatFeedEl = document.getElementById("table-chat-feed");
+          const chatJumpBtn = document.getElementById("btn-tchat-jump");
+          chatFeedEl?.addEventListener("scroll", () => {
+            if (TableChat.isNearBottom(chatFeedEl)) {
+              chatJumpBtn?.classList.remove("visible");
+            }
+          }, { passive: true });
+          chatJumpBtn?.addEventListener("click", () => {
+            if (chatFeedEl) chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+            chatJumpBtn.classList.remove("visible");
+          });
+
           // Keyboard Shortcuts Cheat Sheet modal bindings (?)
           document.getElementById("btn-shortcuts-help")?.addEventListener("click", () => this.toggleShortcutsModal());
           document.getElementById("btn-close-shortcuts-modal")?.addEventListener("click", () => this.toggleShortcutsModal(false));
@@ -25069,6 +26066,7 @@
          ===================================================================== */
       function init() {
         MapAssistant.loadSettings();
+        TableChat.loadPrefs();
         SyncManager.init();
         UI.bindChromeEvents();
         bindCanvasEvents();
