@@ -13353,6 +13353,7 @@
          ===================================================================== */
       const TableChat = {
         STORAGE_NAME_KEY: "arcanetable_chat_display_name",
+        STORAGE_LOG_KEY: "arcanetable_chat_log_v1",
         MAX_ENTRIES: 200,
         entries: [],
         seenIds: new Set(),
@@ -13361,6 +13362,75 @@
         unreadCount: 0,
         customName: "",
         _hpBatches: new Map(), // tokenId -> { name, delta, hp, maxHp, secret, timer }
+
+        getLogStorageKey() {
+          const hash = window.location.hash || "";
+          const roomMatch = hash.match(/^#room=([A-Za-z0-9_-]+)/);
+          if (roomMatch) return `arcanetable_chat_log_room_${roomMatch[1].toUpperCase()}`;
+          if (typeof SyncManager !== "undefined" && SyncManager.isPoppedOutPlayer) return null;
+          return this.STORAGE_LOG_KEY;
+        },
+
+        saveHistory() {
+          const key = this.getLogStorageKey();
+          if (!key) return;
+          try {
+            const payload = this.entries.slice(-150).map(e => ({ ...e, roll: e.roll ? { ...e.roll } : undefined }));
+            localStorage.setItem(key, JSON.stringify(payload));
+          } catch (_) {}
+        },
+
+        loadHistory() {
+          const key = this.getLogStorageKey();
+          if (!key) return;
+          try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed) || parsed.length === 0) return;
+            const isDM = State.viewMode === "dm";
+            let loaded = false;
+            const restoredRolls = [];
+            for (const item of parsed) {
+              if (!item || !item.id || (item.secret && !isDM)) continue;
+              if (this.seenIds.has(item.id)) continue;
+              this.seenIds.add(item.id);
+              this.entries.push(item);
+              loaded = true;
+              if (item.kind === "roll" && item.roll) {
+                restoredRolls.push({
+                  id: String(item.id).replace(/^roll_/, ""),
+                  roller: item.sender || "Player",
+                  formula: item.roll.formula || "1d20",
+                  rawFormula: item.roll.rawFormula || item.roll.formula || "1d20",
+                  total: item.roll.total,
+                  detail: item.roll.detail || "",
+                  isCrit: Boolean(item.roll.isCrit),
+                  isFumble: Boolean(item.roll.isFumble),
+                  secret: Boolean(item.secret),
+                  ts: item.ts || Date.now()
+                });
+              }
+            }
+            if (loaded) {
+              this.entries.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+              if (this.entries.length > this.MAX_ENTRIES) {
+                this.entries = this.entries.slice(-this.MAX_ENTRIES);
+              }
+              if (typeof DiceRoller !== "undefined" && restoredRolls.length > 0) {
+                for (const r of restoredRolls.slice(-25)) {
+                  if (!DiceRoller.seenIds.has(r.id)) {
+                    DiceRoller.seenIds.add(r.id);
+                    DiceRoller.history.unshift(r);
+                  }
+                }
+                if (DiceRoller.history.length > 25) DiceRoller.history = DiceRoller.history.slice(0, 25);
+                DiceRoller.render();
+              }
+              this.render({ forceScroll: true });
+            }
+          } catch (_) {}
+        },
 
         loadPrefs() {
           try {
@@ -13474,6 +13544,7 @@
             this.updateUnreadBadge();
           }
 
+          this.saveHistory();
           this.render({ forceScroll: local });
           return true;
         },
@@ -13647,6 +13718,7 @@
             if (this.entries.length > this.MAX_ENTRIES) {
               this.entries = this.entries.slice(-this.MAX_ENTRIES);
             }
+            this.saveHistory();
             this.render({ forceScroll: true });
           }
         },
@@ -13655,6 +13727,10 @@
           this.entries = [];
           this.unreadCount = 0;
           this.updateUnreadBadge();
+          const key = this.getLogStorageKey();
+          if (key) {
+            try { localStorage.removeItem(key); } catch (_) {}
+          }
           this.render({ forceScroll: true });
         },
 
@@ -26108,6 +26184,7 @@
           UI.updateQuickStartStrip();
           State.hasUnsavedChanges = false;
         }
+        TableChat.loadHistory();
       }
 
       init();
