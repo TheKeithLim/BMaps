@@ -13,20 +13,21 @@
       --bg-hover: #2b303d;
       --bg-active: #343b4c;
       --border: #2e3442;
-      --border-strong: #3f4759;
+      --border-strong: #434c60;
       --text-primary: #e8ecf4;
-      --text-secondary: #9aa4b8;
-      --text-muted: #6c7589;
+      --text-secondary: #a7b1c4;
+      --text-muted: #8d98ae;
       --accent: #d99b38;
       --accent-hover: #e8ac4a;
       --accent-soft: rgba(217, 155, 56, 0.16);
-      --blue: #4c8bf5;
+      --blue: #2f6fe4;
+      --blue-hover: #3e7df0;
       --blue-soft: rgba(76, 139, 245, 0.18);
       --green: #3fb97c;
       --red: #e05a5a;
       --topbar-h: 48px;
-      --leftbar-w: 56px;
-      --rightbar-w: 300px;
+      --leftbar-w: 52px;
+      --rightbar-w: 312px;
       --radius: 6px;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -57,11 +58,12 @@
     /* App Shell */
     .app-shell {
       display: grid;
-      grid-template-rows: auto 34px 1fr;
-      grid-template-columns: var(--leftbar-w) 1fr var(--rightbar-w);
+      grid-template-rows: auto 34px minmax(0, 1fr);
+      grid-template-columns: var(--leftbar-w) minmax(0, 1fr) var(--rightbar-w);
       width: 100vw;
       height: 100vh;
       height: 100dvh;
+      overflow: hidden;
       transition: grid-template-columns 0.18s ease;
     }
 
@@ -72,12 +74,12 @@
     }
 
     .app-shell.inspector-collapsed {
-      grid-template-columns: var(--leftbar-w) 1fr 0px;
+      grid-template-columns: var(--leftbar-w) minmax(0, 1fr) 0px;
     }
 
     .app-shell.player-mode {
-      grid-template-rows: auto 1fr;
-      grid-template-columns: var(--leftbar-w) 1fr 0px;
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-columns: var(--leftbar-w) minmax(0, 1fr) 0px;
     }
 
     .app-shell.player-mode .rightbar {
@@ -98,8 +100,8 @@
 
     /* TV / Presentation Clean Mode (100% pure battlemap on second monitors / TVs) */
     .app-shell.tv-clean-mode {
-      grid-template-rows: 1fr;
-      grid-template-columns: 1fr;
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .app-shell.tv-clean-mode .topbar,
@@ -112,25 +114,25 @@
       display: none !important;
     }
 
-    .btn-exit-tv-mode {
+    .btn.btn-exit-tv-mode {
       position: absolute;
       top: 10px;
       right: 10px;
       z-index: 45;
       display: none;
-      opacity: 0.2;
+      opacity: 0.28;
       background: rgba(18, 22, 31, 0.9);
       border: 1px solid var(--border-strong);
       color: var(--text-primary);
       transition: opacity 0.18s ease, background 0.15s ease;
     }
 
-    .app-shell.tv-clean-mode .btn-exit-tv-mode {
+    .app-shell.tv-clean-mode .btn.btn-exit-tv-mode {
       display: inline-flex;
     }
 
-    .btn-exit-tv-mode:hover,
-    .btn-exit-tv-mode:focus-visible {
+    .btn.btn-exit-tv-mode:hover,
+    .btn.btn-exit-tv-mode:focus-visible {
       opacity: 1;
       background: rgba(24, 29, 40, 0.98);
     }
@@ -146,8 +148,9 @@
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #6c7589;
+      background: var(--text-muted);
       display: inline-block;
+      flex: 0 0 auto;
     }
 
     .sync-dot.connected {
@@ -159,7 +162,8 @@
       width: 1px;
       height: 20px;
       background: var(--border);
-      margin: 0 2px;
+      margin: 0 1px;
+      flex: 0 0 1px;
     }
 
     /* Top Bar */
@@ -173,16 +177,16 @@
       padding: 6px 10px;
       background: var(--bg-panel);
       border-bottom: 1px solid var(--border);
-      z-index: 20;
+      z-index: 30;
       row-gap: 6px;
-      column-gap: 10px;
+      column-gap: 8px;
     }
 
     .topbar-left, .topbar-center, .topbar-right {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 5px;
       min-width: 0;
     }
 
@@ -307,10 +311,16 @@
       padding: 0;
     }
 
+    .btn.panel-active {
+      background: var(--accent-soft);
+      border-color: rgba(217, 155, 56, 0.55);
+      color: var(--accent-hover);
+    }
+
     .zoom-readout {
       font-family: var(--font-mono);
-      font-size: 12px;
-      min-width: 52px;
+      font-size: 11.5px;
+      min-width: 46px;
       text-align: center;
       color: var(--text-primary);
       background: var(--bg-input);
@@ -333,31 +343,40 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 8px 0;
-      gap: 4px;
+      padding: 6px 0 10px;
+      gap: 3px;
       z-index: 15;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: none;
     }
+    .leftbar::-webkit-scrollbar { display: none; }
 
     .rail-section-label {
       font-size: 9px;
+      font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--text-muted);
-      margin: 6px 0 2px;
+      margin: 4px 0 2px;
+      flex-shrink: 0;
     }
 
     .rail-divider {
-      width: 30px;
+      width: 28px;
       height: 1px;
       background: var(--border);
-      margin: 6px 0;
+      margin: 4px 0;
+      flex-shrink: 0;
     }
 
     .tool-btn {
       position: relative;
-      width: 40px;
-      height: 40px;
-      border-radius: 8px;
+      width: 36px;
+      height: 36px;
+      flex: 0 0 36px;
+      border-radius: 7px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--text-secondary);
@@ -398,27 +417,38 @@
       line-height: 12px;
     }
 
-    .tool-btn[data-tooltip]:hover::after {
-      content: attr(data-tooltip);
-      position: absolute;
-      left: 48px;
-      top: 50%;
+    /* Fixed floating tooltip for scrollable left rail (never clipped by overflow-y) */
+    .rail-tooltip {
+      position: fixed;
+      left: 0;
+      top: 0;
       transform: translateY(-50%);
       background: #0d0f14;
       color: var(--text-primary);
       border: 1px solid var(--border-strong);
       padding: 5px 9px;
-      border-radius: 5px;
+      border-radius: 6px;
       font-size: 11px;
+      font-weight: 500;
       white-space: nowrap;
       pointer-events: none;
-      z-index: 100;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      z-index: 120;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      transition: opacity 0.1s ease;
+      display: none;
+    }
+
+    .rail-tooltip.visible {
+      display: block;
+      opacity: 1;
     }
 
     /* Central Canvas Viewport */
     .viewport {
       position: relative;
+      min-width: 0;
+      min-height: 0;
       overflow: hidden;
       touch-action: none;
       overscroll-behavior: none;
@@ -556,7 +586,10 @@
       left: 0;
       display: none;
       align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
       gap: 4px;
+      max-width: calc(100% - 16px);
       background: rgba(18, 22, 31, 0.96);
       backdrop-filter: blur(8px);
       border: 1px solid rgba(217, 155, 56, 0.58);
@@ -601,7 +634,7 @@
     }
 
     .qbar-btn {
-      height: 22px;
+      height: 24px;
       min-width: 24px;
       padding: 0 6px;
       font-size: 11px;
@@ -611,21 +644,20 @@
     }
 
     .status-quick-popover {
-      position: absolute;
-      top: calc(100% + 6px);
-      left: 50%;
-      transform: translateX(-50%);
-      width: 268px;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: min(272px, calc(100vw - 16px));
       background: rgba(18, 22, 31, 0.98);
       backdrop-filter: blur(10px);
       border: 1px solid var(--border-strong);
       border-radius: 9px;
-      padding: 8px;
+      padding: 9px;
       box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
       display: none;
       flex-direction: column;
       gap: 6px;
-      z-index: 42;
+      z-index: 95;
       white-space: normal;
     }
 
@@ -644,9 +676,9 @@
       gap: 6px;
       background: rgba(18, 22, 31, 0.94);
       backdrop-filter: blur(8px);
-      border: 1px solid rgba(217, 155, 56, 0.48);
+      border: 1px solid rgba(217, 155, 56, 0.45);
       border-radius: 9px;
-      padding: 5px 8px 5px 11px;
+      padding: 5px 28px 5px 11px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
       z-index: 22;
       max-width: calc(100% - 24px);
@@ -657,6 +689,12 @@
 
     .quickstart-strip.visible {
       display: inline-flex;
+    }
+
+    .quickstart-strip .controls-hint-close {
+      position: absolute;
+      top: 5px;
+      right: 6px;
     }
 
     .qs-title {
@@ -674,6 +712,7 @@
       font-size: 11px;
       font-weight: 500;
       cursor: pointer;
+      white-space: nowrap;
       transition: border-color 0.12s, background 0.12s;
     }
 
@@ -697,24 +736,27 @@
       color: var(--text-primary);
     }
 
-    /* Toast */
+    /* Toast (anchored bottom-center so it never collides with top banners or quickstart strip) */
     .toast {
       position: absolute;
-      top: 14px;
+      bottom: 48px;
       left: 50%;
-      transform: translateX(-50%) translateY(-10px);
-      background: rgba(20, 24, 33, 0.96);
+      transform: translateX(-50%) translateY(10px);
+      background: rgba(18, 22, 31, 0.96);
+      backdrop-filter: blur(8px);
       border: 1px solid var(--accent);
       color: var(--text-primary);
       padding: 7px 14px;
-      border-radius: 7px;
+      border-radius: 8px;
       font-size: 12px;
       font-weight: 500;
+      max-width: calc(100% - 28px);
+      text-align: center;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.18s ease, transform 0.18s ease;
-      z-index: 40;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 70;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
 
     .toast.show {
@@ -1265,6 +1307,7 @@
       border-radius: 6px;
       padding: 2px;
       gap: 2px;
+      flex-shrink: 0;
     }
 
     .topbar-seg {
@@ -1274,12 +1317,14 @@
       font-family: inherit;
       font-size: 11.5px;
       font-weight: 600;
+      min-height: 26px;
       padding: 4px 8px;
       border-radius: 4px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 4px;
+      white-space: nowrap;
       transition: background 0.12s, color 0.12s;
     }
 
@@ -1289,27 +1334,27 @@
     }
 
     .topbar-seg.active-bright {
-      background: rgba(217, 155, 56, 0.25);
+      background: rgba(217, 155, 56, 0.22);
       color: #f7ca78;
     }
 
     .topbar-seg.active-dim {
-      background: rgba(249, 115, 22, 0.24);
-      color: #fdba74;
+      background: rgba(217, 155, 56, 0.16);
+      color: #f4b76e;
     }
 
     .topbar-seg.active-dark {
-      background: rgba(129, 140, 248, 0.26);
+      background: rgba(129, 140, 248, 0.22);
       color: #c7d2fe;
     }
 
     .topbar-seg.active-dm {
-      background: rgba(76, 139, 245, 0.24);
-      color: #8ab8ff;
+      background: rgba(76, 139, 245, 0.22);
+      color: #93c5fd;
     }
 
     .topbar-seg.active-player {
-      background: rgba(63, 185, 124, 0.24);
+      background: rgba(63, 185, 124, 0.22);
       color: #6fe3a8;
     }
 
@@ -1320,53 +1365,49 @@
     }
 
     #btn-toggle-fog.fog-off {
-      border-color: rgba(217, 155, 56, 0.55);
-      background: rgba(217, 155, 56, 0.16);
-      color: #f7ca78;
-    }
-
-    #btn-toggle-grid.grid-on {
-      border-color: rgba(76, 139, 245, 0.45);
-      background: rgba(76, 139, 245, 0.14);
-      color: #9dc2ff;
-    }
-
-    #btn-toggle-grid.grid-off {
+      border-color: var(--border);
+      background: var(--bg-panel-elev);
       color: var(--text-muted);
-      opacity: 0.85;
     }
 
+    #btn-toggle-grid.grid-on,
     #btn-toggle-snap.snap-on {
-      border-color: rgba(63, 185, 124, 0.45);
-      background: rgba(63, 185, 124, 0.14);
-      color: #6fe3a8;
+      border-color: var(--border-strong);
+      background: var(--bg-active);
+      color: var(--text-primary);
     }
 
+    #btn-toggle-grid.grid-on svg { color: #82b2ff; }
+    #btn-toggle-snap.snap-on svg { color: #6fe3a8; }
+
+    #btn-toggle-grid.grid-off,
     #btn-toggle-snap.snap-off {
+      background: transparent;
+      border-color: var(--border);
       color: var(--text-muted);
-      opacity: 0.85;
     }
 
-    /* Compact Topbar Dropdown Menu */
+    /* Compact Topbar Dropdown Menu (fixed so it never clips on scrollable mobile topbar) */
     .topbar-dropdown {
       position: relative;
       display: inline-flex;
+      flex-shrink: 0;
     }
 
     .topbar-menu {
-      position: absolute;
-      top: calc(100% + 6px);
-      right: 0;
-      min-width: 210px;
+      position: fixed;
+      top: 52px;
+      right: 12px;
+      min-width: 215px;
       background: var(--bg-panel);
       border: 1px solid var(--border-strong);
       border-radius: 8px;
       padding: 5px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
       display: none;
       flex-direction: column;
       gap: 2px;
-      z-index: 80;
+      z-index: 98;
     }
 
     .topbar-menu.open {
@@ -1386,7 +1427,7 @@
       cursor: pointer;
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
       gap: 8px;
     }
 
@@ -1917,6 +1958,7 @@
     .modal-card {
       width: 100%;
       max-width: 440px;
+      max-height: 90dvh;
       background: var(--bg-panel);
       border: 1px solid var(--border-strong);
       border-radius: 10px;
@@ -1933,6 +1975,7 @@
       padding: 12px 15px;
       background: var(--bg-panel-elev);
       border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
 
     .modal-header h3 {
@@ -1948,6 +1991,8 @@
       gap: 12px;
       font-size: 12.5px;
       color: var(--text-secondary);
+      overflow-y: auto;
+      min-height: 0;
     }
 
     .room-code-box {
@@ -1984,8 +2029,50 @@
       border-left: 1px solid var(--border);
       display: flex;
       flex-direction: column;
+      min-height: 0;
       overflow: hidden;
       z-index: 15;
+    }
+
+    .mobile-inspector-close {
+      display: none;
+    }
+
+    .inspector-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 10, 15, 0.52);
+      z-index: 54;
+    }
+
+    .bestiary-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 7px 8px;
+      border-radius: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+    }
+
+    .bestiary-row:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    .bestiary-row-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .bestiary-row-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 5px;
     }
 
     .inspector-resizer {
@@ -2284,16 +2371,21 @@
 
     /* Touch & Mobile Responsive Enhancements */
     @media (hover: none) {
-      .tool-btn[data-tooltip]:hover::after {
-        display: none;
+      .rail-tooltip {
+        display: none !important;
       }
     }
 
-    @media (max-width: 1280px) {
+    @media (max-width: 1480px) {
+      .hide-lg { display: none; }
+      .topbar { padding: 5px 8px; column-gap: 6px; }
+      .topbar-left, .topbar-center, .topbar-right { gap: 4px; }
+    }
+
+    @media (max-width: 1200px) {
       .hide-md { display: none; }
-      .topbar { padding: 5px 8px; row-gap: 5px; column-gap: 6px; }
-      .topbar-left, .topbar-center, .topbar-right { gap: 5px; }
       .topbar-sep { display: none; }
+      .controls-hint { display: none !important; }
     }
 
     @media (max-width: 1040px) {
@@ -2301,22 +2393,37 @@
       .brand { padding-right: 4px; border-right: none; }
       .layer-pill { font-size: 11px; padding: 3px 7px; }
       .btn { padding: 0 8px; font-size: 11.5px; }
-      .topbar-seg { padding: 0 7px; font-size: 11px; }
+      .topbar-seg { min-height: 28px; padding: 4px 7px; font-size: 11px; }
     }
 
     @media (max-width: 768px) {
       .hide-xs { display: none; }
       :root {
-        --topbar-h: 44px;
+        --topbar-h: 48px;
         --leftbar-w: 48px;
       }
 
-      .topbar {
-        padding: 0 6px;
-        gap: 6px;
+      .app-shell,
+      .app-shell.inspector-collapsed {
+        grid-template-columns: var(--leftbar-w) minmax(0, 1fr);
       }
 
+      .topbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        height: var(--topbar-h);
+        min-height: var(--topbar-h);
+        padding: 6px 8px;
+        gap: 6px;
+        justify-content: flex-start;
+      }
+      .topbar::-webkit-scrollbar { display: none; }
+
       .topbar-left, .topbar-center, .topbar-right {
+        flex-wrap: nowrap;
+        flex: 0 0 auto;
         gap: 5px;
       }
 
@@ -2327,6 +2434,7 @@
       .phase-badge,
       .coord-hud,
       .controls-hint,
+      .quickstart-strip,
       #zoom-readout,
       #btn-zoom-in,
       #btn-zoom-out {
@@ -2335,22 +2443,75 @@
 
       .layer-pill {
         font-size: 11px;
-        padding: 3px 7px;
-        max-width: 145px;
+        padding: 4px 8px;
+        max-width: 125px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
       .btn {
-        height: 32px;
-        padding: 0 8px;
-        font-size: 11px;
+        height: 36px;
+        min-height: 36px;
+        padding: 0 10px;
+        font-size: 11.5px;
+      }
+
+      .btn-icon {
+        width: 36px;
+        min-width: 36px;
+        padding: 0;
+      }
+
+      .topbar-seg {
+        min-height: 32px;
+        padding: 5px 9px;
+        font-size: 11.5px;
       }
 
       .tool-btn {
         width: 40px;
         height: 40px;
+        flex: 0 0 40px;
+      }
+
+      /* Mobile Inspector Slide-Over Drawer (never crushes the battlemap canvas) */
+      .rightbar {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(320px, calc(100vw - 44px));
+        z-index: 60;
+        box-shadow: -10px 0 34px rgba(0, 0, 0, 0.72);
+        transform: translateX(0);
+        transition: transform 0.2s ease;
+      }
+
+      .app-shell.inspector-collapsed .rightbar {
+        transform: translateX(100%);
+        pointer-events: none;
+        box-shadow: none;
+      }
+
+      .app-shell:not(.inspector-collapsed):not(.player-mode) .inspector-backdrop {
+        display: block;
+      }
+
+      .mobile-inspector-close {
+        display: inline-flex;
+      }
+
+      .inspector-resizer {
+        display: none;
+      }
+
+      .float-panel {
+        width: min(280px, calc(100% - 16px));
+      }
+
+      #init-panel {
+        width: min(272px, calc(100% - 16px));
       }
 
       .touch-move-bar {
@@ -2383,12 +2544,12 @@
               <polyline points="22 8.5 12 12 2 8.5"></polyline>
             </svg>
           </div>
-          <span>ArcaneTable VTT</span>
+          <span>ArcaneTable</span>
         </div>
-        <span class="phase-badge player-only" style="color:#6fe3a8; border-color:rgba(63,185,124,0.45); background:rgba(63,185,124,0.14);">Player View</span>
-        <div class="layer-pill dm-only">
+        <span class="phase-badge player-only" style="color:#6fe3a8; border-color:rgba(63,185,124,0.45); background:rgba(63,185,124,0.14);">Player</span>
+        <div class="layer-pill dm-only" title="Active editing layer">
           <span class="layer-dot" id="layer-dot"></span>
-          <span><span class="hide-md">Layer: </span><strong id="active-layer-label">Map &amp; Grid</strong></span>
+          <span><strong id="active-layer-label">Map &amp; Grid</strong></span>
         </div>
         <div class="layer-pill player-only" id="player-sync-pill">
           <span class="sync-dot" id="player-sync-dot"></span>
@@ -2398,18 +2559,28 @@
 
       <div class="topbar-center">
         <div class="topbar-pill-group" id="view-mode-group" title="Switch between DM View and Player View">
-          <button class="topbar-seg active-dm" id="btn-view-dm">DM View</button>
-          <button class="topbar-seg" id="btn-view-player">Player View</button>
+          <button class="topbar-seg active-dm" id="btn-view-dm" title="Switch to DM View">DM</button>
+          <button class="topbar-seg" id="btn-view-player" title="Switch to Player View">Player</button>
         </div>
 
         <div class="topbar-pill-group dm-only" title="Global Scene Lighting (Bright Light · Dim Twilight · Darkness)">
-          <button class="topbar-seg active-bright" id="btn-light-bright">☀ Bright</button>
-          <button class="topbar-seg" id="btn-light-dim">🌆 Dim</button>
-          <button class="topbar-seg" id="btn-light-dark">🌙 Dark</button>
+          <button class="topbar-seg active-bright" id="btn-light-bright" title="Bright Light">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+            Bright
+          </button>
+          <button class="topbar-seg" id="btn-light-dim" title="Dim Twilight">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10V2"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="M16 18a4 4 0 0 0-8 0"/></svg>
+            Dim
+          </button>
+          <button class="topbar-seg" id="btn-light-dark" title="Darkness">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            Dark
+          </button>
         </div>
 
-        <button class="btn dm-only fog-on" id="btn-toggle-fog" title="Enable or disable Fog of War &amp; Dynamic LoS for this scene">
-          ☁ Fog: On
+        <button class="btn dm-only fog-on" id="btn-toggle-fog" title="Enable or disable Fog of War &amp; Dynamic LoS for this scene" aria-pressed="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+          <span id="btn-toggle-fog-label">Fog</span>
         </button>
 
         <div class="topbar-sep dm-only"></div>
@@ -2423,21 +2594,23 @@
           </button>
           <div class="topbar-menu" id="share-menu-popover">
             <button class="topbar-menu-item" id="btn-popout-player" title="Open a synced Player View window on this computer (second screen / TV)">
-              <span class="sync-dot" id="dm-sync-dot" style="margin-right:6px;"></span>Player TV Window
+              <span class="sync-dot" id="dm-sync-dot"></span>
+              <span>Player TV Window</span>
             </button>
             <button class="topbar-menu-item" id="btn-online-room" title="Host a multi-device Online Room via WebRTC">
-              <span class="sync-dot" id="online-sync-dot" style="margin-right:6px;"></span>Online Room
-              <span class="online-badge-count" id="online-count-badge" style="margin-left:6px;">0</span>
+              <span class="sync-dot" id="online-sync-dot"></span>
+              <span>Online Room</span>
+              <span class="online-badge-count" id="online-count-badge" style="margin-left:auto;">0</span>
             </button>
             <div class="topbar-menu-sep" id="share-push-sep" style="display:none;"></div>
             <button class="topbar-menu-item" id="btn-push-cam" style="display:none;" title="Center &amp; zoom connected Player Screens to match your current DM view">
-              🎯 Push Camera View to Players
+              Push Camera View to Players
             </button>
           </div>
         </div>
 
-        <button class="btn btn-primary dm-only" id="btn-upload-map" title="Upload a PNG or JPG battlemap">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <button class="btn btn-primary dm-only" id="btn-upload-map" title="Upload a PNG, JPG, WebP, Video, UVTT, or Foundry battlemap">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="17 8 12 3 7 8"></polyline>
             <line x1="12" y1="3" x2="12" y2="15"></line>
@@ -2457,7 +2630,8 @@
           </div>
         </div>
         <button class="btn player-only" id="btn-tv-clean-mode" title="Hide toolbars for a 100% pure TV / projector battlemap (Esc exits)">
-          📺 TV Mode
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+          TV Mode
         </button>
         <button class="btn player-only" id="btn-fullscreen" title="Toggle Fullscreen for TV / second monitor">
           Fullscreen
@@ -2471,37 +2645,43 @@
       </div>
 
       <div class="topbar-right">
-        <button class="btn" id="btn-toggle-dice" title="Shared Dice Roller">🎲 <span class="hide-xs">Dice</span></button>
-        <button class="btn" id="btn-toggle-init" title="Initiative / Turn Tracker">⚔ <span class="hide-xs">Init</span></button>
-        <button class="btn grid-on" id="btn-toggle-grid" title="Toggle 5ft Grid Overlay">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <button class="btn" id="btn-toggle-dice" title="Shared Dice Roller" aria-pressed="false">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/></svg>
+          <span class="hide-xs">Dice</span>
+        </button>
+        <button class="btn" id="btn-toggle-init" title="Initiative / Turn Tracker" aria-pressed="false">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="m11 19-6-6"/><path d="m8 16-4 4"/><path d="m5 21-2-2"/></svg>
+          <span class="hide-xs">Init</span>
+        </button>
+        <button class="btn grid-on" id="btn-toggle-grid" title="Toggle 5ft Grid Overlay" aria-pressed="true" aria-label="Toggle 5ft Grid Overlay">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="1"></rect>
             <line x1="9" y1="3" x2="9" y2="21"></line>
             <line x1="15" y1="3" x2="15" y2="21"></line>
             <line x1="3" y1="9" x2="21" y2="9"></line>
             <line x1="3" y1="15" x2="21" y2="15"></line>
           </svg>
-          <span id="btn-toggle-grid-label" class="hide-md">Grid</span>
+          <span id="btn-toggle-grid-label" class="hide-lg">Grid</span>
         </button>
-        <button class="btn snap-on" id="btn-toggle-snap" title="Toggle Snap to Grid for tokens, walls, doors, windows &amp; lights">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <button class="btn snap-on" id="btn-toggle-snap" title="Toggle Snap to Grid for tokens, walls, doors, windows &amp; lights" aria-pressed="true" aria-label="Toggle Snap to Grid">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 15v-4a6 6 0 1 1 12 0v4"></path>
             <path d="M4 15h4v4a2 2 0 0 1-2 2h0a2 2 0 0 1-2-2v-4z"></path>
             <path d="M16 15h4v4a2 2 0 0 1-2 2h0a2 2 0 0 1-2-2v-4z"></path>
           </svg>
-          <span id="btn-toggle-snap-label" class="hide-md">Snap</span>
+          <span id="btn-toggle-snap-label" class="hide-lg">Snap</span>
         </button>
         <button class="btn btn-icon" id="btn-zoom-out" title="Zoom Out (-)" aria-label="Zoom Out">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
         </button>
         <div class="zoom-readout" id="zoom-readout" role="button" tabindex="0" title="Click to reset zoom to 100%" aria-label="Reset zoom to 100%">100%</div>
         <button class="btn btn-icon" id="btn-zoom-in" title="Zoom In (+)" aria-label="Zoom In">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         </button>
-        <button class="btn" id="btn-fit-map" title="Fit map to viewport (0)">Fit View</button>
+        <button class="btn" id="btn-fit-map" title="Fit map to viewport (0)">Fit</button>
         <button class="btn btn-ghost btn-icon" id="btn-shortcuts-help" title="Keyboard Shortcuts (?)" aria-label="Keyboard Shortcuts">?</button>
-        <button class="btn btn-ghost btn-icon dm-only" id="btn-toggle-inspector" title="Toggle Inspector Panel" aria-label="Toggle Inspector Panel">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button class="btn btn-ghost btn-icon dm-only panel-active" id="btn-toggle-inspector" title="Toggle Inspector Panel" aria-label="Toggle Inspector Panel" aria-pressed="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="2"></rect>
             <line x1="15" y1="3" x2="15" y2="21"></line>
           </svg>
@@ -2527,7 +2707,7 @@
       <div class="rail-section-label dm-only">Layers</div>
 
       <button class="tool-btn layer-active dm-only" data-layer="map" data-tooltip="Map &amp; Grid Layer (1)" aria-label="Map and Grid Layer">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
           <line x1="8" y1="2" x2="8" y2="18"></line>
           <line x1="16" y1="6" x2="16" y2="22"></line>
@@ -2535,14 +2715,14 @@
       </button>
 
       <button class="tool-btn dm-only" data-layer="tokens" data-tooltip="Token Layer (2)" aria-label="Token Layer">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="8" r="4"></circle>
           <path d="M5.5 21a6.5 6.5 0 0 1 13 0"></path>
         </svg>
       </button>
 
       <button class="tool-btn dm-only" data-layer="walls" data-tooltip="Dynamic Lighting / Walls Layer (3)" aria-label="Walls and Doors Layer">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 20L20 4"></path>
           <circle cx="4" cy="20" r="2"></circle>
           <circle cx="20" cy="4" r="2"></circle>
@@ -2550,22 +2730,24 @@
       </button>
 
       <button class="tool-btn dm-only" data-layer="fog" data-tooltip="Fog of War &amp; Lighting Layer (4)" aria-label="Fog of War and Lighting Layer">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
         </svg>
       </button>
 
       <button class="tool-btn dm-only" data-layer="assistant" data-tooltip="Map Assistant Chatbot (5)" aria-label="Map Assistant Layer">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
           <path d="M12 7v4"></path>
           <path d="M10 9h4"></path>
         </svg>
       </button>
 
-      <button class="tool-btn dm-only" data-layer="effects" data-tooltip="Terrain Props, Ground Effects &amp; Map Notes (6)" aria-label="Terrain Props, Ground Effects and Map Notes Layer">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path>
+      <button class="tool-btn dm-only" data-layer="effects" data-tooltip="Props, Ground Effects &amp; Notes Layer (6)" aria-label="Props, Ground Effects and Notes Layer">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+          <polyline points="2 12 12 17 22 12"></polyline>
+          <polyline points="2 17 12 22 22 17"></polyline>
         </svg>
       </button>
 
@@ -2573,13 +2755,13 @@
       <div class="rail-section-label">Tools</div>
 
       <button class="tool-btn active" data-tool="select" data-tooltip="Select / Move Token (V)" aria-label="Select and Move Token Tool">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 4l7 17 2.5-6.5L20 12 4 4z"></path>
         </svg>
       </button>
 
       <button class="tool-btn" data-tool="tap-path" data-tooltip="Tap-to-Move Path — Mobile / One-Handed Waypoints (P)" aria-label="Tap-to-Move Path Tool">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="5" cy="19" r="2.5"></circle>
           <circle cx="12" cy="11" r="2.2"></circle>
           <circle cx="19" cy="5" r="2.5"></circle>
@@ -2589,7 +2771,7 @@
       </button>
 
       <button class="tool-btn" data-tool="pan" data-tooltip="Pan Canvas (H or hold Space)" aria-label="Pan Canvas Tool">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 11V6a2 2 0 0 0-4 0v4"></path>
           <path d="M14 10V4a2 2 0 0 0-4 0v6"></path>
           <path d="M10 10.5V6a2 2 0 0 0-4 0v8"></path>
@@ -2597,13 +2779,14 @@
         </svg>
       </button>
 
-      <button class="tool-btn dm-only" data-tool="align-grid" data-tooltip="Align to Grid — Drag N×N Box (G)" aria-label="Align to Grid Tool">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="18" height="18" rx="1"></rect>
-          <line x1="9" y1="3" x2="9" y2="21"></line>
-          <line x1="15" y1="3" x2="15" y2="21"></line>
-          <line x1="3" y1="9" x2="21" y2="9"></line>
-          <line x1="3" y1="15" x2="21" y2="15"></line>
+      <button class="tool-btn dm-only" data-tool="align-grid" data-tooltip="Align to Grid — Drag N×N Calibration Box (G)" aria-label="Align to Grid Tool">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 8V4h4"></path>
+          <path d="M16 4h4v4"></path>
+          <path d="M20 16v4h-4"></path>
+          <path d="M8 20H4v-4"></path>
+          <line x1="12" y1="7" x2="12" y2="17"></line>
+          <line x1="7" y1="12" x2="17" y2="12"></line>
         </svg>
       </button>
 
@@ -2805,13 +2988,12 @@
         <button class="btn qbar-btn dm-only" data-qbar-hp="1" title="Heal 1 HP">+1</button>
         <button class="btn qbar-btn dm-only" data-qbar-hp="5" title="Heal 5 HP">+5</button>
         <div class="qbar-sep"></div>
-        <button class="btn qbar-btn" id="qbar-rot-ccw" title="Turn Facing 45° Counter-Clockwise ([)">⟲</button>
-        <button class="btn qbar-btn" id="qbar-rot-cw" title="Turn Facing 45° Clockwise (])">⟳</button>
-        <button class="btn qbar-btn" id="qbar-status-btn" title="Toggle status effects on this token">✨ Status</button>
-        <button class="btn qbar-btn dm-only" id="qbar-toggle-hidden" title="Hide or Unhide token for players">👻</button>
-        <button class="btn qbar-btn dm-only" id="qbar-add-init" title="Add to Initiative / Open Tracker">⚔</button>
+        <button class="btn qbar-btn" id="qbar-rot-ccw" title="Turn Facing 45° Counter-Clockwise ([)" aria-label="Rotate counter-clockwise">⟲</button>
+        <button class="btn qbar-btn" id="qbar-rot-cw" title="Turn Facing 45° Clockwise (])" aria-label="Rotate clockwise">⟳</button>
+        <button class="btn qbar-btn" id="qbar-status-btn" title="Toggle status effects on this token">Status</button>
+        <button class="btn qbar-btn dm-only" id="qbar-toggle-hidden" title="Hide or Unhide token for players" aria-label="Toggle hidden for players">Hide</button>
+        <button class="btn qbar-btn dm-only" id="qbar-add-init" title="Add to Initiative / Open Tracker" aria-label="Add to Initiative">Init</button>
         <button class="btn qbar-btn btn-danger dm-only" id="qbar-delete" title="Delete token (Del)" aria-label="Delete selected token">✕</button>
-        <div class="status-quick-popover" id="status-quick-popover"></div>
       </div>
 
       <!-- Collapsible Shared Dice Roller Panel (DM & Players) -->
@@ -2820,7 +3002,7 @@
           <span><span class="float-panel-grip" aria-hidden="true">⋮⋮</span>🎲 Dice Roller</span>
           <div style="display:flex; align-items:center; gap:4px;">
             <button class="btn btn-xs" id="btn-dice-clear" style="height:22px; padding:0 6px; flex:0 0 auto;">Clear</button>
-            <button class="btn btn-ghost btn-icon" id="btn-close-dice" style="width:24px; height:24px;">✕</button>
+            <button class="btn btn-ghost btn-icon" id="btn-close-dice" style="width:24px; height:24px;" aria-label="Close Dice Roller">✕</button>
           </div>
         </div>
         <div class="float-panel-body">
@@ -2864,14 +3046,14 @@
           <span><span class="float-panel-grip" aria-hidden="true">⋮⋮</span>⚔ Initiative · <span id="init-round-lbl" style="color:var(--accent);">Rd 1</span></span>
           <div style="display:flex; align-items:center; gap:4px;">
             <button class="btn btn-xs btn-primary dm-only" id="btn-init-next" style="height:22px; padding:0 7px; flex:0 0 auto;" title="Advance to next combatant">Next ▶</button>
-            <button class="btn btn-ghost btn-icon" id="btn-close-init" style="width:24px; height:24px;">✕</button>
+            <button class="btn btn-ghost btn-icon" id="btn-close-init" style="width:24px; height:24px;" aria-label="Close Initiative Tracker">✕</button>
           </div>
         </div>
         <div class="float-panel-body">
           <div class="btn-row dm-only" style="gap:4px;">
             <button class="btn btn-xs" id="btn-init-add-all" title="Add all map tokens &amp; roll 1d20">+ All</button>
             <button class="btn btn-xs" id="btn-init-add-sel" title="Add selected token(s)">+ Sel</button>
-            <button class="btn btn-xs" id="btn-init-roll-all" title="Re-roll 1d20 for everyone &amp; sort">🎲 Roll</button>
+            <button class="btn btn-xs" id="btn-init-roll-all" title="Re-roll 1d20 for everyone &amp; sort">Roll</button>
             <button class="btn btn-xs btn-danger" id="btn-init-clear" style="flex:0 0 auto; padding:0 7px;">Clear</button>
           </div>
           <div class="init-list" id="init-list">
@@ -2907,6 +3089,9 @@
       </div>
     </main>
 
+    <!-- Mobile Inspector Drawer Backdrop -->
+    <div class="inspector-backdrop" id="inspector-backdrop" aria-hidden="true"></div>
+
     <!-- Right Inspector Panel -->
     <aside class="rightbar" id="rightbar">
       <div class="inspector-resizer" id="inspector-resizer" title="Drag to widen or narrow Inspector (double-click to reset)" role="separator" aria-orientation="vertical" aria-label="Resize Inspector Panel"></div>
@@ -2915,6 +3100,7 @@
         <div style="display:flex; align-items:center; gap:4px;">
           <button class="btn btn-ghost btn-icon" id="btn-inspector-toggle-all" style="width:24px; height:24px; font-size:12px;" title="Collapse or Expand all cards on this tab" aria-label="Collapse or expand all cards">⊟</button>
           <button class="btn btn-ghost btn-icon" id="btn-inspector-reset-layout" style="width:24px; height:24px; font-size:12px;" title="Reset card order &amp; expand state for this tab" aria-label="Reset inspector card layout">↺</button>
+          <button class="btn btn-ghost btn-icon mobile-inspector-close" id="btn-mobile-close-inspector" style="width:28px; height:28px; min-height:28px; min-width:28px;" title="Close Inspector" aria-label="Close Inspector">✕</button>
         </div>
       </div>
       <div class="inspector-body" id="inspector-body">
@@ -2923,29 +3109,33 @@
     </aside>
   </div>
 
+  <!-- Floating Left-Rail Tooltip & Detached Status Quick Popover -->
+  <div class="rail-tooltip" id="rail-tooltip" role="tooltip"></div>
+  <div class="status-quick-popover" id="status-quick-popover"></div>
+
   <!-- Phase 8: Online Room (WebRTC / GitHub Pages) Modal -->
-  <div class="modal-backdrop" id="room-modal">
+  <div class="modal-backdrop" id="room-modal" role="dialog" aria-modal="true" aria-labelledby="room-modal-title">
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="room-modal-title">Online Room (Multi-Device Sync)</h3>
-        <button class="btn btn-ghost btn-icon" id="btn-close-room-modal" title="Close">✕</button>
+        <button class="btn btn-ghost btn-icon" id="btn-close-room-modal" title="Close" aria-label="Close">✕</button>
       </div>
       <div class="modal-body" id="room-modal-body"></div>
     </div>
   </div>
 
   <!-- Keyboard Shortcuts Cheat Sheet Modal (?) -->
-  <div class="modal-backdrop" id="shortcuts-modal">
+  <div class="modal-backdrop" id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title">
     <div class="modal-card" style="max-width:620px;">
       <div class="modal-header">
-        <h3>Keyboard Shortcuts &amp; Controls</h3>
-        <button class="btn btn-ghost btn-icon" id="btn-close-shortcuts-modal" title="Close">✕</button>
+        <h3 id="shortcuts-modal-title">Keyboard Shortcuts &amp; Controls</h3>
+        <button class="btn btn-ghost btn-icon" id="btn-close-shortcuts-modal" title="Close" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
         <div class="shortcuts-grid">
           <div class="shortcut-group">
             <h4>Navigation &amp; View</h4>
-            <div class="shortcut-row"><span>Pan Canvas</span><kbd>Space / Right-Drag</kbd></div>
+            <div class="shortcut-row"><span>Pan Canvas</span><kbd>H / Space / Right-Drag</kbd></div>
             <div class="shortcut-row"><span>Zoom In / Out</span><kbd>Wheel / + / -</kbd></div>
             <div class="shortcut-row"><span>Fit Map to Screen</span><kbd>0</kbd></div>
             <div class="shortcut-row"><span>Ping Map (DM &amp; Players)</span><kbd>Ctrl / Ctrl+Click</kbd></div>
@@ -2959,7 +3149,8 @@
             <div class="shortcut-row"><span>5ft Distance Ruler</span><kbd>R</kbd></div>
             <div class="shortcut-row"><span>5e AoE Templates (Move/Aim)</span><kbd>T</kbd></div>
             <div class="shortcut-row"><span>Terrain / Ground Effects</span><kbd>E</kbd></div>
-            <div class="shortcut-row"><span>Annotate / Text Box</span><kbd>A</kbd></div>
+            <div class="shortcut-row"><span>Annotate / Freehand Brush</span><kbd>A / B</kbd></div>
+            <div class="shortcut-row"><span>Rotate Token 45°</span><kbd>[ / ]</kbd></div>
             <div class="shortcut-row"><span>Drop Waypoint (Dragging)</span><kbd>Right-Click / Space</kbd></div>
             <div class="shortcut-row"><span>Copy / Paste Tokens</span><kbd>Ctrl+C / Ctrl+V</kbd></div>
           </div>
@@ -12286,6 +12477,11 @@
         toggle(force = null) {
           this.isOpen = force !== null ? Boolean(force) : !this.isOpen;
           document.getElementById("dice-panel")?.classList.toggle("open", this.isOpen);
+          const btn = document.getElementById("btn-toggle-dice");
+          if (btn) {
+            btn.classList.toggle("panel-active", this.isOpen);
+            btn.setAttribute("aria-pressed", String(this.isOpen));
+          }
           if (this.isOpen) {
             this.render();
             UI.layoutFloatingPanels("dice-panel");
@@ -12443,6 +12639,11 @@
         toggle(force = null) {
           this.isOpen = force !== null ? Boolean(force) : !this.isOpen;
           document.getElementById("init-panel")?.classList.toggle("open", this.isOpen);
+          const btn = document.getElementById("btn-toggle-init");
+          if (btn) {
+            btn.classList.toggle("panel-active", this.isOpen);
+            btn.setAttribute("aria-pressed", String(this.isOpen));
+          }
           if (this.isOpen) {
             this.render();
             UI.layoutFloatingPanels("init-panel");
@@ -19750,14 +19951,33 @@
               Renderer.requestRender();
             }
           } else if (e.key === "Escape") {
+            const promptModal = document.getElementById("prompt-modal");
+            if (promptModal && promptModal.classList.contains("visible")) {
+              UI.closePromptModal();
+              return;
+            }
             const noteModal = document.getElementById("note-editor-modal");
             if (noteModal && noteModal.classList.contains("visible")) {
               EffectsManager._noteEditorCallbacks?.cancel();
               return;
             }
+            const roomModal = document.getElementById("room-modal");
+            if (roomModal && roomModal.classList.contains("visible")) {
+              OnlineRoom.closeModal();
+              return;
+            }
             const scModal = document.getElementById("shortcuts-modal");
-            if (scModal && scModal.classList.contains("open")) {
+            if (scModal && scModal.classList.contains("visible")) {
               UI.toggleShortcutsModal(false);
+              return;
+            }
+            const statusPop = document.getElementById("status-quick-popover");
+            if (statusPop && statusPop.classList.contains("open")) {
+              statusPop.classList.remove("open");
+              return;
+            }
+            if (window.innerWidth <= 768 && State.viewMode === "dm" && !document.getElementById("app-shell")?.classList.contains("inspector-collapsed")) {
+              UI.setInspectorCollapsed(true);
               return;
             }
             if (State.tokenFacingDrag.active) {
@@ -19816,13 +20036,6 @@
               Renderer.requestRender();
             } else if (State.wallDraw.active) {
               State.wallDraw.active = false;
-              Renderer.requestRender();
-            } else if (typeof AoEManager !== "undefined" && AoEManager.moving) {
-              AoEManager.finishMove(true);
-              Viewport.updateCursor();
-            } else if (typeof AoEManager !== "undefined" && AoEManager.draft) {
-              AoEManager.draft = null;
-              AoEManager._dragOrigin = null;
               Renderer.requestRender();
             } else if (State.alignTool.isDragging) {
               State.alignTool.isDragging = false;
@@ -19972,14 +20185,34 @@
         toggleShortcutsModal(force = null) {
           const modal = document.getElementById("shortcuts-modal");
           if (!modal) return;
-          const open = force !== null ? Boolean(force) : !modal.classList.contains("open");
-          modal.classList.toggle("open", open);
+          const open = force !== null ? Boolean(force) : !modal.classList.contains("visible");
+          modal.classList.toggle("visible", open);
         },
 
-        setLayer(layer) {
+        setInspectorCollapsed(collapsed) {
+          const shell = document.getElementById("app-shell");
+          if (!shell) return;
+          const isCollapsed = Boolean(collapsed);
+          shell.classList.toggle("inspector-collapsed", isCollapsed);
+          const btn = document.getElementById("btn-toggle-inspector");
+          if (btn) {
+            btn.classList.toggle("panel-active", !isCollapsed);
+            btn.setAttribute("aria-pressed", String(!isCollapsed));
+          }
+          setTimeout(() => {
+            Viewport.resize();
+            this.layoutFloatingPanels();
+          }, 190);
+        },
+
+        setLayer(layer, { openInspector = false } = {}) {
           if (State.activeLayer !== layer) {
             State.multiSelect.marquee.active = false;
             State.multiSelect.groupDrag.active = false;
+            // Auto-exit lingering floating tool banners when switching layers
+            if (["aoe", "terrain", "draw", "annotate"].includes(State.activeTool)) {
+              this.setTool("select");
+            }
           }
           State.activeLayer = layer;
           // Auto-exit layer-specific tools when switching to another layer
@@ -19991,6 +20224,12 @@
             this.setTool("select");
           } else if (layer !== "effects" && ["place-effect", "place-note"].includes(State.activeTool)) {
             this.setTool("select");
+          }
+          if (openInspector && State.viewMode === "dm") {
+            const shell = document.getElementById("app-shell");
+            if (shell?.classList.contains("inspector-collapsed")) {
+              this.setInspectorCollapsed(false);
+            }
           }
           document.querySelectorAll(".tool-btn[data-layer]").forEach((btn) => {
             btn.classList.toggle("layer-active", btn.dataset.layer === layer);
@@ -20097,12 +20336,13 @@
             btnAlign.textContent = tool === "align-grid" ? "Exit Align Mode (Esc)" : "Align to Grid (Drag Box)";
             btnAlign.classList.toggle("btn-blue", tool !== "align-grid");
           }
-          if (State.activeLayer === "walls" || State.activeLayer === "fog") {
+          if (State.activeLayer === "walls" || State.activeLayer === "fog" || State.activeLayer === "effects") {
             this.renderInspector();
           }
           this.updateTouchMoveBar();
           this.updateQuickStartStrip();
           this.updateTokenQuickBar();
+          this.layoutFloatingPanels();
           Viewport.updateCursor();
           Renderer.requestRender();
         },
@@ -20328,6 +20568,7 @@
           const bDim = document.getElementById("btn-light-dim");
           const bDark = document.getElementById("btn-light-dark");
           const bFog = document.getElementById("btn-toggle-fog");
+          const bFogLbl = document.getElementById("btn-toggle-fog-label");
           const bGrid = document.getElementById("btn-toggle-grid");
           const bGridLbl = document.getElementById("btn-toggle-grid-label");
           const bSnap = document.getElementById("btn-toggle-snap");
@@ -20338,25 +20579,32 @@
           if (bDim) bDim.classList.toggle("active-dim", State.lighting.globalMode === "dim");
           if (bDark) bDark.classList.toggle("active-dark", State.lighting.globalMode === "darkness");
           if (bFog) {
-            bFog.textContent = State.lighting.enabled ? "☁ Fog: On" : "☁ Fog: Off";
+            if (bFogLbl) bFogLbl.textContent = State.lighting.enabled ? "Fog" : "Fog Off";
             bFog.classList.toggle("fog-on", State.lighting.enabled);
             bFog.classList.toggle("fog-off", !State.lighting.enabled);
+            bFog.setAttribute("aria-pressed", String(State.lighting.enabled));
+            bFog.title = State.lighting.enabled
+              ? "Fog of War is ON — click to disable Fog & Dynamic LoS for this scene"
+              : "Fog of War is OFF — click to enable Fog & Dynamic LoS for this scene";
           }
           if (bGrid) {
             const gVis = this.isGridVisible();
             bGrid.classList.toggle("grid-on", gVis);
             bGrid.classList.toggle("grid-off", !gVis);
+            bGrid.setAttribute("aria-pressed", String(gVis));
             if (bGridLbl) bGridLbl.textContent = gVis ? "Grid" : "Grid Off";
             bGrid.title = gVis ? "Hide 5ft Grid Overlay" : "Show 5ft Grid Overlay";
           }
           if (bSnap) {
             const snapOn = Coords.isSnapEnabled();
+            const isPlayer = State.viewMode === "player";
             bSnap.classList.toggle("snap-on", snapOn);
             bSnap.classList.toggle("snap-off", !snapOn);
+            bSnap.setAttribute("aria-pressed", String(snapOn));
             if (bSnapLbl) bSnapLbl.textContent = snapOn ? "Snap" : "Snap Off";
-            bSnap.title = snapOn
-              ? "Disable Snap to Grid for everything (tokens, walls, doors, windows & lights)"
-              : "Enable Snap to Grid for everything";
+            bSnap.title = isPlayer
+              ? (snapOn ? "Disable Snap to Grid for token movement" : "Enable Snap to Grid for token movement")
+              : (snapOn ? "Disable Snap to Grid (tokens, walls, doors, windows & lights)" : "Enable Snap to Grid");
           }
           if (bViewDm) bViewDm.classList.toggle("active-dm", State.viewMode === "dm");
           if (bViewPl) bViewPl.classList.toggle("active-player", State.viewMode === "player");
@@ -20716,14 +20964,48 @@
             if (target) target.style.zIndex = String(++this._floatZCounter);
           }
           if (!diceEl || !initEl) return;
-          const bothOpen = diceEl.classList.contains("open") && initEl.classList.contains("open");
-          if (!bothOpen) return;
-          // If neither has been manually dragged and the viewport is narrow, stack cleanly without overlapping
-          if (!diceEl.dataset.dragged && !initEl.dataset.dragged && Viewport.width > 0 && Viewport.width < 570) {
-            const initH = initEl.offsetHeight || 220;
-            diceEl.style.top = `${Math.min(Math.max(12, initH + 22), Math.max(12, Viewport.height - 220))}px`;
-          } else if (!diceEl.dataset.dragged) {
-            diceEl.style.top = "12px";
+
+          const initOpen = initEl.classList.contains("open");
+          const diceOpen = diceEl.classList.contains("open");
+          if (!initOpen && !diceOpen) return;
+
+          // Measure any visible top-center banner so undragged floating panels never collide with it
+          const bannerIds = ["align-banner", "draw-banner", "aoe-banner", "terrain-banner", "brush-banner", "quickstart-strip"];
+          let bannerW = 0;
+          let bannerBottom = 0;
+          const vpRect = viewportEl ? viewportEl.getBoundingClientRect() : null;
+          for (const id of bannerIds) {
+            const b = document.getElementById(id);
+            if (!b || !b.classList.contains("visible")) continue;
+            const r = b.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0 && vpRect) {
+              bannerW = Math.max(bannerW, r.width);
+              bannerBottom = Math.max(bannerBottom, r.bottom - vpRect.top);
+            }
+          }
+
+          const vpW = Viewport.width || (vpRect ? vpRect.width : 0);
+          const vpH = Viewport.height || (vpRect ? vpRect.height : 0);
+          const initW = initOpen ? (initEl.offsetWidth || 264) : 0;
+          const diceW = diceOpen ? (diceEl.offsetWidth || 272) : 0;
+          const bannerHalf = bannerW > 0 ? bannerW / 2 + 12 : 0;
+          const initCollidesBanner = bannerW > 0 && (12 + initW) > (vpW / 2 - bannerHalf);
+          const diceCollidesBanner = bannerW > 0 && (12 + diceW) > (vpW / 2 - bannerHalf);
+          const baseTopInit = initCollidesBanner ? Math.round(bannerBottom + 10) : 12;
+          const baseTopDice = diceCollidesBanner ? Math.round(bannerBottom + 10) : 12;
+
+          if (initOpen && !initEl.dataset.dragged) {
+            initEl.style.top = `${Math.min(baseTopInit, Math.max(12, vpH - 180))}px`;
+          }
+
+          if (diceOpen && !diceEl.dataset.dragged) {
+            if (initOpen && !initEl.dataset.dragged && vpW > 0 && vpW < (initW + diceW + 34)) {
+              const initTop = parseFloat(initEl.style.top) || baseTopInit;
+              const initH = initEl.offsetHeight || 220;
+              diceEl.style.top = `${Math.min(Math.max(baseTopDice, initTop + initH + 10), Math.max(12, vpH - 220))}px`;
+            } else {
+              diceEl.style.top = `${Math.min(baseTopDice, Math.max(12, vpH - 180))}px`;
+            }
           }
         },
 
@@ -20884,17 +21166,40 @@
           if (!strip) return;
           if (State.viewMode !== "dm" || this.tvCleanMode) {
             strip.classList.remove("visible");
+            this.layoutFloatingPanels();
             return;
           }
           const hasBanner = ["align-grid", "aoe", "terrain", "annotate", "draw", "draw-wall", "draw-invisible-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light", "place-effect", "place-note"].includes(State.activeTool);
           if (hasBanner) {
             strip.classList.remove("visible");
+            this.layoutFloatingPanels();
             return;
           }
           let dismissed = false;
           try { dismissed = localStorage.getItem("arcanetable_quickstart_dismissed") === "1"; } catch (_) {}
           const isBlankScene = !State.map.isSample && State.obstacles.length === 0 && State.tokens.length === 0 && !this._blankQuickStartDismissed;
           strip.classList.toggle("visible", !dismissed || isBlankScene);
+          this.layoutFloatingPanels();
+        },
+
+        positionStatusQuickPopover() {
+          const pop = document.getElementById("status-quick-popover");
+          const anchor = document.getElementById("qbar-status-btn");
+          if (!pop || !anchor || !pop.classList.contains("open")) return;
+          const ar = anchor.getBoundingClientRect();
+          const pw = pop.offsetWidth || 272;
+          const ph = pop.offsetHeight || 160;
+          const margin = 8;
+          let left = Math.round(ar.left + ar.width / 2 - pw / 2);
+          left = Math.max(margin, Math.min(window.innerWidth - pw - margin, left));
+          let top = Math.round(ar.bottom + 6);
+          if (top + ph + margin > window.innerHeight && ar.top - ph - 6 >= margin) {
+            top = Math.round(ar.top - ph - 6);
+          } else {
+            top = Math.max(margin, Math.min(window.innerHeight - ph - margin, top));
+          }
+          pop.style.left = `${left}px`;
+          pop.style.top = `${top}px`;
         },
 
         renderStatusQuickPopover(tok) {
@@ -20903,7 +21208,7 @@
           pop.innerHTML = `
             <div style="display:flex; align-items:center; justify-content:space-between; font-size:11px; font-weight:700; color:var(--text-secondary);">
               <span>Status Effects — ${escapeHtml(tok.name)}</span>
-              <button class="btn btn-ghost btn-icon" id="btn-close-status-pop" style="width:20px; height:20px; font-size:11px;">✕</button>
+              <button class="btn btn-ghost btn-icon" id="btn-close-status-pop" style="width:20px; height:20px; font-size:11px;" aria-label="Close status popover">✕</button>
             </div>
             <div class="chip-wrap">
               ${TokenManager.STATUS_LIST.map((st) => {
@@ -20933,9 +21238,11 @@
                 SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
               }
               this.renderStatusQuickPopover(curTok);
+              this.updateTokenQuickBar();
               Renderer.requestRender();
             });
           });
+          this.positionStatusQuickPopover();
         },
 
         updateTokenQuickBar() {
@@ -20983,11 +21290,11 @@
           }
           if (stBtn) {
             const cnt = tok.statuses ? tok.statuses.length : 0;
-            stBtn.textContent = cnt > 0 ? `✨ Status (${cnt})` : "✨ Status";
+            stBtn.textContent = cnt > 0 ? `Status (${cnt})` : "Status";
             stBtn.classList.toggle("btn-blue", cnt > 0);
           }
           if (hidBtn) {
-            hidBtn.textContent = tok.hidden ? "👁 Unhide" : "👻";
+            hidBtn.textContent = tok.hidden ? "Unhide" : "Hide";
             hidBtn.style.borderColor = tok.hidden ? "#a855f7" : "";
             hidBtn.style.color = tok.hidden ? "#e9d5ff" : "";
             hidBtn.style.background = tok.hidden ? "rgba(168,85,247,0.25)" : "";
@@ -20995,7 +21302,7 @@
           }
           if (initBtn) {
             const inInit = typeof InitiativeTracker !== "undefined" && InitiativeTracker.entries.some(e => e.tokenId === tok.id);
-            initBtn.textContent = inInit ? "⚔ ✓" : "⚔";
+            initBtn.textContent = inInit ? "Init ✓" : "Init";
             initBtn.classList.toggle("btn-blue", inInit);
             initBtn.title = inInit ? "Open Initiative Tracker" : "Add to Initiative Tracker";
           }
@@ -21004,11 +21311,14 @@
           const bw = bar.offsetWidth || 260;
           const bh = bar.offsetHeight || 32;
           let left = Math.round(sc.x - bw / 2);
-          let top = Math.round(sc.y - tokR - bh - 12);
-          if (top < 10) top = Math.round(sc.y + tokR + 12);
+          let top = Math.round(sc.y - tokR - bh - 14);
+          if (top < 10) top = Math.round(sc.y + tokR + 14);
           left = Math.max(8, Math.min(Viewport.width - bw - 8, left));
           top = Math.max(8, Math.min(Viewport.height - bh - 8, top));
           bar.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+          if (pop?.classList.contains("open")) {
+            this.positionStatusQuickPopover();
+          }
         },
 
         openPromptModal({ title = "Rename", label = "Name", value = "", placeholder = "", maxLength = 40, confirmText = "Save", onConfirm = null } = {}) {
@@ -21545,7 +21855,7 @@
                     <div>
                       <label class="field-label" for="tok-size">Grid Size</label>
                       <select class="select-input" id="tok-size">
-                        <option value="1" ${sel.size === 1 ? "selected" : ""}>1×1 Medium/Small</option>
+                        <option value="1" ${sel.size === 1 ? "selected" : ""}>1×1 Medium</option>
                         <option value="2" ${sel.size === 2 ? "selected" : ""}>2×2 Large</option>
                         <option value="3" ${sel.size === 3 ? "selected" : ""}>3×3 Huge</option>
                         <option value="4" ${sel.size === 4 ? "selected" : ""}>4×4 Gargantuan</option>
@@ -21588,8 +21898,8 @@
 
                 <div class="card">
                   <div class="card-title">
-                    <span>Hit Points &amp; Conditions</span>
-                    <span style="font-family:var(--font-mono); color:var(--text-primary);" id="tok-hp-summary">${sel.hp} / ${sel.maxHp} HP</span>
+                    <span>Hit Points &amp; Status</span>
+                    <span style="font-family:var(--font-mono); color:var(--text-primary); white-space:nowrap;" id="tok-hp-summary">${sel.hp} / ${sel.maxHp} HP</span>
                   </div>
 
                   <div class="field-grid-2">
@@ -21747,7 +22057,7 @@
                 ${TokenManager.bestiaryOpen ? `
                   <div style="border:1px solid rgba(76,139,245,0.35); background:rgba(17,20,27,0.7); border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:6px;">
                     <div class="control-inline" style="gap:6px;">
-                      <input type="text" class="text-input" id="inp-bestiary-search" style="flex:1; min-width:0;" placeholder="Search monster (goblin, skeleton, dragon…)" value="${TokenManager.bestiaryQuery.replace(/"/g, "&quot;")}" />
+                      <input type="text" class="text-input" id="inp-bestiary-search" style="flex:1; min-width:0;" placeholder="Search 5e monsters…" value="${TokenManager.bestiaryQuery.replace(/"/g, "&quot;")}" />
                       <input type="number" class="num-input" id="inp-bestiary-qty" min="1" max="12" value="${TokenManager.bestiaryCount}" title="Quantity to add" style="width:48px; flex:0 0 48px;" />
                     </div>
                     ${(() => {
@@ -21964,17 +22274,17 @@
                   const safeBColor = sanitizeColor(m.color, "#e05a5a");
                   const portrait = sanitizeCssUrl(BestiaryPortraits.getForName(m.name, safeBColor));
                   return `
-                  <div class="obs-row" style="padding:5px 7px;" title="${escapeHtml(m.name)} · ${m.hp} HP · ${m.size}×${m.size}${m.dv ? ` · DV ${m.dv}ft` : ""}">
-                    <div style="display:flex; align-items:center; gap:7px; min-width:0;">
-                      <span style="width:26px; height:26px; border-radius:50%; background:${portrait ? `url('${portrait}') center/cover no-repeat, ` : ""}${safeBColor}; flex:0 0 26px; border:1.5px solid ${safeBColor};"></span>
-                      <div style="min-width:0;">
+                  <div class="bestiary-row" title="${escapeHtml(m.name)} · ${m.hp} HP · ${m.size}×${m.size}${m.dv ? ` · DV ${m.dv}ft` : ""}">
+                    <div class="bestiary-row-top">
+                      <span style="width:28px; height:28px; border-radius:50%; background:${portrait ? `url('${portrait}') center/cover no-repeat, ` : ""}${safeBColor}; flex:0 0 28px; border:1.5px solid ${safeBColor};"></span>
+                      <div style="min-width:0; flex:1;">
                         <div style="font-size:12px; font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(m.name)}</div>
-                        <div style="font-size:10.5px; font-family:var(--font-mono); color:var(--text-muted);">${m.hp} HP · ${m.size}×${m.size}${m.dv ? ` · DV ${m.dv}ft` : ""}</div>
+                        <div style="font-size:10.5px; font-family:var(--font-mono); color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${m.hp} HP · ${m.size}×${m.size}${m.dv ? ` · DV ${m.dv}ft` : ""}</div>
                       </div>
                     </div>
-                    <div style="display:flex; align-items:center; gap:4px; flex:0 0 auto;">
-                      <button class="btn btn-xs btn-monster" style="padding:0 7px;" data-spawn-bestiary="${escapeHtml(m.name)}" title="Deploy directly onto map">+ Map</button>
-                      <button class="btn btn-xs btn-blue" style="padding:0 7px;" data-add-bestiary-set="${escapeHtml(m.name)}" title="Add to Monster Set without deploying onto map">+ Set</button>
+                    <div class="bestiary-row-actions">
+                      <button class="btn btn-xs btn-monster" style="flex:1; padding:0 8px;" data-spawn-bestiary="${escapeHtml(m.name)}" title="Deploy directly onto map">+ Map</button>
+                      <button class="btn btn-xs btn-blue" style="flex:1; padding:0 8px;" data-add-bestiary-set="${escapeHtml(m.name)}" title="Add to Monster Set without deploying onto map">+ Set</button>
                     </div>
                   </div>
                 `;
@@ -24242,9 +24552,9 @@
         },
 
         bindChromeEvents() {
-          // Layer buttons
+          // Layer buttons (clicking a layer also opens the inspector if collapsed)
           document.querySelectorAll(".tool-btn[data-layer]").forEach((btn) => {
-            btn.addEventListener("click", () => this.setLayer(btn.dataset.layer));
+            btn.addEventListener("click", () => this.setLayer(btn.dataset.layer, { openInspector: true }));
           });
 
           // Tool buttons
@@ -24329,14 +24639,12 @@
           const alignTopbarPopover = (btn, menu) => {
             if (!btn || !menu) return;
             const rect = btn.getBoundingClientRect();
-            const menuW = Math.max(menu.offsetWidth || 210, 210);
-            if (rect.right < menuW + 8) {
-              menu.style.left = "0";
-              menu.style.right = "auto";
-            } else {
-              menu.style.left = "auto";
-              menu.style.right = "0";
-            }
+            const menuW = Math.max(menu.offsetWidth || 215, 215);
+            const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, rect.right - menuW));
+            const top = Math.min(window.innerHeight - 120, Math.round(rect.bottom + 6));
+            menu.style.left = `${Math.round(left)}px`;
+            menu.style.right = "auto";
+            menu.style.top = `${top}px`;
           };
 
           if (shareBtn && shareMenu) {
@@ -24399,18 +24707,23 @@
 
           // First-Run / Empty-Scene Quick-Start Strip actions
           document.querySelectorAll("[data-qs-action]").forEach((btn) => {
-            btn.addEventListener("click", () => {
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
               const act = btn.dataset.qsAction;
               if (act === "map") {
                 document.getElementById("map-file-input")?.click();
               } else if (act === "align") {
-                this.setLayer("map");
+                this.setLayer("map", { openInspector: true });
                 this.setTool("align-grid");
               } else if (act === "walls") {
-                this.setLayer("walls");
+                this.setLayer("walls", { openInspector: true });
                 this.setTool("draw-wall");
               } else if (act === "share") {
-                shareMenu?.classList.add("open");
+                closeCampMenu();
+                if (shareMenu && shareBtn) {
+                  shareMenu.classList.add("open");
+                  alignTopbarPopover(shareBtn, shareMenu);
+                }
               }
             });
           });
@@ -24466,8 +24779,18 @@
             const pop = document.getElementById("status-quick-popover");
             if (!tok || !pop) return;
             const willOpen = !pop.classList.contains("open");
-            if (willOpen) this.renderStatusQuickPopover(tok);
             pop.classList.toggle("open", willOpen);
+            if (willOpen) {
+              this.renderStatusQuickPopover(tok);
+              this.positionStatusQuickPopover();
+            }
+          });
+          document.addEventListener("click", (e) => {
+            const pop = document.getElementById("status-quick-popover");
+            const btn = document.getElementById("qbar-status-btn");
+            if (pop?.classList.contains("open") && !pop.contains(e.target) && !btn?.contains(e.target)) {
+              pop.classList.remove("open");
+            }
           });
 
           // Shared Ground Effects / Terrain Banner bindings (DM & Players)
@@ -24694,7 +25017,49 @@
           });
 
           document.getElementById("btn-toggle-inspector").addEventListener("click", () => {
-            document.getElementById("app-shell").classList.toggle("inspector-collapsed");
+            const isCollapsed = document.getElementById("app-shell").classList.contains("inspector-collapsed");
+            this.setInspectorCollapsed(!isCollapsed);
+          });
+          document.getElementById("btn-mobile-close-inspector")?.addEventListener("click", () => {
+            this.setInspectorCollapsed(true);
+          });
+          document.getElementById("inspector-backdrop")?.addEventListener("click", () => {
+            this.setInspectorCollapsed(true);
+          });
+
+          // Floating fixed tooltip for scrollable left rail (never clipped by overflow-y)
+          const railTip = document.getElementById("rail-tooltip");
+          const leftbarEl = document.querySelector(".leftbar");
+          if (railTip && leftbarEl) {
+            const showTip = (btn) => {
+              const txt = btn.getAttribute("data-tooltip");
+              if (!txt || window.matchMedia?.("(hover: none)").matches) return;
+              const r = btn.getBoundingClientRect();
+              railTip.textContent = txt;
+              railTip.style.left = `${Math.round(r.right + 8)}px`;
+              railTip.style.top = `${Math.round(r.top + r.height / 2)}px`;
+              railTip.classList.add("visible");
+            };
+            const hideTip = () => railTip.classList.remove("visible");
+            leftbarEl.querySelectorAll(".tool-btn[data-tooltip]").forEach((btn) => {
+              btn.addEventListener("mouseenter", () => showTip(btn));
+              btn.addEventListener("focus", () => showTip(btn));
+              btn.addEventListener("mouseleave", hideTip);
+              btn.addEventListener("blur", hideTip);
+              btn.addEventListener("click", hideTip);
+            });
+            leftbarEl.addEventListener("scroll", hideTip, { passive: true });
+          }
+
+          // Auto-collapse inspector into drawer when resizing down to mobile width
+          let lastWasMobile = window.innerWidth <= 768;
+          window.addEventListener("resize", () => {
+            const isMobile = window.innerWidth <= 768;
+            if (isMobile && !lastWasMobile) {
+              this.setInspectorCollapsed(true);
+            }
+            lastWasMobile = isMobile;
+            this.layoutFloatingPanels();
           });
         }
       };
@@ -24708,7 +25073,10 @@
         UI.bindChromeEvents();
         bindCanvasEvents();
 
-        const ro = new ResizeObserver(() => Viewport.resize());
+        const ro = new ResizeObserver(() => {
+          Viewport.resize();
+          UI.layoutFloatingPanels();
+        });
         ro.observe(viewportEl);
         Viewport.resize();
 
@@ -24732,6 +25100,9 @@
           SyncManager.announcePlayerHello();
           setTimeout(() => SyncManager.announcePlayerHello(), 300);
         } else {
+          if (window.innerWidth <= 768) {
+            UI.setInspectorCollapsed(true);
+          }
           UI.setLayer(State.activeLayer);
           MapManager.loadSampleDungeon();
           SceneManager.initFromCurrentState();
