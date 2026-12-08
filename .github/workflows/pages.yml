@@ -1,0 +1,113 @@
+name: Deploy Live & Preview Pages
+
+on:
+  push:
+    branches:
+      - main
+      - preview
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Build live site and preview subfolders
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir -p _site
+
+          # 1. Always deploy main to root (/) so live is never overwritten by previews
+          git show origin/main:index.html > _site/index.html
+          touch _site/.nojekyll
+          if git cat-file -e origin/main:README.md 2>/dev/null; then
+            git show origin/main:README.md > _site/README.md
+          fi
+
+          # 2. If a dedicated `preview` branch exists, publish it at /preview/
+          if git rev-parse --verify origin/preview >/dev/null 2>&1; then
+            mkdir -p _site/preview
+            git show origin/preview:index.html > _site/preview/index.html
+          fi
+
+          # 3. Publish every open same-repo PR at /pr-<number>/
+          OPEN_PRS=$(gh pr list --repo "${{ github.repository }}" --state open --json number,headRefName,headRepository --jq '.[] | select(.headRepository.nameWithOwner == "${{ github.repository }}") | "\(.number) \(.headRefName)"' || true)
+          if [ -n "$OPEN_PRS" ]; then
+            while read -r PR_NUM PR_BRANCH; do
+              [ -z "$PR_NUM" ] && continue
+              echo "Building preview for PR #${PR_NUM} (${PR_BRANCH})"
+              git fetch origin "pull/${PR_NUM}/head:pr-${PR_NUM}" --depth=1
+              mkdir -p "_site/pr-${PR_NUM}"
+              git show "pr-${PR_NUM}:index.html" > "_site/pr-${PR_NUM}/index.html"
+            done <<< "$OPEN_PRS"
+          fi
+
+          # 4. If triggered by an open same-repo PR, also mirror it to /preview/ for a stable bookmark URL
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.event.action }}" != "closed" ]; then
+            CUR_PR="${{ github.event.pull_request.number }}"
+            if [ -f "_site/pr-${CUR_PR}/index.html" ]; then
+              mkdir -p _site/preview
+              cp "_site/pr-${CUR_PR}/index.html" _site/preview/index.html
+            fi
+          fi
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Comment Preview URL on Pull Request
+        if: github.event_name == 'pull_request' && github.event.action != 'closed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_NUM="${{ github.event.pull_request.number }}"
+          BASE_URL="${{ steps.deployment.outputs.page_url }}"
+          BASE_URL="${BASE_URL%/}"
+          PR_URL="${BASE_URL}/pr-${PR_NUM}/"
+          PREVIEW_URL="${BASE_URL}/preview/"
+          MARKER="<!-- bmaps-preview-url -->"
+          BODY=$(printf '%s\n### Preview Build Ready\n\n- **PR #%s Preview:** %s\n- **Latest Preview:** %s\n- **Live (`main`):** %s/\n\nCommit: `%s`' \
+            "$MARKER" "$PR_NUM" "$PR_URL" "$PREVIEW_URL" "$BASE_URL" "${{ github.event.pull_request.head.sha }}")
+
+          EXISTING_ID=$(gh api "repos/${{ github.repository }}/issues/${PR_NUM}/comments" \
+            --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
+
+          if [ -n "$EXISTING_ID" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${EXISTING_ID}" -f body="$BODY" >/dev/null
+          else
+            gh api -X POST "repos/${{ github.repository }}/issues/${PR_NUM}/comments" -f body="$BODY" >/dev/null
+          fi
