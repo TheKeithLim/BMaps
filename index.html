@@ -2910,7 +2910,6 @@
           </div>
           <span>ArcaneTable</span>
         </div>
-        <span class="phase-badge" id="preview-env-badge" style="display:none; color:#fbbf24; border-color:rgba(251,191,36,0.5); background:rgba(251,191,36,0.14);" title="You are viewing a Preview build (not yet merged to live main)">PREVIEW</span>
         <span class="phase-badge player-only" style="color:#6fe3a8; border-color:rgba(63,185,124,0.45); background:rgba(63,185,124,0.14);">Player</span>
         <div class="layer-pill dm-only" title="Active editing layer">
           <span class="layer-dot" id="layer-dot"></span>
@@ -27177,14 +27176,6 @@
           UI.updateQuickStartStrip();
           State.hasUnsavedChanges = false;
           if (typeof LocalFolderManager !== "undefined") LocalFolderManager.restoreSavedHandle();
-        }
-        const previewBadge = document.getElementById("preview-env-badge");
-        if (previewBadge) {
-          const previewMatch = window.location.pathname.match(/\/(preview|pr-(\d+))(\/|$)/i);
-          if (previewMatch) {
-            previewBadge.textContent = previewMatch[2] ? `PR #${previewMatch[2]}` : "PREVIEW";
-            previewBadge.style.display = "inline-flex";
-          }
         }
         TableChat.loadHistory();
       }
