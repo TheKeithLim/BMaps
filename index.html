@@ -7843,6 +7843,11 @@
 
         activateAnnotationLink(note) {
           if (State.viewMode !== "dm" || !this.hasLink(note)) return false;
+          // Debounce: a double-click (or double-tap on a button) must not open the same link twice
+          const now = Date.now();
+          const last = this._lastLinkActivation;
+          if (last && last.id === note.id && now - last.t < 700) return true;
+          this._lastLinkActivation = { id: note.id, t: now };
           if (note.linkType === "url") {
             const safeUrl = this.sanitizeLinkTarget("url", note.linkTarget);
             if (!safeUrl) {
@@ -11459,15 +11464,38 @@
               this._fallbackPendingPath = null;
               inp.value = "";
               if (file && typeof SceneManager !== "undefined") {
-                SceneManager.importSceneIntoNewTab(file, { sourcePath: pending || file.name });
+                // Only tag the import with the link's path when the DM actually picked that file;
+                // otherwise an unrelated file would hijack this link (and same-named links) later.
+                const pendingBase = String(pending || "").split("/").pop().toLowerCase();
+                const sameFile = pendingBase && pendingBase === String(file.name || "").toLowerCase();
+                SceneManager.importSceneIntoNewTab(file, { sourcePath: sameFile ? pending : file.name });
               }
             });
           }
           this._fallbackPendingPath = normPath;
           const base = normPath.split("/").pop() || normPath;
+          const openPicker = () => {
+            this._fallbackPendingPath = normPath;
+            inp.value = "";
+            inp.click();
+          };
+          // Browsers block programmatic file-input clicks without a live user gesture. Earlier awaits
+          // (directory picker, permission prompt, folder scan) may have consumed or expired it, so ask
+          // for a fresh click instead of silently failing.
+          const ua = navigator.userActivation;
+          if (ua && !ua.isActive) {
+            UI.openPromptModal({
+              title: "Locate Scene File",
+              label: `Choose "${base}" from your PC to open it as a new scene`,
+              value: normPath,
+              maxLength: 512,
+              confirmText: "Choose File…",
+              onConfirm: () => openPicker()
+            });
+            return;
+          }
           UI.showToast(`Select "${base}" from your PC to open as a new scene`);
-          inp.value = "";
-          inp.click();
+          openPicker();
         },
 
         async openSceneLink(rawPath) {
@@ -11476,6 +11504,20 @@
             UI.showToast("Scene link has no .json path set — Alt+Click to edit");
             return false;
           }
+          // Guard against importing the same file twice while an open is still in flight
+          if (!this._openingPaths) this._openingPaths = new Set();
+          const key = normPath.toLowerCase();
+          if (this._openingPaths.has(key)) return false;
+          this._openingPaths.add(key);
+          try {
+            return await this._openSceneLinkInner(normPath);
+          } finally {
+            // importSceneIntoNewTab reads the file asynchronously; hold the lock briefly so the new tab exists first
+            setTimeout(() => this._openingPaths.delete(key), 1500);
+          }
+        },
+
+        async _openSceneLinkInner(normPath) {
 
           // 1. Switch if already open in a scene tab
           if (typeof SceneManager !== "undefined") {
@@ -11795,16 +11837,22 @@
           const exact = this.scenes.find(s => s.sourcePath && LocalFolderManager.normalizeRelPath(s.sourcePath).toLowerCase() === lower);
           if (exact) return exact;
 
-          // 2. Basename match on scenes opened from a file
-          const byBase = this.scenes.find(s => {
+          // 2. Basename match — only when unambiguous. If both paths carry different folders
+          //    (dungeons/crypt.json vs towns/crypt.json) they are different files, never a match.
+          const targetHasDir = norm.includes("/");
+          const byBase = this.scenes.filter(s => {
             if (!s.sourcePath) return false;
-            const sb = LocalFolderManager.normalizeRelPath(s.sourcePath).toLowerCase().split("/").pop();
-            return sb === base;
+            const sp = LocalFolderManager.normalizeRelPath(s.sourcePath).toLowerCase();
+            if (sp.split("/").pop() !== base) return false;
+            return !targetHasDir || !sp.includes("/");
           });
-          if (byBase) return byBase;
+          if (byBase.length === 1) return byBase[0];
+          if (byBase.length > 1) return null;
 
-          // 3. Fallback match by scene name stem (only when scene has no conflicting sourcePath)
-          return this.scenes.find(s => !s.sourcePath && String(s.name || "").trim().toLowerCase() === stem) || null;
+          // 3. Fallback by scene name stem — only for folder-less links and only when exactly one scene matches
+          if (targetHasDir) return null;
+          const byStem = this.scenes.filter(s => !s.sourcePath && String(s.name || "").trim().toLowerCase() === stem);
+          return byStem.length === 1 ? byStem[0] : null;
         },
 
         importSceneIntoNewTab(file, opts = {}) {
@@ -12176,7 +12224,7 @@
                 SyncManager.updateSyncUI();
                 this.renderModal();
                 // Push full LIVE scene immediately to the newly connected player
-                const payload = SceneManager.getLiveScenePayload({ includeMap: true, includeFog: true });
+                const payload = SceneManager.getLiveScenePayload({ includeMap: true, includeFog: true, sanitizeForPlayers: true });
                 this.sendChunked(conn, {
                   type: "dm-state",
                   payload,
@@ -21003,7 +21051,9 @@
             if (item) {
               const distScreen = Math.hypot(rawX - State.effectDrag.origX, rawY - State.effectDrag.origY) * State.camera.zoom;
               if (State.effectDrag.kind === "note") {
-                if (distScreen >= 5) {
+                // 5px screen threshold only gates the *start* of a drag (so a click can open a link);
+                // once moving, follow the pointer everywhere, including back to the origin.
+                if (State.effectDrag.moved || distScreen >= 5) {
                   State.effectDrag.moved = true;
                   item.x = pt.x;
                   item.y = pt.y;
@@ -21077,7 +21127,11 @@
             const hitNote = EffectsManager.hitTestAnnotation(w.x, w.y);
             const blockedByToken = State.activeLayer === "tokens" && Boolean(TokenManager.hitTest(w.x, w.y));
             const blockedByLight = State.activeLayer === "fog" && Boolean(LightManager.hitTest(w.x, w.y));
-            if (hitNote && EffectsManager.hasLink(hitNote) && !blockedByToken && !blockedByLight) {
+            const blockedByWall = State.activeLayer === "walls" && (
+              Boolean(ObstacleManager.hitTestObstacle(w.x, w.y, false)) ||
+              Boolean(ObstacleManager.hitTestDoorBadge(w.x, w.y))
+            );
+            if (hitNote && EffectsManager.hasLink(hitNote) && !blockedByToken && !blockedByLight && !blockedByWall) {
               EffectsManager.updateLinkTooltip(hitNote, e.clientX, e.clientY);
             } else {
               EffectsManager.hideLinkTooltip();
@@ -26312,12 +26366,14 @@
               });
               document.getElementById("sel-note-link-type")?.addEventListener("change", (e) => {
                 const nextType = EffectsManager.sanitizeLinkType(e.target.value);
+                const prevType = EffectsManager.sanitizeLinkType(selNote.linkType);
                 selNote.linkType = nextType;
-                if (nextType === "none") {
+                // A URL is not a scene path and vice versa: never reinterpret the old target for a new type
+                if (nextType === "none" || nextType !== prevType) {
                   selNote.linkTarget = "";
-                } else {
+                }
+                if (nextType !== "none") {
                   selNote.visibleToPlayers = false;
-                  selNote.linkTarget = EffectsManager.sanitizeLinkTarget(nextType, selNote.linkTarget);
                 }
                 EffectsManager.syncChange({ renderInspector: true });
               });
