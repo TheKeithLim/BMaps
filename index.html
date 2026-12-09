@@ -86,7 +86,8 @@
       display: none;
     }
 
-    .app-shell.player-mode .dm-only {
+    .app-shell.player-mode .dm-only,
+    body.player-mode .dm-only {
       display: none !important;
     }
 
@@ -8114,6 +8115,8 @@
           if (!modal || !textEl) return;
 
           const isDM = State.viewMode === "dm";
+          const dmSection = document.getElementById("note-modal-dm-section");
+          if (dmSection) dmSection.style.display = isDM ? "flex" : "none";
           const defColor = sanitizeColor(note?.color || (!isDM ? "#38bdf8" : this.nextNoteColor), "#f7ca78");
           const defSize = Math.max(10, Math.min(64, Number(note?.fontSize ?? this.nextNoteFontSize ?? 15)));
           const defFont = this.FONT_FAMILIES[note?.fontFamily] ? note.fontFamily : (this.nextNoteFontFamily || "sans");
@@ -22299,6 +22302,7 @@
           State.viewMode = mode === "player" ? "player" : "dm";
           const shell = document.getElementById("app-shell");
           shell.classList.toggle("player-mode", State.viewMode === "player");
+          document.body.classList.toggle("player-mode", State.viewMode === "player");
 
           if (State.viewMode === "player") {
             State.selectedObstacleId = null;
@@ -27205,10 +27209,17 @@
         const hash = window.location.hash || "";
         const roomMatch = hash.match(/^#room=([A-Za-z0-9_-]+)/);
 
+        const stripDmOnlyLabelDom = () => {
+          document.getElementById("note-modal-dm-section")?.remove();
+          document.getElementById("canvas-link-tooltip")?.remove();
+          document.getElementById("input-local-scene-link-fallback")?.remove();
+        };
+
         if (roomMatch) {
           // Player opened a shareable Online Room join link (locked to Player View — no DM switch!)
           document.title = `ArcaneTable — Room ${roomMatch[1].toUpperCase()}`;
           document.getElementById("app-shell").classList.add("locked-player-client");
+          stripDmOnlyLabelDom();
           MapManager.loadSampleDungeon();
           UI.setViewMode("player", { silent: true });
           OnlineRoom.joinRoom(roomMatch[1]);
@@ -27216,6 +27227,7 @@
           // Boot directly into locked synced Player View for second screen / TV (no DM switch!)
           document.title = "ArcaneTable — Player Screen";
           document.getElementById("app-shell").classList.add("locked-player-client");
+          stripDmOnlyLabelDom();
           MapManager.loadSampleDungeon();
           UI.setViewMode("player", { silent: true });
           // Request live authoritative snapshot from DM window / BroadcastChannel
