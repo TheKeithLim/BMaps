@@ -86,7 +86,8 @@
       display: none;
     }
 
-    .app-shell.player-mode .dm-only {
+    .app-shell.player-mode .dm-only,
+    body.player-mode .dm-only {
       display: none !important;
     }
 
@@ -8114,6 +8115,8 @@
           if (!modal || !textEl) return;
 
           const isDM = State.viewMode === "dm";
+          const dmSection = document.getElementById("note-modal-dm-section");
+          if (dmSection) dmSection.style.display = isDM ? "flex" : "none";
           const defColor = sanitizeColor(note?.color || (!isDM ? "#38bdf8" : this.nextNoteColor), "#f7ca78");
           const defSize = Math.max(10, Math.min(64, Number(note?.fontSize ?? this.nextNoteFontSize ?? 15)));
           const defFont = this.FONT_FAMILIES[note?.fontFamily] ? note.fontFamily : (this.nextNoteFontFamily || "sans");
@@ -22299,6 +22302,7 @@
           State.viewMode = mode === "player" ? "player" : "dm";
           const shell = document.getElementById("app-shell");
           shell.classList.toggle("player-mode", State.viewMode === "player");
+          document.body.classList.toggle("player-mode", State.viewMode === "player");
 
           if (State.viewMode === "player") {
             State.selectedObstacleId = null;
