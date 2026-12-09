@@ -460,6 +460,37 @@
     .viewport.cursor-grab { cursor: grab; }
     .viewport.cursor-grabbing { cursor: grabbing; }
     .viewport.cursor-crosshair { cursor: crosshair; }
+    .viewport.cursor-pointer { cursor: pointer; }
+
+    #canvas-link-tooltip {
+      position: fixed;
+      z-index: 95;
+      pointer-events: none;
+      display: none;
+      max-width: 340px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      background: rgba(12, 15, 22, 0.96);
+      border: 1px solid rgba(168, 85, 247, 0.65);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+      color: #f8fafc;
+      font-size: 11.5px;
+      line-height: 1.35;
+      backdrop-filter: blur(6px);
+    }
+    #canvas-link-tooltip .clt-title {
+      font-weight: 700;
+      color: #e9d5ff;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      word-break: break-all;
+    }
+    #canvas-link-tooltip .clt-hint {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
 
     #vtt-canvas {
       display: block;
@@ -3588,9 +3619,9 @@
     </div>
   </div>
 
-  <!-- Rich Text Box / Annotation Editor Modal (DM & Players: text, font, size, color, style) -->
+  <!-- Rich Text Box / Annotation Editor Modal (DM & Players: text, font, size, color, style, DM-only & hyperlinks) -->
   <div class="modal-backdrop" id="note-editor-modal" role="dialog" aria-modal="true" aria-labelledby="note-modal-title">
-    <div class="modal-card" style="max-width:440px;">
+    <div class="modal-card" style="max-width:460px; max-height:92vh; overflow-y:auto;">
       <div class="modal-header">
         <h3 id="note-modal-title">Edit Text Box</h3>
         <button class="btn btn-ghost btn-icon" id="btn-close-note-modal" title="Close" aria-label="Close">✕</button>
@@ -3598,7 +3629,7 @@
       <div class="modal-body" style="gap:10px;">
         <div>
           <label class="field-label" for="note-modal-text">Text (multi-line supported)</label>
-          <textarea class="chat-textarea" id="note-modal-text" style="min-height:68px; max-height:140px;" maxlength="260" placeholder="Enter annotation text…"></textarea>
+          <textarea class="chat-textarea" id="note-modal-text" style="min-height:64px; max-height:130px;" maxlength="260" placeholder="Enter label text…"></textarea>
         </div>
         <div class="field-grid-2">
           <div>
@@ -3649,6 +3680,44 @@
             <input type="color" class="color-picker" id="note-modal-color" value="#f7ca78" aria-label="Custom color" />
           </div>
         </div>
+        <div class="dm-only" id="note-modal-dm-section" style="display:flex; flex-direction:column; gap:8px; padding:8px 10px; border-radius:8px; background:rgba(124,58,237,0.09); border:1px solid rgba(168,85,247,0.32);">
+          <label class="toggle-row" style="margin:0;">
+            <span style="color:#e9d5ff; font-weight:600;">👻 DM-Only Label (Hidden from Players)</span>
+            <input type="checkbox" id="note-modal-dm-only" />
+          </label>
+          <div>
+            <label class="field-label" for="note-modal-link-type">Label Behavior / Hyperlink</label>
+            <select class="select-input" id="note-modal-link-type">
+              <option value="none">Normal Text (No Link)</option>
+              <option value="url">🔗 Web URL (Opens in New Tab)</option>
+              <option value="scene">🗺 Local .json Scene (Opens / Switches Scene Tab)</option>
+            </select>
+          </div>
+          <div id="note-modal-url-wrap" style="display:none;">
+            <label class="field-label" for="note-modal-link-url">Web URL</label>
+            <input type="url" class="text-input" id="note-modal-link-url" maxlength="512" placeholder="https://www.dndbeyond.com/…" />
+          </div>
+          <div id="note-modal-scene-wrap" style="display:none; flex-direction:column; gap:6px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+              <span id="note-modal-folder-status" style="font-size:11px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis;">📁 No local maps folder linked</span>
+              <button type="button" class="btn btn-xs btn-blue" id="btn-note-modal-link-folder" style="flex:0 0 auto;">📁 Link Maps Folder</button>
+            </div>
+            <div id="note-modal-scene-select-wrap" style="display:none;">
+              <label class="field-label" for="note-modal-scene-select">Pick .json from Linked Folder</label>
+              <select class="select-input" id="note-modal-scene-select"></select>
+            </div>
+            <div>
+              <label class="field-label" for="note-modal-link-scene">Relative .json Path (portable across saves)</label>
+              <input type="text" class="text-input" id="note-modal-link-scene" maxlength="512" placeholder="e.g. tavern.json or dungeons/crypt.json" />
+            </div>
+            <div style="font-size:10.5px; color:var(--text-muted); line-height:1.35;">
+              Clicking this label switches to the scene if already open, or loads the <code>.json</code> into a new prep scene tab.
+            </div>
+          </div>
+          <div id="note-modal-dm-lock-hint" style="display:none; font-size:10.5px; color:#c4b5fd;">
+            Hyperlinked labels are always DM-only and never sent to Player View.
+          </div>
+        </div>
         <div id="note-modal-preview-wrap" style="padding:10px; border-radius:8px; background:rgba(7,9,14,0.85); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; min-height:54px; overflow:hidden;">
           <div id="note-modal-preview" style="white-space:pre-wrap; text-align:center; max-width:100%; overflow:hidden; text-overflow:ellipsis;">Preview Text</div>
         </div>
@@ -3662,6 +3731,8 @@
       </div>
     </div>
   </div>
+  <div id="canvas-link-tooltip" role="tooltip" aria-hidden="true"></div>
+  <input type="file" id="input-local-scene-link-fallback" accept=".json,application/json" style="display:none" />
 
   <script>
     (() => {
@@ -3865,6 +3936,7 @@
         selectedEffectId: null,
         annotations: [],
         selectedAnnotationId: null,
+        hoveredLinkAnnotationId: null,
         drawings: [],
         drawTool: {
           mode: "pen", // "pen" | "erase"
@@ -7740,9 +7812,126 @@
           return null;
         },
 
+        sanitizeLinkType(type) {
+          return (type === "url" || type === "scene") ? type : "none";
+        },
+
+        sanitizeLinkTarget(type, raw) {
+          const t = this.sanitizeLinkType(type);
+          const str = String(raw || "").trim();
+          if (t === "none" || !str) return "";
+          if (t === "url") {
+            if (/^\s*(javascript|data|vbscript|file):/i.test(str)) return "";
+            const candidate = /^(https?:|mailto:)/i.test(str) ? str : `https://${str}`;
+            try {
+              const u = new URL(candidate);
+              if (!["http:", "https:", "mailto:"].includes(u.protocol)) return "";
+              return u.href.slice(0, 512);
+            } catch (_) {
+              return "";
+            }
+          }
+          // t === "scene"
+          if (typeof LocalFolderManager !== "undefined") {
+            return LocalFolderManager.normalizeRelPath(str).slice(0, 512);
+          }
+          return str.replace(/\\/g, "/").replace(/^(\.\/|\/)+/, "").slice(0, 512);
+        },
+
+        hasLink(note) {
+          return Boolean(note && (note.linkType === "url" || note.linkType === "scene") && String(note.linkTarget || "").trim());
+        },
+
+        activateAnnotationLink(note) {
+          if (State.viewMode !== "dm" || !this.hasLink(note)) return false;
+          if (note.linkType === "url") {
+            const safeUrl = this.sanitizeLinkTarget("url", note.linkTarget);
+            if (!safeUrl) {
+              UI.showToast("Invalid hyperlink URL — Alt+Click to edit");
+              return false;
+            }
+            window.open(safeUrl, "_blank", "noopener,noreferrer");
+            UI.showToast(`Opened URL: ${safeUrl.replace(/^https?:\/\//i, "").slice(0, 48)}`);
+            return true;
+          }
+          if (note.linkType === "scene") {
+            if (typeof LocalFolderManager !== "undefined") {
+              LocalFolderManager.openSceneLink(note.linkTarget);
+            }
+            return true;
+          }
+          return false;
+        },
+
+        tryHandleDmLinkClick(w, e) {
+          if (State.viewMode !== "dm" || e.shiftKey) return false;
+          const hitNote = this.hitTestAnnotation(w.x, w.y);
+          if (!hitNote || !this.hasLink(hitNote)) return false;
+          this.hideLinkTooltip();
+          if (e.altKey) {
+            State.selectedAnnotationId = hitNote.id;
+            this.promptEditAnnotation(hitNote);
+            return true;
+          }
+          return this.activateAnnotationLink(hitNote);
+        },
+
+        hideLinkTooltip() {
+          const tip = document.getElementById("canvas-link-tooltip");
+          if (tip) {
+            tip.style.display = "none";
+            tip.setAttribute("aria-hidden", "true");
+          }
+          if (State.hoveredLinkAnnotationId !== null) {
+            State.hoveredLinkAnnotationId = null;
+            Viewport.updateCursor();
+          }
+        },
+
+        updateLinkTooltip(note, clientX, clientY) {
+          const tip = document.getElementById("canvas-link-tooltip");
+          if (!tip || State.viewMode !== "dm" || !note || !this.hasLink(note)) {
+            this.hideLinkTooltip();
+            return;
+          }
+          const changed = State.hoveredLinkAnnotationId !== note.id;
+          State.hoveredLinkAnnotationId = note.id;
+          if (changed) Viewport.updateCursor();
+
+          let title = "";
+          let hint = "Click to open · Alt+Click to edit";
+          if (note.linkType === "url") {
+            title = `🔗 ${note.linkTarget}`;
+            hint = "Click to open in new tab · Alt+Click to edit";
+          } else {
+            const existing = typeof SceneManager !== "undefined" ? SceneManager.findSceneBySourcePath(note.linkTarget) : null;
+            if (existing) {
+              title = `🗺 Switch to "${existing.name}" (${note.linkTarget})`;
+              hint = "Scene already open · Click to switch tab · Alt+Click to edit";
+            } else {
+              title = `🗺 Open scene: ${note.linkTarget}`;
+              hint = "Click to open in new prep scene tab · Alt+Click to edit";
+            }
+          }
+          tip.innerHTML = `<div class="clt-title">${escapeHtml(title)}</div><div class="clt-hint">${escapeHtml(hint)}</div>`;
+          tip.style.display = "block";
+          tip.setAttribute("aria-hidden", "false");
+          const pad = 14;
+          const tw = tip.offsetWidth || 240;
+          const th = tip.offsetHeight || 44;
+          const left = Math.min(window.innerWidth - tw - 10, Math.max(10, clientX + pad));
+          const top = (clientY + pad + th > window.innerHeight - 10) ? Math.max(10, clientY - th - 10) : (clientY + pad);
+          tip.style.left = `${left}px`;
+          tip.style.top = `${top}px`;
+        },
+
         createAnnotation(opts = {}) {
           const isPlayer = opts.author === "player";
           const fam = this.FONT_FAMILIES[opts.fontFamily] ? opts.fontFamily : (this.FONT_FAMILIES[this.nextNoteFontFamily] ? this.nextNoteFontFamily : "sans");
+          const linkType = isPlayer ? "none" : this.sanitizeLinkType(opts.linkType);
+          const linkTarget = isPlayer ? "" : this.sanitizeLinkTarget(linkType, opts.linkTarget);
+          const effectiveLinkType = linkTarget ? linkType : "none";
+          const isLinked = effectiveLinkType !== "none";
           const note = {
             id: opts.id || this.makeNoteId(),
             x: Number(opts.x ?? (State.map.width / 2)),
@@ -7752,9 +7941,11 @@
             color: sanitizeColor(opts.color || (isPlayer ? "#38bdf8" : this.nextNoteColor), "#f7ca78"),
             fontSize: Math.max(10, Math.min(64, Number(opts.fontSize ?? this.nextNoteFontSize ?? 15))),
             fontFamily: fam,
-            visibleToPlayers: isPlayer ? true : (opts.visibleToPlayers !== undefined ? Boolean(opts.visibleToPlayers) : this.nextNoteVisibleToPlayers),
+            visibleToPlayers: isPlayer ? true : (isLinked ? false : (opts.visibleToPlayers !== undefined ? Boolean(opts.visibleToPlayers) : this.nextNoteVisibleToPlayers)),
             showThroughFog: isPlayer ? false : (opts.showThroughFog !== undefined ? Boolean(opts.showThroughFog) : this.nextNoteShowThroughFog),
-            author: isPlayer ? "player" : "dm"
+            author: isPlayer ? "player" : "dm",
+            linkType: effectiveLinkType,
+            linkTarget
           };
           State.annotations.push(note);
           if (typeof UndoManager !== "undefined" && !opts.skipUndo) {
@@ -7782,6 +7973,7 @@
           if (idx === -1) return;
           const [rem] = State.annotations.splice(idx, 1);
           if (State.selectedAnnotationId === id) State.selectedAnnotationId = null;
+          if (State.hoveredLinkAnnotationId === id) this.hideLinkTooltip();
           if (typeof UndoManager !== "undefined") {
             const snap = { ...rem };
             UndoManager.push("Delete Text Box", () => {
@@ -7794,14 +7986,19 @@
           UI.showToast("Removed text box");
         },
 
-        measureAnnotationBox(targetCtx, note) {
+        measureAnnotationBox(targetCtx, note, isPlayerPOV = (State.viewMode === "player")) {
           const fs = Math.max(10, Math.min(64, Number(note.fontSize) || 15));
-          const lines = String(note.text || "Note").split(/\r?\n/).map(l => l || " ");
+          const rawLines = String(note.text || "Note").split(/\r?\n/).map(l => l || " ");
+          const showLink = !isPlayerPOV && this.hasLink(note);
+          const prefix = showLink ? (note.linkType === "scene" ? "🗺 " : "🔗 ") : "";
+          const lines = rawLines.map((l, idx) => (idx === 0 && prefix) ? (prefix + l) : l);
           targetCtx.save();
           targetCtx.font = this.getFontCss(note);
           let maxW = 0;
+          const lineWidths = [];
           for (const line of lines) {
             const w = targetCtx.measureText(line).width;
+            lineWidths.push(w);
             if (w > maxW) maxW = w;
           }
           targetCtx.restore();
@@ -7810,13 +8007,15 @@
           const lineH = Math.round(fs * 1.28);
           const boxW = Math.max(44, maxW + padX * 2);
           const boxH = Math.max(24, lines.length * lineH + padY * 2);
-          return { lines, fs, lineH, padX, padY, boxW, boxH };
+          return { lines, lineWidths, showLink, fs, lineH, padX, padY, boxW, boxH };
         },
 
         hitTestAnnotation(wx, wy) {
+          const isPlayerPOV = State.viewMode === "player";
           for (let i = State.annotations.length - 1; i >= 0; i--) {
             const n = State.annotations[i];
-            const m = this.measureAnnotationBox(ctx, n);
+            if (isPlayerPOV && !n.visibleToPlayers) continue;
+            const m = this.measureAnnotationBox(ctx, n, isPlayerPOV);
             if (Math.abs(wx - n.x) <= m.boxW / 2 + 4 && Math.abs(wy - n.y) <= m.boxH / 2 + 4) {
               return n;
             }
@@ -7824,7 +8023,45 @@
           return null;
         },
 
-        openNoteEditorModal({ title = "Edit Text Box", note = null, isNew = false, onSave = null, onDelete = null } = {}) {
+        refreshNoteModalFolderUI() {
+          const statusEl = document.getElementById("note-modal-folder-status");
+          const btnEl = document.getElementById("btn-note-modal-link-folder");
+          const selWrap = document.getElementById("note-modal-scene-select-wrap");
+          const selEl = document.getElementById("note-modal-scene-select");
+          const sceneInp = document.getElementById("note-modal-link-scene");
+          if (!statusEl || !btnEl || !selWrap || !selEl) return;
+
+          const lfm = typeof LocalFolderManager !== "undefined" ? LocalFolderManager : null;
+          if (!lfm || !lfm.isSupported()) {
+            statusEl.textContent = "📁 Folder mount unavailable in this browser (clicking prompts .json picker)";
+            btnEl.style.display = "none";
+            selWrap.style.display = "none";
+            return;
+          }
+          btnEl.style.display = "inline-flex";
+          if (lfm.handle && lfm.permission === "granted") {
+            statusEl.textContent = `📁 ${lfm.folderName} (${lfm.files.length} .json)`;
+            btnEl.textContent = "📁 Change Folder";
+            if (lfm.files.length > 0) {
+              const curVal = lfm.normalizeRelPath(sceneInp?.value || "");
+              selEl.innerHTML = `<option value="">— Choose a .json file from ${escapeHtml(lfm.folderName)} —</option>` +
+                lfm.files.map(f => `<option value="${escapeHtml(f)}" ${f === curVal ? "selected" : ""}>${escapeHtml(f)}</option>`).join("");
+              selWrap.style.display = "block";
+            } else {
+              selWrap.style.display = "none";
+            }
+          } else if (lfm.handle && lfm.permission === "prompt") {
+            statusEl.textContent = `📁 ${lfm.folderName} (needs reconnect)`;
+            btnEl.textContent = "🔓 Reconnect Folder";
+            selWrap.style.display = "none";
+          } else {
+            statusEl.textContent = "📁 No local maps folder linked yet";
+            btnEl.textContent = "📁 Link Maps Folder";
+            selWrap.style.display = "none";
+          }
+        },
+
+        openNoteEditorModal({ title = "Edit Text Box", note = null, isNew = false, defaultDmOnly = null, onSave = null, onDelete = null } = {}) {
           const modal = document.getElementById("note-editor-modal");
           const titleEl = document.getElementById("note-modal-title");
           const textEl = document.getElementById("note-modal-text");
@@ -7836,12 +8073,28 @@
           const prevEl = document.getElementById("note-modal-preview");
           const delBtn = document.getElementById("btn-note-modal-delete");
           const saveBtn = document.getElementById("btn-note-modal-save");
+          const dmOnlyChk = document.getElementById("note-modal-dm-only");
+          const linkTypeEl = document.getElementById("note-modal-link-type");
+          const urlWrap = document.getElementById("note-modal-url-wrap");
+          const urlInp = document.getElementById("note-modal-link-url");
+          const sceneWrap = document.getElementById("note-modal-scene-wrap");
+          const sceneInp = document.getElementById("note-modal-link-scene");
+          const sceneSel = document.getElementById("note-modal-scene-select");
+          const dmLockHint = document.getElementById("note-modal-dm-lock-hint");
           if (!modal || !textEl) return;
 
-          const defColor = sanitizeColor(note?.color || (State.viewMode === "player" ? "#38bdf8" : this.nextNoteColor), "#f7ca78");
+          const isDM = State.viewMode === "dm";
+          const defColor = sanitizeColor(note?.color || (!isDM ? "#38bdf8" : this.nextNoteColor), "#f7ca78");
           const defSize = Math.max(10, Math.min(64, Number(note?.fontSize ?? this.nextNoteFontSize ?? 15)));
           const defFont = this.FONT_FAMILIES[note?.fontFamily] ? note.fontFamily : (this.nextNoteFontFamily || "sans");
           const defStyle = ["banner", "label", "parchment"].includes(note?.style) ? note.style : (this.nextNoteStyle || "banner");
+          const defLinkType = isDM ? this.sanitizeLinkType(note?.linkType) : "none";
+          const defLinkTarget = isDM ? String(note?.linkTarget || "") : "";
+          const defDmOnly = isDM
+            ? (defLinkType !== "none"
+                ? true
+                : (defaultDmOnly !== null ? Boolean(defaultDmOnly) : (note ? note.visibleToPlayers === false : !this.nextNoteVisibleToPlayers)))
+            : false;
 
           titleEl.textContent = title;
           textEl.value = isNew ? "" : String(note?.text || "");
@@ -7850,18 +8103,40 @@
           sizeNum.value = String(defSize);
           sizeRng.value = String(defSize);
           colorInp.value = defColor;
-          saveBtn.textContent = isNew ? "Place Note" : "Save";
+          if (dmOnlyChk) dmOnlyChk.checked = defDmOnly;
+          if (linkTypeEl) linkTypeEl.value = defLinkType;
+          if (urlInp) urlInp.value = defLinkType === "url" ? defLinkTarget : "";
+          if (sceneInp) sceneInp.value = defLinkType === "scene" ? defLinkTarget : "";
+          saveBtn.textContent = isNew ? "Place Label" : "Save";
           if (delBtn) delBtn.style.display = (!isNew && onDelete) ? "inline-flex" : "none";
 
+          const syncLinkVisibility = () => {
+            if (!linkTypeEl) return;
+            const lt = isDM ? this.sanitizeLinkType(linkTypeEl.value) : "none";
+            if (urlWrap) urlWrap.style.display = lt === "url" ? "block" : "none";
+            if (sceneWrap) sceneWrap.style.display = lt === "scene" ? "flex" : "none";
+            const isLinked = lt !== "none";
+            if (dmOnlyChk) {
+              if (isLinked) dmOnlyChk.checked = true;
+              dmOnlyChk.disabled = isLinked;
+            }
+            if (dmLockHint) dmLockHint.style.display = isLinked ? "block" : "none";
+            if (lt === "scene") this.refreshNoteModalFolderUI();
+          };
+
           const updatePreview = () => {
+            syncLinkVisibility();
             const fs = Math.max(10, Math.min(64, Number(sizeNum.value) || 15));
             const fd = this.getFontDef(fontEl.value);
             const st = styleEl.value;
             const col = sanitizeColor(colorInp.value, "#f7ca78");
-            prevEl.textContent = textEl.value.trim() || "Sample Map Annotation";
+            const lt = (isDM && linkTypeEl) ? this.sanitizeLinkType(linkTypeEl.value) : "none";
+            const prefix = lt === "scene" ? "🗺 " : lt === "url" ? "🔗 " : "";
+            prevEl.textContent = prefix + (textEl.value.trim() || "Sample Map Label");
             prevEl.style.fontFamily = fd.css;
             prevEl.style.fontWeight = fd.weight;
             prevEl.style.fontSize = Math.min(fs, 34) + "px";
+            prevEl.style.textDecoration = lt !== "none" ? "underline" : "none";
             if (st === "parchment") {
               prevEl.style.background = "rgba(244, 230, 198, 0.96)";
               prevEl.style.color = "#23170c";
@@ -7897,17 +8172,46 @@
             save: () => {
               const clean = String(textEl.value || "").trim().slice(0, 260);
               if (!clean) { textEl.focus(); return; }
+              let linkType = "none";
+              let linkTarget = "";
+              let visibleToPlayers = true;
+              if (isDM) {
+                linkType = this.sanitizeLinkType(linkTypeEl?.value);
+                if (linkType === "url") {
+                  const rawUrl = String(urlInp?.value || "").trim();
+                  const safeUrl = this.sanitizeLinkTarget("url", rawUrl);
+                  if (!safeUrl) {
+                    UI.showToast("Please enter a valid http(s) URL");
+                    urlInp?.focus();
+                    return;
+                  }
+                  linkTarget = safeUrl;
+                } else if (linkType === "scene") {
+                  const rawPath = String(sceneInp?.value || "").trim();
+                  const normPath = this.sanitizeLinkTarget("scene", rawPath);
+                  if (!normPath) {
+                    UI.showToast("Please select or enter a .json scene path");
+                    sceneInp?.focus();
+                    return;
+                  }
+                  linkTarget = normPath;
+                }
+                visibleToPlayers = linkType !== "none" ? false : !(dmOnlyChk?.checked);
+              }
               const res = {
                 text: clean,
                 fontFamily: this.FONT_FAMILIES[fontEl.value] ? fontEl.value : "sans",
                 fontSize: Math.max(10, Math.min(64, Number(sizeNum.value) || 15)),
                 style: ["banner", "label", "parchment"].includes(styleEl.value) ? styleEl.value : "banner",
-                color: sanitizeColor(colorInp.value, "#f7ca78")
+                color: sanitizeColor(colorInp.value, "#f7ca78"),
+                visibleToPlayers,
+                linkType,
+                linkTarget
               };
               this.nextNoteFontFamily = res.fontFamily;
               this.nextNoteFontSize = res.fontSize;
               this.nextNoteStyle = res.style;
-              if (State.viewMode === "dm") this.nextNoteColor = res.color;
+              if (isDM) this.nextNoteColor = res.color;
               close();
               if (onSave) onSave(res);
             },
@@ -7934,6 +8238,30 @@
             fontEl.addEventListener("change", () => this._noteEditorCallbacks?.updatePreview());
             styleEl.addEventListener("change", () => this._noteEditorCallbacks?.updatePreview());
             colorInp.addEventListener("input", () => this._noteEditorCallbacks?.updatePreview());
+            linkTypeEl?.addEventListener("change", () => this._noteEditorCallbacks?.updatePreview());
+            dmOnlyChk?.addEventListener("change", () => this._noteEditorCallbacks?.updatePreview());
+            sceneSel?.addEventListener("change", () => {
+              const picked = sceneSel.value;
+              if (picked && sceneInp) {
+                sceneInp.value = picked;
+                if (!textEl.value.trim()) {
+                  const stem = picked.split("/").pop().replace(/\.json$/i, "").replace(/[_-]+/g, " ").trim();
+                  if (stem) {
+                    textEl.value = stem.replace(/\b\w/g, ch => ch.toUpperCase());
+                  }
+                }
+                this._noteEditorCallbacks?.updatePreview();
+              }
+            });
+            document.getElementById("btn-note-modal-link-folder")?.addEventListener("click", async () => {
+              if (typeof LocalFolderManager === "undefined") return;
+              if (LocalFolderManager.handle && LocalFolderManager.permission === "prompt") {
+                await LocalFolderManager.reconnectFolder();
+              } else {
+                await LocalFolderManager.pickFolder();
+              }
+              this.refreshNoteModalFolderUI();
+            });
             sizeRng.addEventListener("input", () => { sizeNum.value = sizeRng.value; this._noteEditorCallbacks?.updatePreview(); });
             sizeNum.addEventListener("input", () => { sizeRng.value = Math.max(10, Math.min(64, Number(sizeNum.value) || 15)); this._noteEditorCallbacks?.updatePreview(); });
             modal.querySelectorAll("[data-nm-size]").forEach((btn) => {
@@ -7949,7 +8277,7 @@
                 this._noteEditorCallbacks?.updatePreview();
               });
             });
-            textEl.addEventListener("keydown", (ev) => {
+            const handleKey = (ev) => {
               if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
                 ev.preventDefault();
                 this._noteEditorCallbacks?.save();
@@ -7957,7 +8285,10 @@
                 ev.preventDefault();
                 this._noteEditorCallbacks?.cancel();
               }
-            });
+            };
+            textEl.addEventListener("keydown", handleKey);
+            urlInp?.addEventListener("keydown", handleKey);
+            sceneInp?.addEventListener("keydown", handleKey);
           }
 
           updatePreview();
@@ -7970,7 +8301,7 @@
           if (!note) return;
           const canDelete = State.viewMode === "dm" || note.author === "player";
           this.openNoteEditorModal({
-            title: "Edit Text Box",
+            title: "Edit Text Label",
             note,
             isNew: false,
             onSave: (res) => {
@@ -7991,9 +8322,12 @@
                 });
                 Renderer.requestRender();
               } else {
+                note.visibleToPlayers = res.visibleToPlayers;
+                note.linkType = res.linkType;
+                note.linkTarget = res.linkTarget;
                 this.syncChange({ renderInspector: true });
               }
-              UI.showToast("Updated text box");
+              UI.showToast("Updated text label");
             },
             onDelete: canDelete ? () => {
               if (State.viewMode === "player") {
@@ -10243,7 +10577,7 @@
           });
         },
 
-        serialize({ includeMap = true, includeFog = true, includeAvatars = true, forceManualFog = true } = {}) {
+        serialize({ includeMap = true, includeFog = true, includeAvatars = true, forceManualFog = true, sanitizeForPlayers = false } = {}) {
           const newAvatars = {};
           const serializedTokens = State.tokens.map(t => {
             const copy = { ...t, statuses: [...(t.statuses || [])] };
@@ -10710,18 +11044,26 @@
           }
 
           if (Array.isArray(data.annotations)) {
-            State.annotations = data.annotations.map(n => ({
-              id: n.id || EffectsManager.makeNoteId(),
-              x: Number(n.x), y: Number(n.y),
-              text: String(n.text ?? "Note").slice(0, 260),
-              style: ["banner", "label", "parchment"].includes(n.style) ? n.style : "banner",
-              color: sanitizeColor(n.color, "#f7ca78"),
-              fontSize: Math.max(10, Math.min(64, Number(n.fontSize ?? 15))),
-              fontFamily: EffectsManager.FONT_FAMILIES[n.fontFamily] ? n.fontFamily : "sans",
-              visibleToPlayers: n.visibleToPlayers !== false,
-              showThroughFog: Boolean(n.showThroughFog),
-              author: n.author === "player" ? "player" : "dm"
-            }));
+            State.annotations = data.annotations.map(n => {
+              const isPl = n.author === "player";
+              const lt = isPl ? "none" : EffectsManager.sanitizeLinkType(n.linkType);
+              const target = isPl ? "" : EffectsManager.sanitizeLinkTarget(lt, n.linkTarget);
+              const effType = target ? lt : "none";
+              return {
+                id: n.id || EffectsManager.makeNoteId(),
+                x: Number(n.x), y: Number(n.y),
+                text: String(n.text ?? "Note").slice(0, 260),
+                style: ["banner", "label", "parchment"].includes(n.style) ? n.style : "banner",
+                color: sanitizeColor(n.color, "#f7ca78"),
+                fontSize: Math.max(10, Math.min(64, Number(n.fontSize ?? 15))),
+                fontFamily: EffectsManager.FONT_FAMILIES[n.fontFamily] ? n.fontFamily : "sans",
+                visibleToPlayers: isPl ? true : (effType !== "none" ? false : (n.visibleToPlayers !== false)),
+                showThroughFog: Boolean(n.showThroughFog),
+                author: isPl ? "player" : "dm",
+                linkType: effType,
+                linkTarget: target
+              };
+            });
           } else if (data.map) {
             State.annotations = [];
           }
@@ -10843,6 +11185,324 @@
       };
 
       /* =====================================================================
+         4D-1B. LOCAL MAPS FOLDER MANAGER (Option B — Persistent PC Folder Link)
+         ===================================================================== */
+      const LocalFolderManager = {
+        DB_NAME: "ArcaneTableLocalFS",
+        STORE_NAME: "handles",
+        KEY: "mapsFolder",
+        handle: null,
+        folderName: "",
+        permission: "none", // "none" | "prompt" | "granted"
+        files: [],
+        scanning: false,
+        _fallbackPendingPath: null,
+        _fallbackInit: false,
+
+        isSupported() {
+          return typeof window.showDirectoryPicker === "function";
+        },
+
+        normalizeRelPath(raw) {
+          const cleaned = String(raw || "")
+            .trim()
+            .replace(/\\/g, "/")
+            .replace(/^(\.\/|\/)+/, "")
+            .replace(/\/{2,}/g, "/");
+          const parts = cleaned.split("/").filter(p => p && p !== "." && p !== "..");
+          return parts.join("/");
+        },
+
+        _openDb() {
+          return new Promise((resolve, reject) => {
+            if (typeof indexedDB === "undefined") { reject(new Error("IndexedDB unavailable")); return; }
+            const req = indexedDB.open(this.DB_NAME, 1);
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains(this.STORE_NAME)) {
+                db.createObjectStore(this.STORE_NAME);
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        },
+
+        async _saveHandle(dirHandle) {
+          try {
+            const db = await this._openDb();
+            await new Promise((resolve, reject) => {
+              const tx = db.transaction(this.STORE_NAME, "readwrite");
+              tx.objectStore(this.STORE_NAME).put(dirHandle, this.KEY);
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            });
+            db.close();
+          } catch (_) {}
+        },
+
+        async _loadHandle() {
+          try {
+            const db = await this._openDb();
+            const val = await new Promise((resolve, reject) => {
+              const tx = db.transaction(this.STORE_NAME, "readonly");
+              const req = tx.objectStore(this.STORE_NAME).get(this.KEY);
+              req.onsuccess = () => resolve(req.result || null);
+              req.onerror = () => reject(req.error);
+            });
+            db.close();
+            return val;
+          } catch (_) {
+            return null;
+          }
+        },
+
+        async _clearHandle() {
+          try {
+            const db = await this._openDb();
+            await new Promise((resolve, reject) => {
+              const tx = db.transaction(this.STORE_NAME, "readwrite");
+              tx.objectStore(this.STORE_NAME).delete(this.KEY);
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            });
+            db.close();
+          } catch (_) {}
+        },
+
+        _notifyUI() {
+          if (typeof EffectsManager !== "undefined") EffectsManager.refreshNoteModalFolderUI();
+          if (typeof UI !== "undefined" && State.viewMode === "dm" && State.activeLayer === "effects") {
+            UI.renderInspector();
+          }
+        },
+
+        async restoreSavedHandle() {
+          if (!this.isSupported()) return;
+          const saved = await this._loadHandle();
+          if (!saved || typeof saved.queryPermission !== "function") return;
+          this.handle = saved;
+          this.folderName = saved.name || "Maps Folder";
+          try {
+            const perm = await saved.queryPermission({ mode: "read" });
+            this.permission = perm === "granted" ? "granted" : "prompt";
+            if (this.permission === "granted") {
+              await this.scanJsonFiles();
+            }
+          } catch (_) {
+            this.permission = "prompt";
+          }
+          this._notifyUI();
+        },
+
+        async pickFolder() {
+          if (!this.isSupported()) {
+            UI.showToast("Local folder linking requires Chrome, Edge, or Brave (file picker fallback will be used)");
+            return false;
+          }
+          try {
+            const dir = await window.showDirectoryPicker({ id: "arcanetable-maps", mode: "read" });
+            this.handle = dir;
+            this.folderName = dir.name || "Maps Folder";
+            this.permission = "granted";
+            await this._saveHandle(dir);
+            await this.scanJsonFiles();
+            this._notifyUI();
+            UI.showToast(`Linked maps folder "${this.folderName}" (${this.files.length} .json file${this.files.length === 1 ? "" : "s"})`);
+            return true;
+          } catch (err) {
+            if (err && err.name !== "AbortError") {
+              console.warn("Folder pick failed:", err);
+              UI.showToast("Could not link local folder.");
+            }
+            return false;
+          }
+        },
+
+        async reconnectFolder() {
+          if (!this.handle) return this.pickFolder();
+          try {
+            const perm = await this.handle.requestPermission({ mode: "read" });
+            if (perm === "granted") {
+              this.permission = "granted";
+              await this.scanJsonFiles();
+              this._notifyUI();
+              UI.showToast(`Reconnected "${this.folderName}" (${this.files.length} .json file${this.files.length === 1 ? "" : "s"})`);
+              return true;
+            }
+            return false;
+          } catch (err) {
+            console.warn("Folder reconnect failed:", err);
+            return this.pickFolder();
+          }
+        },
+
+        async rescanFolder() {
+          if (!this.handle) return;
+          if (this.permission !== "granted") {
+            const ok = await this.reconnectFolder();
+            if (!ok) return;
+          }
+          await this.scanJsonFiles();
+          this._notifyUI();
+          UI.showToast(`Refreshed "${this.folderName}" (${this.files.length} .json file${this.files.length === 1 ? "" : "s"})`);
+        },
+
+        async unlinkFolder() {
+          this.handle = null;
+          this.folderName = "";
+          this.permission = "none";
+          this.files = [];
+          await this._clearHandle();
+          this._notifyUI();
+          UI.showToast("Unlinked local maps folder");
+        },
+
+        async scanJsonFiles() {
+          if (!this.handle || this.permission !== "granted") {
+            this.files = [];
+            return [];
+          }
+          this.scanning = true;
+          const found = [];
+          const walk = async (dir, prefix, depth) => {
+            if (depth > 5) return;
+            try {
+              for await (const [name, entry] of dir.entries()) {
+                if (name.startsWith(".") || name === "node_modules") continue;
+                const rel = prefix ? `${prefix}/${name}` : name;
+                if (entry.kind === "file") {
+                  if (name.toLowerCase().endsWith(".json")) found.push(rel);
+                } else if (entry.kind === "directory") {
+                  await walk(entry, rel, depth + 1);
+                }
+              }
+            } catch (_) {}
+          };
+          await walk(this.handle, "", 0);
+          found.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+          this.files = found;
+          this.scanning = false;
+          return found;
+        },
+
+        async getFileByRelPath(relPath) {
+          if (!this.handle || this.permission !== "granted") return null;
+          const norm = this.normalizeRelPath(relPath);
+          if (!norm) return null;
+          const parts = norm.split("/");
+          try {
+            let cur = this.handle;
+            for (let i = 0; i < parts.length - 1; i++) {
+              cur = await cur.getDirectoryHandle(parts[i]);
+            }
+            const fh = await cur.getFileHandle(parts[parts.length - 1]);
+            return await fh.getFile();
+          } catch (_) {
+            // Case-insensitive / unique-basename rescue inside scanned files
+            const lower = norm.toLowerCase();
+            const exactCI = this.files.find(f => f.toLowerCase() === lower);
+            const targetBase = parts[parts.length - 1].toLowerCase();
+            const matchPath = exactCI || (() => {
+              const baseMatches = this.files.filter(f => f.split("/").pop().toLowerCase() === targetBase);
+              return baseMatches.length === 1 ? baseMatches[0] : null;
+            })();
+            if (matchPath && matchPath !== norm) {
+              const mParts = matchPath.split("/");
+              try {
+                let cur = this.handle;
+                for (let i = 0; i < mParts.length - 1; i++) {
+                  cur = await cur.getDirectoryHandle(mParts[i]);
+                }
+                const fh = await cur.getFileHandle(mParts[mParts.length - 1]);
+                return await fh.getFile();
+              } catch (_) {}
+            }
+            return null;
+          }
+        },
+
+        triggerFallbackPicker(normPath) {
+          const inp = document.getElementById("input-local-scene-link-fallback");
+          if (!inp) return;
+          if (!this._fallbackInit) {
+            this._fallbackInit = true;
+            inp.addEventListener("change", () => {
+              const file = inp.files && inp.files[0];
+              const pending = this._fallbackPendingPath;
+              this._fallbackPendingPath = null;
+              inp.value = "";
+              if (file && typeof SceneManager !== "undefined") {
+                SceneManager.importSceneIntoNewTab(file, { sourcePath: pending || file.name });
+              }
+            });
+          }
+          this._fallbackPendingPath = normPath;
+          const base = normPath.split("/").pop() || normPath;
+          UI.showToast(`Select "${base}" from your PC to open as a new scene`);
+          inp.value = "";
+          inp.click();
+        },
+
+        async openSceneLink(rawPath) {
+          const normPath = this.normalizeRelPath(rawPath);
+          if (!normPath) {
+            UI.showToast("Scene link has no .json path set — Alt+Click to edit");
+            return false;
+          }
+
+          // 1. Switch if already open in a scene tab
+          if (typeof SceneManager !== "undefined") {
+            const existing = SceneManager.findSceneBySourcePath(normPath);
+            if (existing) {
+              await SceneManager.switchToScene(existing.id);
+              UI.showToast(`Switched to open scene "${existing.name}"`);
+              return true;
+            }
+          }
+
+          // 2. Try reading from the linked local maps folder (Option B)
+          if (this.handle) {
+            if (this.permission !== "granted") {
+              const ok = await this.reconnectFolder();
+              if (!ok) {
+                this.triggerFallbackPicker(normPath);
+                return false;
+              }
+            }
+            let file = await this.getFileByRelPath(normPath);
+            if (!file) {
+              await this.scanJsonFiles();
+              file = await this.getFileByRelPath(normPath);
+            }
+            if (file && typeof SceneManager !== "undefined") {
+              SceneManager.importSceneIntoNewTab(file, { sourcePath: normPath });
+              return true;
+            }
+            UI.showToast(`"${normPath}" not found in "${this.folderName}" — pick it manually`);
+            this.triggerFallbackPicker(normPath);
+            return false;
+          }
+
+          // 3. No folder linked yet: prompt folder link once if supported, else file picker fallback
+          if (this.isSupported()) {
+            UI.showToast(`Link your local maps folder containing "${normPath}"`);
+            const linked = await this.pickFolder();
+            if (linked) {
+              const file = await this.getFileByRelPath(normPath);
+              if (file && typeof SceneManager !== "undefined") {
+                SceneManager.importSceneIntoNewTab(file, { sourcePath: normPath });
+                return true;
+              }
+              UI.showToast(`"${normPath}" not found in "${this.folderName}" — pick it manually`);
+            }
+          }
+          this.triggerFallbackPicker(normPath);
+          return false;
+        }
+      };
+
+      /* =====================================================================
          4D-2. PHASE 8 — MULTI-SCENE MANAGER (Roll20-Style Scene Tabs & Ribbon)
          ===================================================================== */
       const SceneManager = {
@@ -10930,7 +11590,9 @@
             out.mapProps = payload.mapProps.filter(p => !p.hidden).map(p => ({ ...p }));
           }
           if (Array.isArray(payload.annotations)) {
-            out.annotations = payload.annotations.filter(n => n.visibleToPlayers !== false).map(n => ({ ...n }));
+            out.annotations = payload.annotations
+              .filter(n => n.visibleToPlayers !== false)
+              .map(n => ({ ...n, linkType: "none", linkTarget: "" }));
           }
           if (Array.isArray(payload.drawings)) {
             out.drawings = payload.drawings.map(d => ({ ...d, points: Array.isArray(d.points) ? [...d.points] : [] }));
@@ -10943,6 +11605,9 @@
               activeIndex: activeId ? kept.findIndex(e => e.id === activeId) : -1,
               entries: kept
             };
+          }
+          if (out.chatLog !== undefined) {
+            delete out.chatLog;
           }
           return out;
         },
@@ -11091,9 +11756,37 @@
           if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
         },
 
-        importSceneIntoNewTab(file) {
+        findSceneBySourcePath(rawPath) {
+          const norm = typeof LocalFolderManager !== "undefined"
+            ? LocalFolderManager.normalizeRelPath(rawPath)
+            : String(rawPath || "").trim().replace(/\\/g, "/").replace(/^(\.\/|\/)+/, "");
+          if (!norm) return null;
+          const lower = norm.toLowerCase();
+          const base = lower.split("/").pop();
+          const stem = base.replace(/\.json$/i, "");
+
+          // 1. Exact relative path match
+          const exact = this.scenes.find(s => s.sourcePath && LocalFolderManager.normalizeRelPath(s.sourcePath).toLowerCase() === lower);
+          if (exact) return exact;
+
+          // 2. Basename match on scenes opened from a file
+          const byBase = this.scenes.find(s => {
+            if (!s.sourcePath) return false;
+            const sb = LocalFolderManager.normalizeRelPath(s.sourcePath).toLowerCase().split("/").pop();
+            return sb === base;
+          });
+          if (byBase) return byBase;
+
+          // 3. Fallback match by scene name stem (only when scene has no conflicting sourcePath)
+          return this.scenes.find(s => !s.sourcePath && String(s.name || "").trim().toLowerCase() === stem) || null;
+        },
+
+        importSceneIntoNewTab(file, opts = {}) {
           if (!file) return;
           const lowerName = file.name.toLowerCase();
+          const sourcePath = typeof LocalFolderManager !== "undefined"
+            ? LocalFolderManager.normalizeRelPath(opts.sourcePath || file.name)
+            : String(opts.sourcePath || file.name);
           if (lowerName.endsWith(".dd2vtt") || lowerName.endsWith(".uvtt")) {
             UVTTImporter.importFile(file, { asNewScene: true });
             return;
@@ -11101,7 +11794,7 @@
           if (lowerName.endsWith(".zip")) {
             this.captureCurrentIntoActive();
             const id = this.makeId();
-            this.scenes.push({ id, name: file.name.replace(/\.zip$/i, "").slice(0, 32), snapshot: null, camera: null });
+            this.scenes.push({ id, name: file.name.replace(/\.zip$/i, "").slice(0, 32), snapshot: null, camera: null, sourcePath });
             this.activeSceneId = id;
             this.resetActiveStateForFreshScene();
             FoundryImporter.importZipFile(file);
@@ -11110,7 +11803,7 @@
           if (lowerName.endsWith(".db")) {
             this.captureCurrentIntoActive();
             const id = this.makeId();
-            this.scenes.push({ id, name: file.name.replace(/\.db$/i, "").slice(0, 32), snapshot: null, camera: null });
+            this.scenes.push({ id, name: file.name.replace(/\.db$/i, "").slice(0, 32), snapshot: null, camera: null, sourcePath });
             this.activeSceneId = id;
             this.resetActiveStateForFreshScene();
             FoundryImporter.importNeDbFile(file);
@@ -11119,7 +11812,7 @@
           if (lowerName.endsWith(".webm") || lowerName.endsWith(".mp4") || (file.type && file.type.startsWith("video/"))) {
             this.captureCurrentIntoActive();
             const id = this.makeId();
-            this.scenes.push({ id, name: file.name.replace(/\.(webm|mp4)$/i, "").slice(0, 32), snapshot: null, camera: null });
+            this.scenes.push({ id, name: file.name.replace(/\.(webm|mp4)$/i, "").slice(0, 32), snapshot: null, camera: null, sourcePath });
             this.activeSceneId = id;
             this.resetActiveStateForFreshScene();
             MapManager.loadVideoFromFile(file);
@@ -11138,7 +11831,7 @@
                 this.captureCurrentIntoActive();
                 const id = this.makeId();
                 const name = (parsed.name || file.name.replace(/\.json$/i, "")).slice(0, 32);
-                this.scenes.push({ id, name, snapshot: null, camera: null });
+                this.scenes.push({ id, name, snapshot: null, camera: null, sourcePath });
                 this.activeSceneId = id;
                 this.resetActiveStateForFreshScene();
                 FoundryImporter.importSceneObject(parsed, file.name, { forceFreshCanvas: true });
@@ -11151,7 +11844,7 @@
               this.captureCurrentIntoActive();
               const id = this.makeId();
               const name = (parsed.map?.name || file.name.replace(/\.json$/i, "")).slice(0, 32);
-              this.scenes.push({ id, name, snapshot: parsed, camera: null });
+              this.scenes.push({ id, name, snapshot: parsed, camera: null, sourcePath });
               await this.switchToScene(id);
               Viewport.fitToMap();
               UI.showToast(`Imported "${name}" into new Scene tab (Players stay on LIVE scene)`);
@@ -11226,7 +11919,8 @@
               id: s.id,
               name: s.name,
               snapshot: snapCopy,
-              camera: s.camera
+              camera: s.camera,
+              sourcePath: s.sourcePath || null
             });
           }
 
@@ -11261,7 +11955,8 @@
             id: s.id || this.makeId(),
             name: s.name || s.snapshot?.map?.name || "Scene",
             snapshot: s.snapshot,
-            camera: s.camera || null
+            camera: s.camera || null,
+            sourcePath: s.sourcePath || null
           }));
           this.liveSceneId = this.scenes.some(s => s.id === campaign.liveSceneId) ? campaign.liveSceneId : this.scenes[0].id;
           const targetActive = this.scenes.some(s => s.id === campaign.activeSceneId) ? campaign.activeSceneId : this.liveSceneId;
@@ -16071,13 +16766,15 @@
         },
 
         updateCursor() {
-          viewportEl.classList.remove("cursor-grab", "cursor-grabbing", "cursor-crosshair");
+          viewportEl.classList.remove("cursor-grab", "cursor-grabbing", "cursor-crosshair", "cursor-pointer");
           if (State.pointer.isPanning || State.tokenDrag.active || State.tokenFacingDrag.active || State.endpointDrag.active || State.lightDrag.active || State.effectDrag.active || State.propDrag.active || State.multiSelect.groupDrag.active || (typeof AoEManager !== "undefined" && AoEManager.moving)) {
             viewportEl.classList.add("cursor-grabbing");
           } else if (State.pointer.spaceDown || State.activeTool === "pan") {
             viewportEl.classList.add("cursor-grab");
           } else if (State.multiSelect.marquee.active || ["tap-path", "ping", "aoe", "terrain", "annotate", "draw", "align-grid", "ruler", "draw-wall", "draw-invisible-wall", "draw-door", "draw-secret-door", "draw-window", "draw-opaque-window", "fog-reveal", "fog-hide", "place-light", "place-effect", "place-note"].includes(State.activeTool)) {
             viewportEl.classList.add("cursor-crosshair");
+          } else if (State.viewMode === "dm" && State.activeTool === "select" && State.hoveredLinkAnnotationId) {
+            viewportEl.classList.add("cursor-pointer");
           }
         }
       };
@@ -16819,15 +17516,18 @@
               if (vis === "unexplored") continue;
             }
 
-            const m = EffectsManager.measureAnnotationBox(ctx, note);
+            const m = EffectsManager.measureAnnotationBox(ctx, note, isPlayerPOV);
             const isSel = onEffectsLayer && State.selectedAnnotationId === note.id;
+            const isHoveredLink = !isPlayerPOV && m.showLink && State.hoveredLinkAnnotationId === note.id;
             const halfW = m.boxW / 2;
             const halfH = m.boxH / 2;
             const accent = sanitizeColor(note.color, "#f7ca78");
 
             ctx.save();
             ctx.translate(note.x, note.y);
-            if (!isPlayerPOV && !note.visibleToPlayers) ctx.globalAlpha = 0.65;
+            if (!isPlayerPOV && !note.visibleToPlayers) {
+              ctx.globalAlpha = isHoveredLink ? 1 : (m.showLink ? 0.9 : 0.65);
+            }
 
             if (note.style === "banner" || note.style === "parchment") {
               const rad = Math.min(8, m.fs * 0.45);
@@ -16846,13 +17546,15 @@
               ctx.fill();
 
               // Border
-              ctx.strokeStyle = isSel ? "#ffffff" : (note.style === "parchment" ? "#8b5a2b" : accent);
-              ctx.lineWidth = isSel ? Math.max(2.2 * invZ, 2) : Math.max(1.4 * invZ, 1.4);
+              ctx.strokeStyle = isHoveredLink
+                ? "#38bdf8"
+                : (isSel ? "#ffffff" : (note.style === "parchment" ? "#8b5a2b" : accent));
+              ctx.lineWidth = (isSel || isHoveredLink) ? Math.max(2.2 * invZ, 2.2) : Math.max(1.4 * invZ, 1.4);
               ctx.stroke();
-            } else if (isSel) {
-              ctx.strokeStyle = "#f7ca78";
+            } else if (isSel || isHoveredLink) {
+              ctx.strokeStyle = isHoveredLink ? "#38bdf8" : "#f7ca78";
               ctx.lineWidth = 1.6 * invZ;
-              ctx.setLineDash([5 * invZ, 4 * invZ]);
+              if (!isHoveredLink) ctx.setLineDash([5 * invZ, 4 * invZ]);
               ctx.strokeRect(-halfW, -halfH, m.boxW, m.boxH);
               ctx.setLineDash([]);
             }
@@ -16865,19 +17567,37 @@
 
             for (let i = 0; i < m.lines.length; i++) {
               const ly = startY + i * m.lineH;
+              let textCol = "#f8fafc";
               if (note.style === "label") {
                 ctx.strokeStyle = "rgba(8, 10, 15, 0.92)";
                 ctx.lineWidth = Math.max(3.5, m.fs * 0.24);
                 ctx.lineJoin = "round";
                 ctx.strokeText(m.lines[i], 0, ly);
-                ctx.fillStyle = accent;
+                textCol = accent;
+                ctx.fillStyle = textCol;
                 ctx.fillText(m.lines[i], 0, ly);
               } else if (note.style === "parchment") {
-                ctx.fillStyle = "#23170c";
+                textCol = m.showLink ? "#1d4ed8" : "#23170c";
+                ctx.fillStyle = textCol;
                 ctx.fillText(m.lines[i], 0, ly);
               } else {
-                ctx.fillStyle = "#f8fafc";
+                textCol = m.showLink ? (isHoveredLink ? "#7dd3fc" : "#bae6fd") : "#f8fafc";
+                ctx.fillStyle = textCol;
                 ctx.fillText(m.lines[i], 0, ly);
+              }
+
+              // Crisp hyperlink underline (DM-only)
+              if (m.showLink && m.lineWidths && m.lineWidths[i] > 2) {
+                const uw = m.lineWidths[i];
+                const uy = ly + m.fs * 0.52;
+                ctx.save();
+                ctx.strokeStyle = textCol;
+                ctx.lineWidth = Math.max(1.2, m.fs * 0.08);
+                ctx.beginPath();
+                ctx.moveTo(-uw / 2, uy);
+                ctx.lineTo(uw / 2, uy);
+                ctx.stroke();
+                ctx.restore();
               }
             }
 
@@ -16886,12 +17606,15 @@
               ctx.globalAlpha = 1;
               const badgeFs = Math.max(9 * invZ, 9);
               ctx.font = `700 ${badgeFs}px ui-monospace, monospace`;
-              const bw = 26 * invZ;
+              const badgeText = m.showLink
+                ? (note.linkType === "scene" ? "DM·JSON" : "DM·URL")
+                : "DM";
+              const bw = Math.max(26 * invZ, ctx.measureText(badgeText).width + 10 * invZ);
               const bh = 14 * invZ;
-              ctx.fillStyle = "#7c3aed";
+              ctx.fillStyle = m.showLink ? (isHoveredLink ? "#0284c7" : "#6d28d9") : "#7c3aed";
               ctx.fillRect(halfW - bw, -halfH - bh - 2 * invZ, bw, bh);
               ctx.fillStyle = "#ffffff";
-              ctx.fillText("DM", halfW - bw / 2, -halfH - bh / 2 - 2 * invZ);
+              ctx.fillText(badgeText, halfW - bw / 2, -halfH - bh / 2 - 2 * invZ);
             }
 
             ctx.restore();
@@ -19412,7 +20135,7 @@
             const pt = Coords.isSnapEnabled() ? Coords.snapToHalfGrid(w.x, w.y, true) : { x: w.x, y: w.y };
             const isPl = State.viewMode === "player";
             EffectsManager.openNoteEditorModal({
-              title: isPl ? "Add Player Annotation" : "Add Map Text Box",
+              title: isPl ? "Add Player Annotation" : "Add Map Text Label",
               isNew: true,
               onSave: (res) => {
                 const note = EffectsManager.createAnnotation({
@@ -19424,7 +20147,9 @@
                   style: res.style,
                   color: res.color,
                   author: isPl ? "player" : "dm",
-                  visibleToPlayers: true,
+                  visibleToPlayers: isPl ? true : res.visibleToPlayers,
+                  linkType: isPl ? "none" : res.linkType,
+                  linkTarget: isPl ? "" : res.linkTarget,
                   skipUndo: isPl
                 });
                 if (isPl) {
@@ -19434,7 +20159,11 @@
                   UI.renderInspector();
                 }
                 Renderer.requestRender();
-                UI.showToast("Added synced map annotation");
+                UI.showToast(isPl
+                  ? "Added synced map annotation"
+                  : (EffectsManager.hasLink(note)
+                      ? "Placed DM-only hyperlink label"
+                      : (note.visibleToPlayers ? "Placed player-visible text label" : "Placed DM-only text label")));
               }
             });
             e.preventDefault();
@@ -19530,26 +20259,36 @@
             return;
           }
 
-          // Place Map Text Box / Annotation on Map
+          // Place Map Text Box / DM Label on Map
           if (e.button === 0 && State.viewMode === "dm" && State.activeTool === "place-note") {
             const pt = Coords.isSnapEnabled() ? Coords.snapToHalfGrid(w.x, w.y, true) : { x: w.x, y: w.y };
-            UI.openPromptModal({
-              title: "Add Map Text Box",
-              label: "Text (visible to players · use \\n for new line)",
-              value: "",
-              placeholder: "e.g. Burning Brazier — DC 13 DEX",
-              maxLength: 260,
-              confirmText: "Place Note",
-              onConfirm: (val) => {
-                const clean = String(val || "").replace(/\s*\\n\s*/g, "\n").trim();
-                if (!clean) return;
-                const note = EffectsManager.createAnnotation({ x: pt.x, y: pt.y, text: clean });
+            const forceDm = Boolean(EffectsManager._nextPlaceDmOnly);
+            EffectsManager._nextPlaceDmOnly = false;
+            EffectsManager.openNoteEditorModal({
+              title: forceDm ? "Add DM-Only Text / Hyperlink Label" : "Add Map Text Label",
+              isNew: true,
+              defaultDmOnly: forceDm ? true : null,
+              onSave: (res) => {
+                const note = EffectsManager.createAnnotation({
+                  x: pt.x,
+                  y: pt.y,
+                  text: res.text,
+                  fontFamily: res.fontFamily,
+                  fontSize: res.fontSize,
+                  style: res.style,
+                  color: res.color,
+                  visibleToPlayers: res.visibleToPlayers,
+                  linkType: res.linkType,
+                  linkTarget: res.linkTarget
+                });
                 State.selectedAnnotationId = note.id;
                 State.selectedEffectId = null;
                 UI.setTool("select");
                 UI.renderInspector();
                 Renderer.requestRender();
-                UI.showToast(note.visibleToPlayers ? "Placed player-visible text box" : "Placed DM-only text box");
+                UI.showToast(EffectsManager.hasLink(note)
+                  ? "Placed DM-only hyperlink label"
+                  : (note.visibleToPlayers ? "Placed player-visible text label" : "Placed DM-only text label"));
               }
             });
             e.preventDefault();
@@ -19587,6 +20326,14 @@
               State.selectedAnnotationId = hitNote.id;
               State.selectedEffectId = null;
               State.selectedPropId = null;
+              if (e.altKey) {
+                EffectsManager.hideLinkTooltip();
+                UI.renderInspector();
+                Renderer.requestRender();
+                EffectsManager.promptEditAnnotation(hitNote);
+                e.preventDefault();
+                return;
+              }
               State.effectDrag = {
                 active: true,
                 kind: "note",
@@ -19595,7 +20342,8 @@
                 grabOffsetY: w.y - hitNote.y,
                 origX: hitNote.x,
                 origY: hitNote.y,
-                moved: false
+                moved: false,
+                allowLinkClick: !e.shiftKey && !e.altKey
               };
               viewportEl.setPointerCapture(e.pointerId);
               Viewport.updateCursor();
@@ -19680,6 +20428,10 @@
                 Renderer.requestRender();
               }
             } else {
+              if (EffectsManager.tryHandleDmLinkClick(w, e)) {
+                e.preventDefault();
+                return;
+              }
               const baseIds = e.shiftKey ? [...SelectionManager.getIds("fog")] : [];
               if (!e.shiftKey) SelectionManager.clear("fog");
               const mq = State.multiSelect.marquee;
@@ -19833,6 +20585,10 @@
                 Renderer.requestRender();
               }
             } else {
+              if (EffectsManager.tryHandleDmLinkClick(w, e)) {
+                e.preventDefault();
+                return;
+              }
               const baseIds = e.shiftKey ? [...SelectionManager.getIds("walls")] : [];
               if (!e.shiftKey) SelectionManager.clear("walls");
               const mq = State.multiSelect.marquee;
@@ -19991,6 +20747,10 @@
               Renderer.requestRender();
               e.preventDefault();
             } else if (isDM) {
+              if (EffectsManager.tryHandleDmLinkClick(w, e)) {
+                e.preventDefault();
+                return;
+              }
               // Drag marquee box on empty map space to multi-select tokens
               const baseIds = e.shiftKey ? [...SelectionManager.getIds("tokens")] : [];
               if (!e.shiftKey) SelectionManager.clear("tokens");
@@ -20023,6 +20783,11 @@
               viewportEl.setPointerCapture(e.pointerId);
               Viewport.updateCursor();
               e.preventDefault();
+            }
+          } else if (e.button === 0 && State.viewMode === "dm" && State.activeTool === "select") {
+            if (EffectsManager.tryHandleDmLinkClick(w, e)) {
+              e.preventDefault();
+              return;
             }
           }
         });
@@ -20200,11 +20965,20 @@
               ? EffectsManager.getAnnotationById(State.effectDrag.id)
               : EffectsManager.getEffectById(State.effectDrag.id);
             if (item) {
-              if (Math.hypot(pt.x - State.effectDrag.origX, pt.y - State.effectDrag.origY) > 1) {
-                State.effectDrag.moved = true;
+              const distScreen = Math.hypot(rawX - State.effectDrag.origX, rawY - State.effectDrag.origY) * State.camera.zoom;
+              if (State.effectDrag.kind === "note") {
+                if (distScreen >= 5) {
+                  State.effectDrag.moved = true;
+                  item.x = pt.x;
+                  item.y = pt.y;
+                }
+              } else {
+                if (Math.hypot(pt.x - State.effectDrag.origX, pt.y - State.effectDrag.origY) > 1) {
+                  State.effectDrag.moved = true;
+                }
+                item.x = pt.x;
+                item.y = pt.y;
               }
-              item.x = pt.x;
-              item.y = pt.y;
             }
           } else if (AoEManager.moving) {
             const w = Coords.screenToWorld(sx, sy);
@@ -20262,6 +21036,18 @@
               }
               FogEngine.markDirty(true);
             }
+          } else if (State.viewMode === "dm" && State.activeTool === "select" && e.pointerType !== "touch") {
+            const w = Coords.screenToWorld(sx, sy);
+            const hitNote = EffectsManager.hitTestAnnotation(w.x, w.y);
+            const blockedByToken = State.activeLayer === "tokens" && Boolean(TokenManager.hitTest(w.x, w.y));
+            const blockedByLight = State.activeLayer === "fog" && Boolean(LightManager.hitTest(w.x, w.y));
+            if (hitNote && EffectsManager.hasLink(hitNote) && !blockedByToken && !blockedByLight) {
+              EffectsManager.updateLinkTooltip(hitNote, e.clientX, e.clientY);
+            } else {
+              EffectsManager.hideLinkTooltip();
+            }
+          } else {
+            EffectsManager.hideLinkTooltip();
           }
 
           Viewport.refreshPointerCoords(sx, sy);
@@ -20527,6 +21313,9 @@
                   }
                   EffectsManager.syncChange();
                 }
+              } else if (!cancelled && ed.kind === "note" && ed.allowLinkClick && State.viewMode === "dm" && EffectsManager.hasLink(item)) {
+                EffectsManager.hideLinkTooltip();
+                EffectsManager.activateAnnotationLink(item);
               }
             }
             Renderer.requestRender();
@@ -20659,6 +21448,7 @@
 
         viewportEl.addEventListener("pointerleave", () => {
           State.pointer.inside = false;
+          EffectsManager.hideLinkTooltip();
           UI.updateCoordHUD();
           Renderer.requestRender();
         });
@@ -21423,6 +22213,7 @@
           if (State.viewMode === "player") {
             State.selectedObstacleId = null;
             State.selectedLightId = null;
+            if (typeof EffectsManager !== "undefined") EffectsManager.hideLinkTooltip();
             if (!["select", "tap-path", "pan", "ruler", "ping", "aoe", "terrain", "annotate", "draw"].includes(State.activeTool)) {
               this.setTool("select");
             }
@@ -24935,18 +25726,59 @@
 
             const selNoteHtml = selNote ? (() => {
               const safeCol = sanitizeColor(selNote.color, "#f7ca78");
+              const selLinkType = EffectsManager.sanitizeLinkType(selNote.linkType);
+              const selHasLink = EffectsManager.hasLink(selNote);
+              const lfm = typeof LocalFolderManager !== "undefined" ? LocalFolderManager : null;
+              const folderFiles = (lfm && lfm.handle && lfm.permission === "granted") ? lfm.files : [];
+              const normTarget = lfm && selLinkType === "scene" ? lfm.normalizeRelPath(selNote.linkTarget || "") : "";
               return `
-                <div class="card" style="border-color:rgba(217,155,56,0.58);">
+                <div class="card" style="border-color:${selHasLink ? "rgba(168,85,247,0.68)" : "rgba(217,155,56,0.58)"};">
                   <div class="card-title">
-                    <span>Selected Text Box</span>
+                    <span>Selected Text Label</span>
                     <div style="display:flex; align-items:center; gap:5px;">
-                      <span class="badge-pill" style="background:${selNote.visibleToPlayers ? "rgba(63,185,124,0.2)" : "rgba(168,85,247,0.22)"}; color:${selNote.visibleToPlayers ? "#6fe3a8" : "#d8b4fe"};">${selNote.visibleToPlayers ? "👁 Players" : "👻 DM Only"}</span>
-                      <button class="btn btn-xs" id="btn-deselect-note" style="height:20px; padding:0 6px; flex:0 0 auto;" title="Deselect (Esc)" aria-label="Deselect text box">✕</button>
+                      <span class="badge-pill" style="background:${selNote.visibleToPlayers ? "rgba(63,185,124,0.2)" : "rgba(168,85,247,0.22)"}; color:${selNote.visibleToPlayers ? "#6fe3a8" : "#d8b4fe"};">${selHasLink ? (selLinkType === "scene" ? "🗺 DM·JSON" : "🔗 DM·URL") : (selNote.visibleToPlayers ? "👁 Players" : "👻 DM Only")}</span>
+                      <button class="btn btn-xs" id="btn-deselect-note" style="height:20px; padding:0 6px; flex:0 0 auto;" title="Deselect (Esc)" aria-label="Deselect text label">✕</button>
                     </div>
                   </div>
+                  ${selHasLink ? `
+                    <button class="btn btn-primary" id="btn-note-open-link" style="width:100%;">
+                      ${selLinkType === "scene" ? `🗺 Open / Switch Scene: ${escapeHtml(selNote.linkTarget)}` : `🔗 Open URL in New Tab`}
+                    </button>
+                  ` : ""}
                   <div>
-                    <label class="field-label" for="txt-note-body">Annotation Text (Multi-line)</label>
-                    <textarea class="chat-textarea" id="txt-note-body" style="min-height:64px; max-height:130px;" maxlength="260" placeholder="Enter note visible on map…">${escapeHtml(selNote.text)}</textarea>
+                    <label class="field-label" for="txt-note-body">Label Text (Multi-line)</label>
+                    <textarea class="chat-textarea" id="txt-note-body" style="min-height:60px; max-height:130px;" maxlength="260" placeholder="Enter label text…">${escapeHtml(selNote.text)}</textarea>
+                  </div>
+                  <div style="display:flex; flex-direction:column; gap:6px; padding:7px 8px; border-radius:7px; background:rgba(124,58,237,0.09); border:1px solid rgba(168,85,247,0.3);">
+                    <div>
+                      <label class="field-label" for="sel-note-link-type">DM Hyperlink</label>
+                      <select class="select-input" id="sel-note-link-type">
+                        <option value="none" ${selLinkType === "none" ? "selected" : ""}>Normal Text (No Link)</option>
+                        <option value="url" ${selLinkType === "url" ? "selected" : ""}>🔗 Web URL (https://…)</option>
+                        <option value="scene" ${selLinkType === "scene" ? "selected" : ""}>🗺 Local .json Scene</option>
+                      </select>
+                    </div>
+                    ${selLinkType === "url" ? `
+                      <div>
+                        <label class="field-label" for="inp-note-link-target">Target URL</label>
+                        <input type="url" class="text-input" id="inp-note-link-target" maxlength="512" placeholder="https://www.dndbeyond.com/…" value="${escapeHtml(selNote.linkTarget || "")}" />
+                      </div>
+                    ` : ""}
+                    ${selLinkType === "scene" ? `
+                      ${folderFiles.length > 0 ? `
+                        <div>
+                          <label class="field-label" for="sel-note-folder-file">Pick .json from "${escapeHtml(lfm.folderName)}"</label>
+                          <select class="select-input" id="sel-note-folder-file">
+                            <option value="">— Select .json file —</option>
+                            ${folderFiles.map(f => `<option value="${escapeHtml(f)}" ${f === normTarget ? "selected" : ""}>${escapeHtml(f)}</option>`).join("")}
+                          </select>
+                        </div>
+                      ` : ""}
+                      <div>
+                        <label class="field-label" for="inp-note-link-target">Relative .json Path</label>
+                        <input type="text" class="text-input" id="inp-note-link-target" maxlength="512" placeholder="e.g. tavern.json or dungeons/crypt.json" value="${escapeHtml(selNote.linkTarget || "")}" />
+                      </div>
+                    ` : ""}
                   </div>
                   <div class="field-grid-2">
                     <div>
@@ -24980,15 +25812,15 @@
                       <input type="color" class="color-picker" id="inp-note-color" value="${safeCol}" aria-label="Custom text box color" />
                     </div>
                   </div>
-                  <label class="toggle-row">
-                    <span>👁 Visible to Players</span>
-                    <input type="checkbox" id="chk-note-players" ${selNote.visibleToPlayers ? "checked" : ""} />
+                  <label class="toggle-row" title="${selLinkType !== "none" ? "Hyperlinked labels are always DM-only" : "Show or hide this label in Player View"}">
+                    <span>👁 Visible to Players ${selLinkType !== "none" ? "(Locked DM-only)" : ""}</span>
+                    <input type="checkbox" id="chk-note-players" ${selNote.visibleToPlayers ? "checked" : ""} ${selLinkType !== "none" ? "disabled" : ""} />
                   </label>
                   <label class="toggle-row" title="Show this text box in Player View even in unexplored Fog of War (useful for map titles &amp; compasses)">
                     <span>Show Through Fog of War</span>
-                    <input type="checkbox" id="chk-note-fog" ${selNote.showThroughFog ? "checked" : ""} />
+                    <input type="checkbox" id="chk-note-fog" ${selNote.showThroughFog ? "checked" : ""} ${selLinkType !== "none" ? "disabled" : ""} />
                   </label>
-                  <button class="btn btn-danger" id="btn-note-delete">Delete Text Box (Del)</button>
+                  <button class="btn btn-danger" id="btn-note-delete">Delete Text Label (Del)</button>
                 </div>
               `;
             })() : "";
@@ -25014,19 +25846,62 @@
             const notesListHtml = State.annotations.length > 0 ? State.annotations.map((n) => {
               const firstLine = String(n.text || "Note").split(/\r?\n/)[0];
               const safeCol = sanitizeColor(n.color, "#f7ca78");
+              const hasLink = EffectsManager.hasLink(n);
+              const linkIcon = hasLink ? (n.linkType === "scene" ? "🗺 " : "🔗 ") : "";
               return `
                 <div class="obs-row ${State.selectedAnnotationId === n.id ? "selected" : ""}" data-select-note="${escapeHtml(n.id)}">
                   <div style="display:flex; align-items:center; gap:6px; min-width:0;">
                     <span style="width:10px; height:10px; border-radius:2px; background:${safeCol}; flex:0 0 10px;"></span>
-                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;">${escapeHtml(firstLine)}</span>
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;" title="${hasLink ? escapeHtml(n.linkTarget) : escapeHtml(firstLine)}">${linkIcon}${escapeHtml(firstLine)}</span>
                   </div>
                   <div style="display:flex; gap:3px;">
-                    <button class="btn btn-xs" style="flex:0 0 auto; padding:0 6px; ${!n.visibleToPlayers ? "border-color:#a855f7; color:#d8b4fe;" : ""}" data-toggle-note-vis="${escapeHtml(n.id)}" title="${n.visibleToPlayers ? "Visible to players — click to make DM-only" : "DM-only — click to reveal to players"}">${n.visibleToPlayers ? "👁" : "👻"}</button>
-                    <button class="btn btn-xs btn-danger" style="flex:0 0 auto; padding:0 6px;" data-del-note="${escapeHtml(n.id)}" aria-label="Delete text box">✕</button>
+                    ${hasLink ? `<button class="btn btn-xs btn-blue" style="flex:0 0 auto; padding:0 6px;" data-open-note-link="${escapeHtml(n.id)}" title="${n.linkType === "scene" ? `Open / switch scene: ${escapeHtml(n.linkTarget)}` : `Open URL: ${escapeHtml(n.linkTarget)}`}">↗</button>` : ""}
+                    <button class="btn btn-xs" style="flex:0 0 auto; padding:0 6px;" data-edit-note="${escapeHtml(n.id)}" title="Edit text label">✎</button>
+                    <button class="btn btn-xs" style="flex:0 0 auto; padding:0 6px; ${!n.visibleToPlayers ? "border-color:#a855f7; color:#d8b4fe;" : ""}" data-toggle-note-vis="${escapeHtml(n.id)}" title="${hasLink ? "Hyperlinked labels are always DM-only" : (n.visibleToPlayers ? "Visible to players — click to make DM-only" : "DM-only — click to reveal to players")}" ${hasLink ? "disabled" : ""}>${n.visibleToPlayers ? "👁" : "👻"}</button>
+                    <button class="btn btn-xs btn-danger" style="flex:0 0 auto; padding:0 6px;" data-del-note="${escapeHtml(n.id)}" aria-label="Delete text label">✕</button>
                   </div>
                 </div>
               `;
-            }).join("") : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">No map text boxes placed yet.</div>`;
+            }).join("") : `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">No map text labels placed yet.</div>`;
+
+            const lfm = typeof LocalFolderManager !== "undefined" ? LocalFolderManager : null;
+            const localFolderBarHtml = (() => {
+              if (!lfm || !lfm.isSupported()) {
+                return `<div style="font-size:11px; color:var(--text-muted); padding:6px 8px; border-radius:6px; background:rgba(255,255,255,0.03); border:1px solid var(--border);">📁 Local folder mount requires Chrome/Edge/Brave — clicking a <code>.json</code> label will open a file picker instead.</div>`;
+              }
+              if (lfm.handle && lfm.permission === "granted") {
+                return `
+                  <div style="display:flex; flex-direction:column; gap:5px; padding:7px 8px; border-radius:7px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.32);">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                      <span style="font-size:11.5px; font-weight:600; color:#bae6fd; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(lfm.folderName)}">📁 ${escapeHtml(lfm.folderName)}</span>
+                      <span style="font-family:var(--font-mono); font-size:10.5px; color:var(--text-muted); flex:0 0 auto;">${lfm.files.length} .json</span>
+                    </div>
+                    <div class="btn-row" style="gap:4px;">
+                      <button class="btn btn-xs" id="btn-lfm-rescan">↻ Refresh</button>
+                      <button class="btn btn-xs btn-blue" id="btn-lfm-pick">Change</button>
+                      <button class="btn btn-xs btn-danger" id="btn-lfm-unlink" style="flex:0 0 auto; padding:0 7px;" title="Unlink folder">✕</button>
+                    </div>
+                  </div>
+                `;
+              }
+              if (lfm.handle && lfm.permission === "prompt") {
+                return `
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 8px; border-radius:7px; background:rgba(251,191,36,0.09); border:1px solid rgba(251,191,36,0.35);">
+                    <span style="font-size:11px; color:#fde68a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📁 ${escapeHtml(lfm.folderName)} (reconnect)</span>
+                    <div style="display:flex; gap:4px; flex:0 0 auto;">
+                      <button class="btn btn-xs btn-primary" id="btn-lfm-reconnect">🔓 Reconnect</button>
+                      <button class="btn btn-xs btn-danger" id="btn-lfm-unlink" style="padding:0 6px;" title="Unlink">✕</button>
+                    </div>
+                  </div>
+                `;
+              }
+              return `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 8px; border-radius:7px; background:rgba(255,255,255,0.03); border:1px solid var(--border);">
+                  <span style="font-size:11px; color:var(--text-muted);">📁 Local Maps Folder (for .json links)</span>
+                  <button class="btn btn-xs btn-blue" id="btn-lfm-pick" style="flex:0 0 auto;">Link Folder</button>
+                </div>
+              `;
+            })();
 
             body.innerHTML = `
               ${selNoteHtml}
@@ -25097,9 +25972,10 @@
 
               <div class="card">
                 <div class="card-title">
-                  <span>Map Text Boxes &amp; Annotations</span>
+                  <span>DM Labels &amp; Map Text Boxes</span>
                   <span style="font-family:var(--font-mono); font-size:10.5px;">${State.annotations.length} placed</span>
                 </div>
+                ${localFolderBarHtml}
                 <div class="field-grid-2">
                   <div>
                     <label class="field-label" for="sel-new-note-style">Default Style</label>
@@ -25119,18 +25995,21 @@
                   <input type="checkbox" id="chk-new-note-players" ${EffectsManager.nextNoteVisibleToPlayers ? "checked" : ""} />
                 </label>
                 <div class="btn-row">
-                  <button class="btn ${State.activeTool === "place-note" ? "btn-primary" : "btn-blue"}" id="btn-tool-place-note">
-                    ${State.activeTool === "place-note" ? "Click Map to Add Note…" : "+ Place Text Box"}
+                  <button class="btn ${State.activeTool === "place-note" && EffectsManager._nextPlaceDmOnly ? "btn-primary" : ""}" id="btn-tool-place-dm-label" style="${!(State.activeTool === "place-note" && EffectsManager._nextPlaceDmOnly) ? "border-color:rgba(168,85,247,0.55); color:#e9d5ff; background:rgba(124,58,237,0.18);" : ""}" title="Click map to place a DM-only text or hyperlink label">
+                    ${State.activeTool === "place-note" && EffectsManager._nextPlaceDmOnly ? "Click Map…" : "👻 + DM Label"}
                   </button>
-                  <button class="btn" id="btn-quick-add-note" style="flex:0 0 auto;" title="Add a text box at the center of your current view">+ Center</button>
+                  <button class="btn ${State.activeTool === "place-note" && !EffectsManager._nextPlaceDmOnly ? "btn-primary" : "btn-blue"}" id="btn-tool-place-note">
+                    ${State.activeTool === "place-note" && !EffectsManager._nextPlaceDmOnly ? "Click Map…" : "+ Text Box"}
+                  </button>
+                  <button class="btn" id="btn-quick-add-note" style="flex:0 0 auto;" title="Add a DM label at the center of your current view">+ Center</button>
                 </div>
                 <div style="font-size:11px; color:var(--text-muted); line-height:1.35;">
-                  Drag text boxes on the map to reposition · <strong>Double-click</strong> any text box to quick-edit.
+                  Click any hyperlinked DM label from <strong>any layer</strong> to open · Drag to move · <strong>Alt+Click</strong> or <strong>✎</strong> to edit.
                 </div>
-                <div class="token-list" style="max-height:150px;">
+                <div class="token-list" style="max-height:160px;">
                   ${notesListHtml}
                 </div>
-                ${State.annotations.length > 0 ? `<button class="btn btn-xs btn-danger" id="btn-clear-all-notes">Clear All Text Boxes</button>` : ""}
+                ${State.annotations.length > 0 ? `<button class="btn btn-xs btn-danger" id="btn-clear-all-notes">Clear All Text Labels</button>` : ""}
               </div>
             `;
 
@@ -25266,7 +26145,13 @@
               document.getElementById("btn-fx-delete")?.addEventListener("click", () => EffectsManager.deleteEffect(selFx.id));
             }
 
-            // Bind Text Boxes / Annotations creation & list controls
+            // Bind Local Maps Folder (Option B) controls
+            document.getElementById("btn-lfm-pick")?.addEventListener("click", () => LocalFolderManager.pickFolder());
+            document.getElementById("btn-lfm-reconnect")?.addEventListener("click", () => LocalFolderManager.reconnectFolder());
+            document.getElementById("btn-lfm-rescan")?.addEventListener("click", () => LocalFolderManager.rescanFolder());
+            document.getElementById("btn-lfm-unlink")?.addEventListener("click", () => LocalFolderManager.unlinkFolder());
+
+            // Bind Text Boxes / DM Labels creation & list controls
             document.getElementById("sel-new-note-style")?.addEventListener("change", (e) => {
               EffectsManager.nextNoteStyle = e.target.value;
             });
@@ -25276,28 +26161,45 @@
             document.getElementById("chk-new-note-players")?.addEventListener("change", (e) => {
               EffectsManager.nextNoteVisibleToPlayers = e.target.checked;
             });
+            document.getElementById("btn-tool-place-dm-label")?.addEventListener("click", () => {
+              const turningOff = State.activeTool === "place-note" && EffectsManager._nextPlaceDmOnly;
+              EffectsManager._nextPlaceDmOnly = !turningOff;
+              this.setTool(turningOff ? "select" : "place-note");
+              this.renderInspector();
+            });
             document.getElementById("btn-tool-place-note")?.addEventListener("click", () => {
-              this.setTool(State.activeTool === "place-note" ? "select" : "place-note");
+              const turningOff = State.activeTool === "place-note" && !EffectsManager._nextPlaceDmOnly;
+              EffectsManager._nextPlaceDmOnly = false;
+              this.setTool(turningOff ? "select" : "place-note");
               this.renderInspector();
             });
             document.getElementById("btn-quick-add-note")?.addEventListener("click", () => {
               const centerW = Coords.screenToWorld(Viewport.width / 2, Viewport.height / 2);
               const pt = Coords.isSnapEnabled() ? Coords.snapToHalfGrid(centerW.x, centerW.y, true) : centerW;
-              UI.openPromptModal({
-                title: "Add Map Text Box",
-                label: "Text (visible to players · use \\n for new line)",
-                value: "",
-                placeholder: "e.g. Ancient Altar — Read Inscription",
-                maxLength: 260,
-                confirmText: "Add Note",
-                onConfirm: (val) => {
-                  const clean = String(val || "").replace(/\s*\\n\s*/g, "\n").trim();
-                  if (!clean) return;
-                  const note = EffectsManager.createAnnotation({ x: pt.x, y: pt.y, text: clean });
+              EffectsManager.openNoteEditorModal({
+                title: "Add DM-Only Text / Hyperlink Label",
+                isNew: true,
+                defaultDmOnly: true,
+                onSave: (res) => {
+                  const note = EffectsManager.createAnnotation({
+                    x: pt.x,
+                    y: pt.y,
+                    text: res.text,
+                    fontFamily: res.fontFamily,
+                    fontSize: res.fontSize,
+                    style: res.style,
+                    color: res.color,
+                    visibleToPlayers: res.visibleToPlayers,
+                    linkType: res.linkType,
+                    linkTarget: res.linkTarget
+                  });
                   State.selectedAnnotationId = note.id;
                   State.selectedEffectId = null;
                   this.renderInspector();
                   Renderer.requestRender();
+                  UI.showToast(EffectsManager.hasLink(note)
+                    ? "Placed DM-only hyperlink label"
+                    : (note.visibleToPlayers ? "Placed player-visible text label" : "Placed DM-only text label"));
                 }
               });
             });
@@ -25313,11 +26215,25 @@
                 Renderer.requestRender();
               });
             });
+            document.querySelectorAll("[data-open-note-link]").forEach((btn) => {
+              btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                const note = EffectsManager.getAnnotationById(btn.dataset.openNoteLink);
+                if (note) EffectsManager.activateAnnotationLink(note);
+              });
+            });
+            document.querySelectorAll("[data-edit-note]").forEach((btn) => {
+              btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                const note = EffectsManager.getAnnotationById(btn.dataset.editNote);
+                if (note) EffectsManager.promptEditAnnotation(note);
+              });
+            });
             document.querySelectorAll("[data-toggle-note-vis]").forEach((btn) => {
               btn.addEventListener("click", (e) => {
                 e.stopPropagation();
                 const note = EffectsManager.getAnnotationById(btn.dataset.toggleNoteVis);
-                if (note) {
+                if (note && !EffectsManager.hasLink(note)) {
                   note.visibleToPlayers = !note.visibleToPlayers;
                   EffectsManager.syncChange({ renderInspector: true });
                 }
@@ -25333,26 +26249,61 @@
               const prev = State.annotations.map(n => ({ ...n }));
               State.annotations = [];
               State.selectedAnnotationId = null;
+              EffectsManager.hideLinkTooltip();
               if (typeof UndoManager !== "undefined" && prev.length > 0) {
-                UndoManager.push("Clear Text Boxes", () => {
+                UndoManager.push("Clear Text Labels", () => {
                   State.annotations = prev.map(n => ({ ...n }));
                   EffectsManager.syncChange({ renderInspector: true });
                 });
               }
               EffectsManager.syncChange({ renderInspector: true });
-              UI.showToast("Cleared all map text boxes");
+              UI.showToast("Cleared all map text labels");
             });
 
-            // Bind Selected Text Box editor
+            // Bind Selected Text Label editor
             if (selNote) {
               document.getElementById("btn-deselect-note")?.addEventListener("click", () => {
                 State.selectedAnnotationId = null;
                 this.renderInspector();
                 Renderer.requestRender();
               });
+              document.getElementById("btn-note-open-link")?.addEventListener("click", () => {
+                EffectsManager.activateAnnotationLink(selNote);
+              });
               document.getElementById("txt-note-body")?.addEventListener("input", (e) => {
                 selNote.text = e.target.value.slice(0, 260);
                 EffectsManager.syncChange();
+              });
+              document.getElementById("sel-note-link-type")?.addEventListener("change", (e) => {
+                const nextType = EffectsManager.sanitizeLinkType(e.target.value);
+                selNote.linkType = nextType;
+                if (nextType === "none") {
+                  selNote.linkTarget = "";
+                } else {
+                  selNote.visibleToPlayers = false;
+                  selNote.linkTarget = EffectsManager.sanitizeLinkTarget(nextType, selNote.linkTarget);
+                }
+                EffectsManager.syncChange({ renderInspector: true });
+              });
+              document.getElementById("sel-note-folder-file")?.addEventListener("change", (e) => {
+                const picked = e.target.value;
+                if (picked) {
+                  selNote.linkType = "scene";
+                  selNote.linkTarget = LocalFolderManager.normalizeRelPath(picked);
+                  selNote.visibleToPlayers = false;
+                  EffectsManager.syncChange({ renderInspector: true });
+                }
+              });
+              document.getElementById("inp-note-link-target")?.addEventListener("change", (e) => {
+                const lt = EffectsManager.sanitizeLinkType(selNote.linkType);
+                const val = EffectsManager.sanitizeLinkTarget(lt, e.target.value);
+                if (lt === "url" && e.target.value.trim() && !val) {
+                  UI.showToast("Please enter a valid http(s) URL");
+                  return;
+                }
+                selNote.linkTarget = val;
+                if (val) selNote.visibleToPlayers = false;
+                EffectsManager.syncChange({ renderInspector: true });
               });
               document.getElementById("sel-note-font")?.addEventListener("change", (e) => {
                 selNote.fontFamily = EffectsManager.FONT_FAMILIES[e.target.value] ? e.target.value : "sans";
@@ -25383,9 +26334,13 @@
                 EffectsManager.syncChange();
               });
               document.getElementById("chk-note-players")?.addEventListener("change", (e) => {
+                if (EffectsManager.hasLink(selNote)) {
+                  e.target.checked = false;
+                  return;
+                }
                 selNote.visibleToPlayers = e.target.checked;
                 EffectsManager.syncChange({ renderInspector: true });
-                UI.showToast(selNote.visibleToPlayers ? "Text box visible to players" : "Text box hidden (DM-only)");
+                UI.showToast(selNote.visibleToPlayers ? "Text label visible to players" : "Text label hidden (DM-only)");
               });
               document.getElementById("chk-note-fog")?.addEventListener("change", (e) => {
                 selNote.showThroughFog = e.target.checked;
@@ -26184,6 +27139,7 @@
           UI.syncTopbarLighting();
           UI.updateQuickStartStrip();
           State.hasUnsavedChanges = false;
+          if (typeof LocalFolderManager !== "undefined") LocalFolderManager.restoreSavedHandle();
         }
         const previewBadge = document.getElementById("preview-env-badge");
         if (previewBadge) {
