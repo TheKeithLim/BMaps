@@ -7864,16 +7864,42 @@
         },
 
         tryHandleDmLinkClick(w, e) {
-          if (State.viewMode !== "dm" || e.shiftKey) return false;
+          if (State.viewMode !== "dm") return false;
           const hitNote = this.hitTestAnnotation(w.x, w.y);
-          if (!hitNote || !this.hasLink(hitNote)) return false;
+          if (!hitNote) return false;
+          if (typeof SelectionManager !== "undefined") SelectionManager.clear();
+          State.selectedAnnotationId = hitNote.id;
+          State.selectedEffectId = null;
+          State.selectedPropId = null;
           this.hideLinkTooltip();
           if (e.altKey) {
-            State.selectedAnnotationId = hitNote.id;
+            UI.renderInspector();
+            Renderer.requestRender();
             this.promptEditAnnotation(hitNote);
             return true;
           }
-          return this.activateAnnotationLink(hitNote);
+          if (this.hasLink(hitNote) && !e.shiftKey) {
+            UI.renderInspector();
+            Renderer.requestRender();
+            return this.activateAnnotationLink(hitNote);
+          }
+          // Normal text box/label (or Shift+Click on a linked label): select & allow drag/Delete from any layer
+          State.effectDrag = {
+            active: true,
+            kind: "note",
+            id: hitNote.id,
+            grabOffsetX: w.x - hitNote.x,
+            grabOffsetY: w.y - hitNote.y,
+            origX: hitNote.x,
+            origY: hitNote.y,
+            moved: false,
+            allowLinkClick: false
+          };
+          try { viewportEl.setPointerCapture(e.pointerId); } catch (_) {}
+          Viewport.updateCursor();
+          UI.renderInspector();
+          Renderer.requestRender();
+          return true;
         },
 
         hideLinkTooltip() {
@@ -7899,18 +7925,18 @@
           if (changed) Viewport.updateCursor();
 
           let title = "";
-          let hint = "Click to open · Alt+Click to edit";
+          let hint = "Click to open · Shift+Click to select · Alt+Click to edit";
           if (note.linkType === "url") {
             title = `🔗 ${note.linkTarget}`;
-            hint = "Click to open in new tab · Alt+Click to edit";
+            hint = "Click to open · Shift+Click to select (Del) · Alt+Click to edit";
           } else {
             const existing = typeof SceneManager !== "undefined" ? SceneManager.findSceneBySourcePath(note.linkTarget) : null;
             if (existing) {
               title = `🗺 Switch to "${existing.name}" (${note.linkTarget})`;
-              hint = "Scene already open · Click to switch tab · Alt+Click to edit";
+              hint = "Already open · Click to switch · Shift+Click to select (Del)";
             } else {
               title = `🗺 Open scene: ${note.linkTarget}`;
-              hint = "Click to open in new prep scene tab · Alt+Click to edit";
+              hint = "Click to open · Shift+Click to select (Del) · Alt+Click to edit";
             }
           }
           tip.innerHTML = `<div class="clt-title">${escapeHtml(title)}</div><div class="clt-hint">${escapeHtml(hint)}</div>`;
@@ -9012,6 +9038,7 @@
           }
           State.multiSelect.layer = unique.length > 0 ? layer : null;
           State.multiSelect.ids = unique;
+          if (unique.length > 0) State.selectedAnnotationId = null;
           this.setPrimaryId(layer, unique.length > 0 ? unique[0] : null);
         },
 
@@ -17517,7 +17544,7 @@
             }
 
             const m = EffectsManager.measureAnnotationBox(ctx, note, isPlayerPOV);
-            const isSel = onEffectsLayer && State.selectedAnnotationId === note.id;
+            const isSel = !isPlayerPOV && State.selectedAnnotationId === note.id;
             const isHoveredLink = !isPlayerPOV && m.showLink && State.hoveredLinkAnnotationId === note.id;
             const halfW = m.boxW / 2;
             const halfH = m.boxH / 2;
@@ -19870,6 +19897,10 @@
         });
 
         viewportEl.addEventListener("pointerdown", (e) => {
+          const actEl = document.activeElement;
+          if (actEl && actEl !== document.body && ["INPUT", "TEXTAREA", "SELECT"].includes(actEl.tagName)) {
+            actEl.blur();
+          }
           const rect = viewportEl.getBoundingClientRect();
           const sx = e.clientX - rect.left;
           const sy = e.clientY - rect.top;
@@ -20114,6 +20145,7 @@
           if (e.button === 0 && State.activeTool === "annotate") {
             const hitNote = EffectsManager.hitTestAnnotation(w.x, w.y);
             if (hitNote && (State.viewMode === "dm" || hitNote.author === "player")) {
+              if (State.viewMode === "dm") SelectionManager.clear();
               State.selectedAnnotationId = hitNote.id;
               State.effectDrag = {
                 active: true,
@@ -20751,6 +20783,7 @@
                 e.preventDefault();
                 return;
               }
+              State.selectedAnnotationId = null;
               // Drag marquee box on empty map space to multi-select tokens
               const baseIds = e.shiftKey ? [...SelectionManager.getIds("tokens")] : [];
               if (!e.shiftKey) SelectionManager.clear("tokens");
@@ -20788,6 +20821,10 @@
             if (EffectsManager.tryHandleDmLinkClick(w, e)) {
               e.preventDefault();
               return;
+            }
+            if (State.selectedAnnotationId) {
+              State.selectedAnnotationId = null;
+              Renderer.requestRender();
             }
           }
         });
@@ -21815,7 +21852,7 @@
               Renderer.requestRender();
             } else if (State.activeTool !== "select") {
               UI.setTool("select");
-            } else if (State.activeLayer === "effects" && (State.selectedEffectId || State.selectedAnnotationId || State.selectedPropId)) {
+            } else if (State.selectedAnnotationId || (State.activeLayer === "effects" && (State.selectedEffectId || State.selectedPropId))) {
               EffectsManager.clearSelection();
               UI.renderInspector();
               Renderer.requestRender();
@@ -21843,12 +21880,12 @@
                 UI.showToast("Removed annotation");
               }
             }
-          } else if (State.viewMode === "dm" && (e.key === "Delete" || e.key === "Backspace") && State.activeLayer === "effects" && (State.selectedEffectId || State.selectedAnnotationId || State.selectedPropId)) {
+          } else if (State.viewMode === "dm" && (e.key === "Delete" || e.key === "Backspace") && (State.selectedAnnotationId || (State.activeLayer === "effects" && (State.selectedEffectId || State.selectedPropId)))) {
             e.preventDefault();
             if (State.selectedAnnotationId) EffectsManager.deleteAnnotation(State.selectedAnnotationId);
             else if (State.selectedPropId) PropManager.deleteProp(State.selectedPropId);
             else if (State.selectedEffectId) EffectsManager.deleteEffect(State.selectedEffectId);
-          } else if (State.viewMode === "dm" && State.activeTool === "select" && State.activeLayer === "effects" && (State.selectedEffectId || State.selectedAnnotationId || State.selectedPropId) && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+          } else if (State.viewMode === "dm" && (State.activeTool === "select" || State.activeTool === "annotate") && (State.selectedAnnotationId || (State.activeLayer === "effects" && (State.selectedEffectId || State.selectedPropId))) && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
             e.preventDefault();
             const s = State.grid.cellSize || 70;
             const step = e.shiftKey ? 2 : (Coords.isSnapEnabled() ? s * 0.5 : 5);
@@ -26004,7 +26041,7 @@
                   <button class="btn" id="btn-quick-add-note" style="flex:0 0 auto;" title="Add a DM label at the center of your current view">+ Center</button>
                 </div>
                 <div style="font-size:11px; color:var(--text-muted); line-height:1.35;">
-                  Click any hyperlinked DM label from <strong>any layer</strong> to open · Drag to move · <strong>Alt+Click</strong> or <strong>✎</strong> to edit.
+                  Click any label from <strong>any layer</strong> to select (or open link) · <strong>Shift+Click</strong> a link to select · Press <strong>Del</strong> to remove · <strong>Alt+Click</strong> or <strong>✎</strong> to edit.
                 </div>
                 <div class="token-list" style="max-height:160px;">
                   ${notesListHtml}
