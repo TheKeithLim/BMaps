@@ -351,6 +351,16 @@
       overflow-y: auto;
       overflow-x: hidden;
       scrollbar-width: none;
+      /* Scroll cue: a glow appears at the top/bottom edge only while more tools are hidden in that direction */
+      background:
+        linear-gradient(var(--bg-panel) 30%, rgba(26,29,36,0)) center top,
+        linear-gradient(rgba(26,29,36,0), var(--bg-panel) 70%) center bottom,
+        radial-gradient(farthest-side at 50% 0, rgba(150,170,220,.6), rgba(0,0,0,0)) center top,
+        radial-gradient(farthest-side at 50% 100%, rgba(150,170,220,.6), rgba(0,0,0,0)) center bottom;
+      background-color: var(--bg-panel);
+      background-repeat: no-repeat;
+      background-size: 100% 40px, 100% 40px, 100% 18px, 100% 18px;
+      background-attachment: local, local, scroll, scroll;
     }
     .leftbar::-webkit-scrollbar { display: none; }
 
@@ -2045,124 +2055,6 @@
     .fog-tool-btn.active-hide { background: rgba(164, 120, 240, 0.22); border-color: #a478f0; color: #d5baff; }
     .fog-tool-btn.active-light { background: rgba(255, 174, 66, 0.2); border-color: #ffae42; color: #ffd08a; }
 
-    /* Phase 7: Map Assistant Chatbot Styles */
-    .chat-shell {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-      gap: 10px;
-      min-height: 0;
-    }
-
-    .chat-header-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-    }
-
-    .chat-mode-badge {
-      font-size: 10px;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 99px;
-      background: rgba(63, 185, 124, 0.16);
-      border: 1px solid rgba(63, 185, 124, 0.4);
-      color: #6fe3a8;
-    }
-
-    .chat-mode-badge.ai {
-      background: rgba(164, 120, 240, 0.18);
-      border-color: rgba(164, 120, 240, 0.45);
-      color: #d5baff;
-    }
-
-    .chat-messages {
-      flex: 1;
-      min-height: 180px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 4px 2px;
-    }
-
-    .chat-messages::-webkit-scrollbar { width: 5px; }
-    .chat-messages::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
-
-    .chat-bubble {
-      border-radius: 8px;
-      padding: 8px 10px;
-      font-size: 12px;
-      line-height: 1.45;
-      border: 1px solid var(--border);
-      word-wrap: break-word;
-    }
-
-    .chat-bubble.user {
-      background: rgba(76, 139, 245, 0.15);
-      border-color: rgba(76, 139, 245, 0.38);
-      color: var(--text-primary);
-      align-self: flex-end;
-      max-width: 94%;
-    }
-
-    .chat-bubble.bot {
-      background: var(--bg-panel-elev);
-      border-color: var(--border-strong);
-      color: var(--text-primary);
-      align-self: stretch;
-    }
-
-    .chat-summary-list {
-      margin: 6px 0 0 0;
-      padding-left: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      color: var(--text-secondary);
-      font-size: 11.5px;
-    }
-
-    .chat-summary-list strong { color: var(--text-primary); }
-
-    .chat-actions-row {
-      display: flex;
-      gap: 6px;
-      margin-top: 8px;
-    }
-
-    .chat-sample-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-    }
-
-    .chat-chip {
-      font-size: 10.5px;
-      padding: 4px 7px;
-      border-radius: 6px;
-      border: 1px solid var(--border-strong);
-      background: var(--bg-input);
-      color: var(--text-secondary);
-      cursor: pointer;
-      transition: border-color 0.12s, color 0.12s, background 0.12s;
-    }
-
-    .chat-chip:hover {
-      border-color: var(--accent);
-      color: var(--text-primary);
-      background: var(--bg-hover);
-    }
-
-    .chat-composer {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding-top: 8px;
-      border-top: 1px solid var(--border);
-    }
-
     .chat-textarea {
       width: 100%;
       min-height: 68px;
@@ -3105,15 +2997,7 @@
         </svg>
       </button>
 
-      <button class="tool-btn dm-only" data-layer="assistant" data-tooltip="Map Assistant Chatbot (5)" aria-label="Map Assistant Layer">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-          <path d="M12 7v4"></path>
-          <path d="M10 9h4"></path>
-        </svg>
-      </button>
-
-      <button class="tool-btn dm-only" data-layer="effects" data-tooltip="Props, Ground Effects &amp; Notes Layer (6)" aria-label="Props, Ground Effects and Notes Layer">
+      <button class="tool-btn dm-only" data-layer="effects" data-tooltip="Props, Ground Effects &amp; Notes Layer (5)" aria-label="Props, Ground Effects and Notes Layer">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
           <polyline points="2 12 12 17 22 12"></polyline>
@@ -3577,7 +3461,7 @@
           </div>
           <div class="shortcut-group">
             <h4>DM Layers &amp; Editing</h4>
-            <div class="shortcut-row"><span>Switch Layers 1–6</span><kbd>1 2 3 4 5 6</kbd></div>
+            <div class="shortcut-row"><span>Switch Layers 1–5</span><kbd>1 2 3 4 5</kbd></div>
             <div class="shortcut-row"><span>Undo Last Edit / Map</span><kbd>Ctrl+Z</kbd></div>
             <div class="shortcut-row"><span>Select All / Delete</span><kbd>Ctrl+A / Del</kbd></div>
             <div class="shortcut-row"><span>Nudge Selected</span><kbd>Arrow Keys</kbd></div>
@@ -3745,6 +3629,14 @@
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
 
+      // Number field → clamped value; empty or non-numeric input keeps the fallback (usually the current value)
+      const clampField = (raw, min, max, fallback) => {
+        const str = String(raw ?? "").trim();
+        const n = Number(str);
+        if (str === "" || !Number.isFinite(n)) return fallback;
+        return Math.max(min, Math.min(max, n));
+      };
+
       const sanitizeColor = (val, fallback = "#e05a5a") => {
         const s = String(val ?? "").trim();
         return /^#[0-9a-f]{3,8}$/i.test(s) ? s : fallback;
@@ -3769,7 +3661,7 @@
       const State = {
         phase: 10,
         viewMode: "dm", // "dm" | "player"
-        activeLayer: "tokens", // "map" | "tokens" | "walls" | "fog" | "assistant"
+        activeLayer: "tokens", // "map" | "tokens" | "walls" | "fog" | "effects"
         activeTool: "select", // "select" | "tap-path" | "pan" | "align-grid" | "ruler" | "ping" | "aoe" | "draw-wall" | "draw-invisible-wall" | "draw-door" | "draw-secret-door" | "draw-window" | "draw-opaque-window" | "fog-reveal" | "fog-hide" | "place-light"
         hasUnsavedChanges: false,
 
@@ -5119,19 +5011,7 @@
         loadFromFile(file, { replaceMapOnly = false, _confirmed = false } = {}) {
           if (!file) return;
           const lowerName = file.name.toLowerCase();
-          if (lowerName.endsWith(".zip")) {
-            FoundryImporter.importZipFile(file);
-            return;
-          }
-          if (lowerName.endsWith(".db")) {
-            FoundryImporter.importNeDbFile(file);
-            return;
-          }
-          if (lowerName.endsWith(".dd2vtt") || lowerName.endsWith(".uvtt")) {
-            UVTTImporter.importFile(file);
-            return;
-          }
-          if (lowerName.endsWith(".json") || file.type === "application/json") {
+          if (/\.(zip|db|dd2vtt|uvtt|json)$/.test(lowerName) || file.type === "application/json") {
             SessionManager.importFromFile(file);
             return;
           }
@@ -5675,6 +5555,7 @@
           const segments = [];
           let cumDiag = 0;
           let totalFt = 0;
+          let difficultFt = 0;
 
           for (let i = 1; i < points.length; i++) {
             const a = points[i - 1];
@@ -5708,6 +5589,20 @@
               segFt = Math.round(straight * 5 + (afterWhole - prevCost) + fracDiag * nextStepCost);
             }
 
+            // Difficult Terrain (rubble ground effects): each square entered inside one costs double
+            const steps = Math.max(0, Math.round(Math.max(rawDx, rawDy)));
+            let extraFt = 0;
+            if (steps > 0 && segFt > 0 && this.hasDifficultTerrain()) {
+              let hits = 0;
+              for (let k = 1; k <= steps; k++) {
+                const t = k / steps;
+                if (this.isDifficultAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) hits++;
+              }
+              extraFt = Math.round(segFt * hits / steps);
+              difficultFt += extraFt;
+            }
+            segFt += extraFt;
+
             totalFt += segFt;
             segments.push({
               from: a,
@@ -5720,7 +5615,23 @@
             });
           }
 
-          return { segments, totalFt, totalDiags: Math.floor(cumDiag) };
+          return { segments, totalFt, totalDiags: Math.floor(cumDiag), difficultFt };
+        },
+
+        hasDifficultTerrain() {
+          return Array.isArray(State.groundEffects) && State.groundEffects.some(fx => fx && fx.type === "rubble");
+        },
+
+        // True when a world point lies inside any Difficult Terrain (rubble) effect, circle or square
+        isDifficultAt(x, y) {
+          const pxPerFt = (State.grid.cellSize || 70) / 5;
+          for (const fx of State.groundEffects) {
+            if (!fx || fx.type !== "rubble") continue;
+            const r = (Number(fx.radiusFt) || 0) * pxPerFt;
+            const dx = x - fx.x, dy = y - fx.y;
+            if (fx.shape === "square" ? (Math.abs(dx) <= r && Math.abs(dy) <= r) : (dx * dx + dy * dy <= r * r)) return true;
+          }
+          return false;
         }
       };
 
@@ -8254,7 +8165,7 @@
               const res = {
                 text: clean,
                 fontFamily: this.FONT_FAMILIES[fontEl.value] ? fontEl.value : "sans",
-                fontSize: Math.max(10, Math.min(64, Number(sizeNum.value) || 15)),
+                fontSize: clampField(sizeNum.value, 10, 64, 15),
                 style: ["banner", "label", "parchment"].includes(styleEl.value) ? styleEl.value : "banner",
                 color: sanitizeColor(colorInp.value, "#f7ca78"),
                 visibleToPlayers,
@@ -10772,6 +10683,7 @@
 
         async exportToFile() {
           const data = this.serialize({ includeMap: true, includeFog: true });
+          data.camera = { x: State.camera.x, y: State.camera.y, zoom: State.camera.zoom };
           let videoStatus = { embedded: false, posterOnly: false };
           if (State.map.isVideo && !State.map.videoUrl && State.map.videoBlob) {
             UI.showToast("Encoding animated video into JSON…");
@@ -10805,7 +10717,38 @@
           }
         },
 
+        // Drops entries a hand-edited or damaged file could contain (nulls, non-numeric positions, unknown wall types)
+        // so one bad item can't abort the import or break rendering on the DM and player screens.
+        normalizeImportData(data) {
+          if (!data || typeof data !== "object") return data;
+          const out = { ...data };
+          const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+          const fin = (...vals) => vals.every(v => v !== null && v !== "" && Number.isFinite(Number(v)));
+          const listKeys = ["obstacles", "tokens", "lights", "groundEffects", "mapProps", "annotations", "drawings", "aoeTemplates", "chatLog"];
+          for (const k of listKeys) {
+            if (k in out && !Array.isArray(out[k])) delete out[k];
+            else if (Array.isArray(out[k])) out[k] = out[k].filter(isObj);
+          }
+          if ("map" in out && !isObj(out.map)) delete out.map;
+          if ("grid" in out && !isObj(out.grid)) delete out.grid;
+          if (out.grid && !(fin(out.grid.cellSize) && Number(out.grid.cellSize) >= 8)) out.grid = { ...out.grid, cellSize: 70 };
+          const OBST = ["wall", "invisible", "door", "window"];
+          if (out.obstacles) out.obstacles = out.obstacles.filter(o => (o.type === undefined || OBST.includes(o.type)) && fin(o.x1, o.y1, o.x2, o.y2));
+          for (const k of ["tokens", "lights", "groundEffects", "mapProps", "annotations"]) {
+            if (out[k]) out[k] = out[k].filter(o => fin(o.x, o.y));
+          }
+          if (out.tokens) {
+            out.tokens = out.tokens.map(t => {
+              const maxHp = fin(t.maxHp) ? Number(t.maxHp) : 20;
+              return (t.hp === undefined || fin(t.hp)) && (t.maxHp === undefined || fin(t.maxHp)) ? t : { ...t, maxHp, hp: fin(t.hp) ? Number(t.hp) : maxHp };
+            });
+          }
+          if (out.aoeTemplates) out.aoeTemplates = out.aoeTemplates.filter(a => fin(a.x1, a.y1, a.x2, a.y2, a.sizeFt));
+          return out;
+        },
+
         async importFromObject(data, { fromSync = false, isSceneLoad = false, skipPendingVideoPlaceholder = false } = {}) {
+          data = this.normalizeImportData(data);
           if (!data || typeof data !== "object") {
             if (!fromSync) UI.showToast("Invalid session JSON file.");
             return;
@@ -11180,7 +11123,14 @@
           FogEngine.markDirty(true);
           FogEngine.recompute();
 
-          if (!fromSync || mapChanged) {
+          const cam = data.camera;
+          if (!fromSync && cam && [cam.x, cam.y, cam.zoom].every(v => Number.isFinite(Number(v))) && Number(cam.zoom) > 0) {
+            // Session files exported with a camera reopen at the saved pan & zoom
+            State.camera.x = Number(cam.x);
+            State.camera.y = Number(cam.y);
+            State.camera.zoom = Viewport.clampZoom(Number(cam.zoom));
+            UI.updateCameraReadouts?.();
+          } else if (!fromSync || mapChanged) {
             Viewport.fitToMap();
           }
 
@@ -11209,38 +11159,55 @@
         importFromFile(file) {
           if (!file) return;
           const lowerName = file.name.toLowerCase();
+          const ask = (scope, run) => SceneManager.confirmReplace(scope, file.name, run);
           if (lowerName.endsWith(".zip")) {
-            FoundryImporter.importZipFile(file);
+            ask("scene", () => FoundryImporter.importZipFile(file));
             return;
           }
           if (lowerName.endsWith(".db")) {
-            FoundryImporter.importNeDbFile(file);
+            ask("scene", () => FoundryImporter.importNeDbFile(file));
             return;
           }
           if (lowerName.endsWith(".dd2vtt") || lowerName.endsWith(".uvtt")) {
-            UVTTImporter.importFile(file, { asNewScene: false });
+            ask("scene", () => UVTTImporter.importFile(file, { asNewScene: false }));
             return;
           }
           const reader = new FileReader();
           reader.onload = (e) => {
+            let parsed;
             try {
-              const parsed = JSON.parse(e.target.result);
-              if (FoundryImporter.isFoundryModuleManifest(parsed)) {
-                FoundryImporter.handleModuleManifest(parsed);
-              } else if (FoundryImporter.isFoundrySceneJson(parsed)) {
-                FoundryImporter.importSceneObject(parsed, file.name);
-              } else if (parsed && parsed.app === "ArcaneTable VTT Monster Sets" && Array.isArray(parsed.monsterSets)) {
-                MonsterSetManager.importSetsFromObject(parsed);
-              } else if (parsed && parsed.campaignVersion && Array.isArray(parsed.scenes)) {
-                SceneManager.importCampaignObject(parsed);
-              } else if (this.isSessionObject(parsed)) {
-                this.importFromObject(parsed, { fromSync: false });
-              } else {
-                UI.showToast(`"${file.name}" isn't an ArcaneTable session, campaign, UVTT or Foundry file — nothing was imported.`);
-              }
+              parsed = JSON.parse(e.target.result);
             } catch (err) {
-              console.error("Session JSON import failed:", err);
+              console.warn("Session JSON import failed:", err);
               UI.showToast("Failed to parse JSON file.");
+              return;
+            }
+            const run = (fn) => () => {
+              try {
+                const res = fn();
+                if (res && typeof res.catch === "function") {
+                  res.catch((err) => {
+                    console.warn("Import failed:", err);
+                    UI.showToast(`Couldn't import "${file.name}" — the file looks damaged (${err.message}).`);
+                  });
+                }
+              } catch (err) {
+                console.warn("Import failed:", err);
+                UI.showToast(`Couldn't import "${file.name}" — the file looks damaged (${err.message}).`);
+              }
+            };
+            if (FoundryImporter.isFoundryModuleManifest(parsed)) {
+              run(() => FoundryImporter.handleModuleManifest(parsed))();
+            } else if (FoundryImporter.isFoundrySceneJson(parsed)) {
+              ask("scene", run(() => FoundryImporter.importSceneObject(parsed, file.name)));
+            } else if (parsed && parsed.app === "ArcaneTable VTT Monster Sets" && Array.isArray(parsed.monsterSets)) {
+              run(() => MonsterSetManager.importSetsFromObject(parsed))();
+            } else if (parsed && parsed.campaignVersion && Array.isArray(parsed.scenes)) {
+              ask("campaign", run(() => SceneManager.importCampaignObject(parsed)));
+            } else if (this.isSessionObject(parsed)) {
+              ask("scene", run(() => this.importFromObject(parsed, { fromSync: false })));
+            } else {
+              UI.showToast(`"${file.name}" isn't an ArcaneTable session, campaign, UVTT or Foundry file — nothing was imported.`);
             }
           };
           reader.readAsText(file);
@@ -11813,9 +11780,19 @@
           this.captureCurrentIntoActive();
           const num = this.scenes.length + 1;
           const name = `Scene ${num}`;
-          const blank = this.createBlankMapDataUrl(20, 14, 70);
           const id = this.makeId();
-          const snapshot = {
+          const snapshot = this.makeBlankSnapshot(name);
+
+          this.scenes.push({ id, name, snapshot, camera: null });
+          UI._blankQuickStartDismissed = false;
+          await this.switchToScene(id);
+          Viewport.fitToMap();
+          UI.showToast(`Created "${name}" — Upload a map or click "Send to Players" when ready`);
+        },
+
+        makeBlankSnapshot(name) {
+          const blank = this.createBlankMapDataUrl(20, 14, 70);
+          return {
             app: "ArcaneTable VTT",
             version: SessionManager.VERSION,
             exportedAt: new Date().toISOString(),
@@ -11827,12 +11804,6 @@
             lighting: { enabled: true, globalMode: "bright", dmFogOpacity: State.lighting.dmFogOpacity },
             fog: { exploredDataUrl: null, dmRevealDataUrl: null, dmHideDataUrl: null }
           };
-
-          this.scenes.push({ id, name, snapshot, camera: null });
-          UI._blankQuickStartDismissed = false;
-          await this.switchToScene(id);
-          Viewport.fitToMap();
-          UI.showToast(`Created "${name}" — Upload a map or click "Send to Players" when ready`);
         },
 
         resetActiveStateForFreshScene() {
@@ -11944,7 +11915,12 @@
                 return;
               }
               if (parsed && parsed.campaignVersion && Array.isArray(parsed.scenes)) {
-                await this.importCampaignObject(parsed);
+                this.confirmReplace("campaign", file.name, () => {
+                  this.importCampaignObject(parsed).catch((err) => {
+                    console.warn("Campaign import failed:", err);
+                    UI.showToast(`Couldn't import "${file.name}" — the file looks damaged (${err.message}).`);
+                  });
+                });
                 return;
               }
               if (!SessionManager.isSessionObject(parsed)) {
@@ -11964,6 +11940,66 @@
             }
           };
           reader.readAsText(file);
+        },
+
+        _blankMapUrl: null,
+        // Counts the user's own work in a scene (sample tokens / the built-in sample map's walls & lights don't count)
+        describeSceneContent(id = this.activeSceneId) {
+          const sc = this.scenes.find(s => s.id === id);
+          const live = !sc || sc.id === this.activeSceneId;
+          const snap = live ? null : (sc.snapshot || {});
+          const pick = (k, stateVal) => (live ? stateVal : (Array.isArray(snap[k]) ? snap[k] : []));
+          const map = live ? State.map : (snap.map || {});
+          const isSample = Boolean(map.isSample);
+          const tokens = pick("tokens", State.tokens).filter(t => t && !TokenManager.isSampleToken(t));
+          const walls = isSample ? [] : pick("obstacles", State.obstacles);
+          const lights = isSample ? [] : pick("lights", State.lights);
+          const labels = pick("annotations", State.annotations);
+          const effects = pick("groundEffects", State.groundEffects);
+          const props = pick("mapProps", State.mapProps);
+          const drawings = pick("drawings", State.drawings);
+          if (this._blankMapUrl === null) this._blankMapUrl = this.createBlankMapDataUrl(20, 14, 70).dataUrl;
+          const customMap = !isSample && (map.isVideo || (map.dataUrl && map.dataUrl !== this._blankMapUrl));
+          const parts = [];
+          const add = (n, one, many) => { if (n) parts.push(`${n} ${n === 1 ? one : many}`); };
+          if (customMap) parts.push("a custom map");
+          add(tokens.length, "token", "tokens");
+          add(walls.length, "wall/door", "walls/doors");
+          add(lights.length, "light", "lights");
+          add(labels.length, "label", "labels");
+          add(effects.length, "ground effect", "ground effects");
+          add(props.length, "prop", "props");
+          add(drawings.length, "drawing", "drawings");
+          return parts;
+        },
+
+        joinParts(parts) {
+          return parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : (parts[0] || "");
+        },
+
+        // Asks before an import replaces the current scene ("scene") or every scene ("campaign"), only when there is work to lose
+        confirmReplace(scope, fileName, onConfirm) {
+          if (scope === "campaign") {
+            const withContent = this.scenes.filter(sc => this.describeSceneContent(sc.id).length > 0);
+            if (withContent.length === 0) { onConfirm(); return; }
+            UI.openPromptModal({
+              title: "Replace All Scenes?",
+              label: `Loading the campaign "${fileName}" closes all ${this.scenes.length} open scene${this.scenes.length === 1 ? "" : "s"}, including ${withContent.map(sc => `"${sc.name}"`).slice(0, 3).join(", ")}${withContent.length > 3 ? "…" : ""}. This can't be undone — use Save Full Campaign JSON first to keep them.`,
+              hideInput: true,
+              confirmText: "Replace All",
+              onConfirm
+            });
+            return;
+          }
+          const parts = this.describeSceneContent();
+          if (parts.length === 0) { onConfirm(); return; }
+          UI.openPromptModal({
+            title: "Replace This Scene?",
+            label: `Importing "${fileName}" replaces this scene's ${this.joinParts(parts)}. This can't be undone. To keep it, use "+ Import Scene" to open the file in a new tab instead.`,
+            hideInput: true,
+            confirmText: "Replace Scene",
+            onConfirm
+          });
         },
 
         renameScene(id) {
@@ -11986,13 +12022,29 @@
           });
         },
 
-        async deleteScene(id) {
+        async deleteScene(id, { _confirmed = false } = {}) {
           if (this.scenes.length <= 1) {
             UI.showToast("Cannot close the last remaining scene.");
             return;
           }
           const idx = this.scenes.findIndex(s => s.id === id);
           if (idx === -1) return;
+          if (!_confirmed) {
+            const parts = this.describeSceneContent(id);
+            if (parts.length > 0) {
+              const sc = this.scenes[idx];
+              const next = this.scenes[Math.max(0, idx - 1)] === sc ? this.scenes[1] : this.scenes[Math.max(0, idx - 1)];
+              const liveNote = id === this.liveSceneId ? ` It is the LIVE scene: players will be moved to "${next.name}".` : "";
+              UI.openPromptModal({
+                title: "Close Scene?",
+                label: `"${sc.name}" has ${this.joinParts(parts)}. Closing it can't be undone — export it first to keep a copy.${liveNote}`,
+                hideInput: true,
+                confirmText: "Close Scene",
+                onConfirm: () => this.deleteScene(id, { _confirmed: true })
+              });
+              return;
+            }
+          }
           const [removed] = this.scenes.splice(idx, 1);
           const fallback = this.scenes[Math.max(0, idx - 1)];
           if (this.liveSceneId === id) {
@@ -12060,13 +12112,19 @@
         },
 
         async importCampaignObject(campaign) {
-          if (!campaign || !Array.isArray(campaign.scenes) || campaign.scenes.length === 0) return;
-          this.scenes = campaign.scenes.map(s => ({
+          if (!campaign || !Array.isArray(campaign.scenes)) return;
+          const validScenes = campaign.scenes.filter(s => s && typeof s === "object" && !Array.isArray(s));
+          if (validScenes.length === 0) {
+            UI.showToast("That campaign file has no readable scenes — nothing was imported.");
+            return;
+          }
+          this.scenes = validScenes.map(s => ({
             id: s.id || this.makeId(),
-            name: s.name || s.snapshot?.map?.name || "Scene",
-            snapshot: s.snapshot,
-            camera: s.camera || null,
-            sourcePath: s.sourcePath || null
+            name: String(s.name || s.snapshot?.map?.name || "Scene").slice(0, 36),
+            snapshot: s.snapshot && typeof s.snapshot === "object" && !Array.isArray(s.snapshot) ? s.snapshot : this.makeBlankSnapshot(String(s.name || "Scene").slice(0, 36)),
+            camera: s.camera && [s.camera.x, s.camera.y, s.camera.zoom].every(Number.isFinite) ? s.camera : null,
+            sourcePath: s.sourcePath || null,
+            videoBlob: (typeof Blob !== "undefined" && s.videoBlob instanceof Blob) ? s.videoBlob : null
           }));
           this.liveSceneId = this.scenes.some(s => s.id === campaign.liveSceneId) ? campaign.liveSceneId : this.scenes[0].id;
           const targetActive = this.scenes.some(s => s.id === campaign.activeSceneId) ? campaign.activeSceneId : this.liveSceneId;
@@ -12117,6 +12175,117 @@
               e.stopPropagation();
               this.deleteScene(btn.dataset.closeScene);
             });
+          });
+        }
+      };
+
+      /* =====================================================================
+         4D-2b. AUTOSAVE — every 2 minutes to IndexedDB (DM only), offered back on next load
+         ===================================================================== */
+      const AutosaveManager = {
+        DB_NAME: "arcanetable_autosave_v1",
+        STORE: "autosave",
+        KEY: "latest",
+        INTERVAL_MS: 120000,
+        _timer: null,
+        _lastJson: "",
+        _busy: false,
+        _warned: false,
+
+        _db() {
+          return new Promise((resolve, reject) => {
+            if (typeof indexedDB === "undefined") { reject(new Error("IndexedDB unavailable")); return; }
+            const req = indexedDB.open(this.DB_NAME, 1);
+            req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(this.STORE)) req.result.createObjectStore(this.STORE); };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        },
+        async _tx(mode, fn) {
+          const db = await this._db();
+          try {
+            return await new Promise((resolve, reject) => {
+              const tx = db.transaction(this.STORE, mode);
+              let out;
+              const req = fn(tx.objectStore(this.STORE));
+              if (req) req.onsuccess = () => { out = req.result; };
+              tx.oncomplete = () => resolve(out);
+              tx.onerror = () => reject(tx.error);
+              tx.onabort = () => reject(tx.error);
+            });
+          } finally { db.close(); }
+        },
+        load() { return this._tx("readonly", st => st.get(this.KEY)).catch(() => null); },
+        clear() { return this._tx("readwrite", st => st.delete(this.KEY)).catch(() => {}); },
+
+        hasContent() {
+          const sc = SceneManager.scenes || [];
+          if (sc.length > 1) return true;
+          return sc.some(s => SceneManager.describeSceneContent(s.id).length > 0);
+        },
+
+        async saveNow() {
+          if (this._busy || State.viewMode === "player" || document.getElementById("app-shell")?.classList.contains("locked-player-client")) return;
+          if (!SceneManager.scenes?.length) return;
+          this._busy = true;
+          try {
+            SceneManager.captureCurrentIntoActive();
+            if (!this.hasContent()) return;
+            const scenes = SceneManager.scenes.map(s => ({ id: s.id, name: s.name, snapshot: s.snapshot, camera: s.camera, sourcePath: s.sourcePath || null }));
+            const json = JSON.stringify({ activeSceneId: SceneManager.activeSceneId, liveSceneId: SceneManager.liveSceneId, scenes });
+            if (json === this._lastJson) return;
+            const videos = {};
+            for (const s of SceneManager.scenes) if (s.videoBlob && s.snapshot?.map?.isVideo && !s.snapshot?.map?.videoUrl) videos[s.id] = s.videoBlob;
+            const record = { savedAt: Date.now(), sceneNames: scenes.map(s => s.name), json, videos, dismissed: false };
+            await this._tx("readwrite", st => st.put(record, this.KEY));
+            this._lastJson = json;
+          } catch (err) {
+            console.warn("Autosave failed:", err);
+            if (!this._warned) {
+              this._warned = true;
+              UI.showToast("Autosave failed (browser storage may be full) — use Save Full Campaign to keep your work.");
+            }
+          } finally {
+            this._busy = false;
+          }
+        },
+
+        start() {
+          if (this._timer) return;
+          this._timer = setInterval(() => this.saveNow(), this.INTERVAL_MS);
+          document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") this.saveNow(); });
+        },
+
+        async offerRestore() {
+          const rec = await this.load();
+          if (!rec || rec.dismissed || typeof rec.json !== "string") { this.start(); return; }
+          const when = new Date(rec.savedAt || 0);
+          const names = Array.isArray(rec.sceneNames) ? rec.sceneNames : [];
+          const shown = names.slice(0, 4).map(n => `"${n}"`).join(", ") + (names.length > 4 ? `, +${names.length - 4} more` : "");
+          UI.openPromptModal({
+            title: "Restore Last Session?",
+            label: `An autosave from ${when.toLocaleString()} was found (${names.length} scene${names.length === 1 ? "" : "s"}: ${shown}). Restore it? If you skip, it is kept until the next autosave replaces it.`,
+            hideInput: true,
+            confirmText: "Restore",
+            cancelText: "Not Now",
+            onConfirm: async () => {
+              try {
+                const data = JSON.parse(rec.json);
+                const videos = rec.videos || {};
+                for (const s of data.scenes || []) if (videos[s.id]) s.videoBlob = videos[s.id];
+                await SceneManager.importCampaignObject(data);
+                State.hasUnsavedChanges = false;
+                UI.showToast(`Restored autosave (${(data.scenes || []).length} scenes)`);
+              } catch (err) {
+                console.warn("Autosave restore failed:", err);
+                UI.showToast("Couldn't restore the autosave — it looks damaged.");
+              }
+              this.start();
+            },
+            onCancel: () => {
+              this._tx("readwrite", st => st.put({ ...rec, dismissed: true }, this.KEY)).catch(() => {});
+              this.start();
+            }
           });
         }
       };
@@ -13663,11 +13832,19 @@
           };
         },
 
+        MAX_TEMPLATES: 16,
+
         commitDraft() {
           if (!this.draft) return;
+          if (this.templates.length >= this.MAX_TEMPLATES) {
+            this.draft = null;
+            this._dragOrigin = null;
+            Renderer.requestRender();
+            UI.showToast(`AoE limit reached (${this.MAX_TEMPLATES}) — right-click a template or use Clear All to remove some first`);
+            return;
+          }
           const placed = { ...this.draft };
           this.templates.push(placed);
-          if (this.templates.length > 16) this.templates.shift();
           this.draft = null;
           this.syncUI();
           Renderer.requestRender();
@@ -13721,7 +13898,7 @@
         },
 
         applyRemote(list) {
-          this.templates = Array.isArray(list) ? list.map(t => ({ ...t })) : [];
+          this.templates = Array.isArray(list) ? list.filter(t => t && typeof t === "object").slice(0, this.MAX_TEMPLATES).map(t => ({ ...t })) : [];
           this.syncUI();
           Renderer.requestRender();
         },
@@ -13766,8 +13943,9 @@
         },
 
         evalFormula(rawFormula, mode = "norm") {
-          const clean = String(rawFormula || "").replace(/\s+/g, "").toLowerCase();
+          const clean = String(rawFormula || "").replace(/\s+/g, "").toLowerCase().replace(/d%/g, "d100");
           if (!clean) return null;
+          if (/[+-]$/.test(clean) || /[+-]{2,}/.test(clean)) return null;
           // Support Adv/Dis on standalone d20 / 1d20±N
           const d20Match = clean.match(/^(?:1)?d20([+-]\d+)?$/);
           if (d20Match && (mode === "adv" || mode === "dis")) {
@@ -13795,8 +13973,11 @@
             const body = tok.replace(/^[+-]/, "");
             const dm = body.match(/^(\d*)d(\d+)(?:k([hl])(\d+))?$/);
             if (dm) {
-              const count = Math.max(1, Math.min(50, dm[1] ? parseInt(dm[1], 10) : 1));
-              const sides = Math.max(2, Math.min(1000, parseInt(dm[2], 10)));
+              const count = dm[1] ? parseInt(dm[1], 10) : 1;
+              const sides = parseInt(dm[2], 10);
+              if (count < 1 || sides < 1) return { error: "Dice need at least 1 die with at least 1 side (e.g. 1d6)" };
+              if (count > 50) return { error: `Too many dice: ${count} (max 50 per term)` };
+              if (sides > 1000) return { error: `Too many sides: d${sides} (max d1000)` };
               const keepDir = dm[3] || null;
               const keepN = dm[4] ? Math.max(1, Math.min(count, parseInt(dm[4], 10))) : count;
               const rolls = [];
@@ -13831,8 +14012,8 @@
         roll(rawFormula, { forceSecret = null } = {}) {
           const cleanRaw = String(rawFormula || "").replace(/\s+/g, "").toLowerCase();
           const res = this.evalFormula(rawFormula, this.d20Mode);
-          if (!res) {
-            UI.showToast("Invalid dice formula (try 1d20+5, 2d6+3, or 4d6kh3)");
+          if (!res || res.error) {
+            UI.showToast(res?.error ? `Invalid dice: ${res.error}` : "Invalid dice formula (try 1d20+5, 2d6+3, or 4d6kh3)");
             return null;
           }
           const secret = State.viewMode === "dm"
@@ -14309,6 +14490,8 @@
             if (window.innerWidth > 768) {
               requestAnimationFrame(() => document.getElementById("inp-table-chat")?.focus());
             }
+          } else {
+            UI.layoutFloatingPanels();
           }
         },
 
@@ -14675,48 +14858,9 @@
       };
 
       /* =====================================================================
-         4E. PHASE 7 — HYBRID DM MAP ASSISTANT CHATBOT (Offline 5e + Optional AI)
+         4E. BUILT-IN D&D 5e BESTIARY (used by the Token layer bestiary picker)
          ===================================================================== */
-      const MapAssistant = {
-        STORAGE_KEY: "arcanetable_assistant_settings_v1",
-        settings: {
-          provider: "offline", // "offline" | "gemini" | "openai"
-          apiKey: "",
-          model: "gemini-2.5-flash",
-          endpoint: "https://api.openai.com/v1/chat/completions",
-          useVision: true,
-          showSettings: false
-        },
-        busy: false,
-        messages: [
-          {
-            id: "msg_welcome",
-            role: "bot",
-            text: "Paste a D&D room or battlemap description and I'll automatically configure global lighting, drop light fixtures (torches, sconces, braziers, crystals), place doors/windows, and spawn 5e monster tokens onto your map.",
-            summary: [
-              "Works <strong>100% offline</strong> with a built-in D&amp;D 5e parser &amp; 55+ monster bestiary.",
-              "Optionally connect a <strong>Gemini</strong> or <strong>OpenAI</strong> API key (⚙ Settings) for full AI &amp; map-image vision placement."
-            ]
-          }
-        ],
-        undoMap: new Map(), // batchId -> { prevGlobalMode, tokenIds, lightIds, obstacleIds, undone }
-
-        SAMPLE_PROMPTS: [
-          {
-            label: "Torchlit Crypt",
-            text: "A dark subterranean crypt lit by 3 flickering wall sconces along the north wall and a central fire brazier. A locked iron door guards the eastern vault, with a barred window on the south side. 3 skeleton archers and 1 wight lurk inside."
-          },
-          {
-            label: "Sunlit Tavern Brawl",
-            text: "A sunlit tavern common room with 2 clear windows along the west wall, a warm fireplace in the center, and 1 wooden door at the entrance. 4 bandits and 1 bandit captain are waiting for an ambush."
-          },
-          {
-            label: "Arcane Vault",
-            text: "A pitch black cavern chamber illuminated by 2 glowing arcane crystals in the corners, with 1 shuttered opaque window and 1 locked door. An owlbear and 2 gargoyles guard the treasure."
-          }
-        ],
-
-        // Built-in D&D 5e Bestiary (longest aliases checked first to prevent partial double-matches)
+      const Bestiary5e = {
         BESTIARY: [
           { name: "Goblin Boss",     aliases: ["goblin boss", "goblin bosses", "goblin chief", "goblin leader"], hp: 21, size: 1, dv: 60, color: "#d9534f", label: "GB" },
           { name: "Goblin",          aliases: ["goblin", "goblins", "goblin archer", "goblin archers"], hp: 7, size: 1, dv: 60, color: "#5cb85c", label: "GO" },
@@ -14785,786 +14929,7 @@
           { name: "Swarm of Rats",   aliases: ["swarm of rats", "rat swarm"], hp: 24, size: 1, dv: 30, color: "#6d4c41", label: "SR" },
           { name: "Werewolf",        aliases: ["werewolf", "werewolves", "lycanthrope"], hp: 58, size: 1, dv: 0, color: "#64748b", label: "WW" },
           { name: "Commoner",        aliases: ["commoner", "commoners", "villager", "villagers", "bartender", "innkeeper", "merchant", "prisoner", "prisoners", "noble", "nobles"], hp: 4, size: 1, dv: 0, color: "#3b82f6", label: "NP" }
-        ],
-
-        loadSettings() {
-          try {
-            const raw = localStorage.getItem(this.STORAGE_KEY);
-            if (raw) Object.assign(this.settings, JSON.parse(raw));
-          } catch (_) {}
-        },
-
-        saveSettings() {
-          try {
-            localStorage.setItem(this.STORAGE_KEY, JSON.stringify({
-              provider: this.settings.provider,
-              apiKey: this.settings.apiKey,
-              model: this.settings.model,
-              endpoint: this.settings.endpoint,
-              useVision: this.settings.useVision
-            }));
-          } catch (_) {}
-        },
-
-        parseWordCount(str) {
-          if (!str) return 1;
-          const clean = str.trim().toLowerCase();
-          const num = parseInt(clean, 10);
-          if (!Number.isNaN(num)) return Math.max(1, Math.min(12, num));
-          const map = {
-            a: 1, an: 1, one: 1, single: 1, lone: 1,
-            two: 2, pair: 2, couple: 2, twin: 2, double: 2,
-            three: 3, trio: 3, few: 3, several: 3,
-            four: 4, five: 5, six: 6, seven: 7, eight: 8,
-            nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12
-          };
-          for (const [k, v] of Object.entries(map)) {
-            if (clean.includes(k)) return v;
-          }
-          return 1;
-        },
-
-        detectZone(snippet) {
-          const s = (snippet || "").toLowerCase();
-          if (/\b(center|central|middle|dais|altar|hearth)\b/.test(s)) return "center";
-          if (/\b(corner|corners)\b/.test(s)) return "corners";
-          if (/\b(north|northern|top)\b/.test(s)) return "north";
-          if (/\b(south|southern|bottom)\b/.test(s)) return "south";
-          if (/\b(east|eastern|right)\b/.test(s)) return "east";
-          if (/\b(west|western|left|entrance|entry)\b/.test(s)) return "west";
-          return "spread";
-        },
-
-        // 100% Offline D&D 5e Natural-Language Map Description Parser
-        parseOffline(text) {
-          const lower = text.toLowerCase();
-          const plan = {
-            globalLighting: null, // "bright" | "darkness" | null
-            lights: [],
-            fixtures: [],         // doors & windows
-            tokens: [],
-            commands: []          // quick conversational commands
-          };
-
-          // 1. Check quick DM commands first
-          if (/^\s*undo\b/i.test(lower)) { plan.commands.push("undo"); return plan; }
-          if (/\breset\s+fog\b/.test(lower)) plan.commands.push("reset-fog");
-          if (/\b(clear|remove)\s+(all\s+)?monsters\b/.test(lower)) plan.commands.push("clear-monsters");
-          if (/\b(clear|remove)\s+(all\s+)?lights\b/.test(lower)) plan.commands.push("clear-lights");
-          if (/\b(turn\s+off|extinguish|snuff)\s+(all\s+)?lights\b/.test(lower)) plan.commands.push("lights-off");
-          if (/\b(turn\s+on|ignite|light)\s+(all\s+)?lights\b/.test(lower)) plan.commands.push("lights-on");
-
-          // 2. Global Lighting inference
-          const darkScore = (lower.match(/\b(dark|darkness|pitch\s+black|unlit|shadowy|dim|dimly|flickering|subterranean|underground|crypt|dungeon|cavern|cave|catacomb|cellar|tomb|vault|night|midnight|moonlit|torchlit|candlelit|gloomy|murky)\b/g) || []).length;
-          const brightScore = (lower.match(/\b(bright|brightly|sunlit|sunlight|daylight|sunny|outdoor|outdoors|open\s+sky|well[- ]lit|daytime|noon|courtyard|clearing|meadow)\b/g) || []).length;
-          if (darkScore > 0 || brightScore > 0) {
-            plan.globalLighting = darkScore >= brightScore ? "darkness" : "bright";
-          }
-
-          const countPrefix = `(?:(\\d+|a\\s+pair\\s+of|a\\s+couple\\s+of|a\\s+trio\\s+of|a\\s+dozen|several|a\\s+few|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|single|lone|a|an)\\s+)?`;
-
-          // 3. Light Fixtures extraction
-          const lightDefs = [
-            { preset: "sconce",   name: "Wall Sconce",    brightFt: 20, dimFt: 40, color: "#ffae42", pat: "wall\\s+sconces?|sconces?" },
-            { preset: "brazier",  name: "Fire Brazier",   brightFt: 30, dimFt: 60, color: "#ff8c2e", pat: "(?:fire\\s+|burning\\s+|glowing\\s+)?braziers?" },
-            { preset: "campfire", name: "Campfire",       brightFt: 30, dimFt: 60, color: "#ff7833", pat: "campfires?|firepits?|fire\\s+pits?|fireplaces?|hearths?|bonfires?" },
-            { preset: "torch",    name: "Standing Torch", brightFt: 20, dimFt: 40, color: "#ffb84d", pat: "(?:flickering\\s+|burning\\s+|lit\\s+)?torch(?:es)?" },
-            { preset: "crystal",  name: "Arcane Crystal", brightFt: 20, dimFt: 40, color: "#5ce1e6", pat: "(?:glowing\\s+|arcane\\s+|magic(?:al)?\\s+|bioluminescent\\s+)?(?:crystals?|runes?|fungi|mushrooms?|lantern\\s+orb|orbs?)" },
-            { preset: "candle",   name: "Candelabra",     brightFt: 10, dimFt: 20, color: "#ffd27d", pat: "candles?|candelabras?|chandeliers?|lanterns?" }
-          ];
-
-          for (const ld of lightDefs) {
-            const re = new RegExp(`${countPrefix}(?:[a-z]+\\s+){0,2}\\b(${ld.pat})\\b([^.;,\\n]{0,45})`, "gi");
-            let m;
-            while ((m = re.exec(text)) !== null) {
-              const count = this.parseWordCount(m[1]);
-              const context = (m[0] + " " + (m[3] || ""));
-              const zone = this.detectZone(context);
-              // Default to Darkness if user mentions torches/sconces/braziers and didn't explicitly ask for Bright!
-              if (!plan.globalLighting && brightScore === 0) plan.globalLighting = "darkness";
-              const isBioGreen = /mushroom|fungi|bioluminescent/i.test(m[0]);
-              const isArcanePurple = /rune|violet|purple|eldritch/i.test(m[0]);
-              const color = isBioGreen ? "#62d89c" : isArcanePurple ? "#a478f0" : ld.color;
-              for (let i = 0; i < count; i++) {
-                plan.lights.push({
-                  name: count > 1 ? `${ld.name} ${i + 1}` : ld.name,
-                  preset: ld.preset,
-                  brightFt: ld.brightFt,
-                  dimFt: ld.dimFt,
-                  color,
-                  zone
-                });
-              }
-            }
-          }
-
-          // 4. Doors & Windows extraction
-          const doorRe = new RegExp(`${countPrefix}((?:(?:locked|unlocked|barred|bolted|iron|heavy|wooden|oak|stone|double|secret|vault|padlocked|reinforced)\\s+){0,3})\\bdoors?\\b([^.;,\\n]{0,40})`, "gi");
-          let dm;
-          while ((dm = doorRe.exec(text)) !== null) {
-            const count = this.parseWordCount(dm[1]);
-            const mods = (dm[2] || "").toLowerCase();
-            const tail = (dm[3] || "").toLowerCase();
-            const locked = /\b(locked|barred|bolted|padlocked|sealed|vault)\b/.test(mods + " " + tail);
-            const open = /\b(open|opened|ajar)\b/.test(mods + " " + tail) && !locked;
-            const zone = this.detectZone(dm[0]);
-            for (let i = 0; i < count; i++) {
-              plan.fixtures.push({ type: "door", open, locked, opaque: false, zone });
-            }
-          }
-
-          const winRe = new RegExp(`${countPrefix}((?:(?:locked|unlocked|barred|opaque|shuttered|boarded|frosted|stained|clear|glass|tall|arched|narrow)\\s+){0,3})\\bwindows?\\b([^.;,\\n]{0,40})`, "gi");
-          let wm;
-          while ((wm = winRe.exec(text)) !== null) {
-            const count = this.parseWordCount(wm[1]);
-            const mods = (wm[2] || "").toLowerCase();
-            const tail = (wm[3] || "").toLowerCase();
-            const opaque = /\b(opaque|shuttered|boarded|frosted|covered|closed\s+shutters)\b/.test(mods + " " + tail);
-            const locked = /\b(locked|barred|bolted|boarded|sealed)\b/.test(mods + " " + tail);
-            const open = /\b(open|opened)\b/.test(mods + " " + tail) && !locked;
-            const zone = this.detectZone(wm[0]);
-            for (let i = 0; i < count; i++) {
-              plan.fixtures.push({ type: "window", open, locked, opaque, zone });
-            }
-          }
-
-          // 5. Monster & NPC Token extraction (mask matched spans so "Goblin Boss" never double-matches "Goblin")
-          let workingText = text;
-          const sortedAliases = [];
-          for (const entry of this.BESTIARY) {
-            for (const al of entry.aliases) {
-              sortedAliases.push({ alias: al, entry });
-            }
-          }
-          sortedAliases.sort((a, b) => b.alias.length - a.alias.length);
-
-          for (const { alias, entry } of sortedAliases) {
-            const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-            const re = new RegExp(`${countPrefix}\\b${escaped}\\b([^.;,\\n]{0,35})`, "gi");
-            let match;
-            const matches = [];
-            while ((match = re.exec(workingText)) !== null) {
-              matches.push({ start: match.index, end: match.index + match[0].length, countStr: match[1], full: match[0] });
-            }
-            // Replace matched ranges from back to front with spaces
-            for (let i = matches.length - 1; i >= 0; i--) {
-              const hit = matches[i];
-              const count = this.parseWordCount(hit.countStr);
-              const zone = this.detectZone(hit.full);
-              for (let k = 0; k < count; k++) {
-                plan.tokens.push({
-                  name: count > 1 ? `${entry.name} ${k + 1}` : entry.name,
-                  type: "monster",
-                  hp: entry.hp,
-                  maxHp: entry.hp,
-                  size: entry.size,
-                  darkvisionFt: entry.dv,
-                  color: entry.color,
-                  label: entry.label,
-                  zone
-                });
-              }
-              workingText = workingText.slice(0, hit.start) + " ".repeat(hit.end - hit.start) + workingText.slice(hit.end);
-            }
-          }
-
-          return plan;
-        },
-
-        // Downscale current map to a lightweight JPEG data URL for optional AI Vision
-        getMapVisionBase64() {
-          if (!State.map.image) return null;
-          // Ensure animated video has at least one decoded frame
-          if (State.map.isVideo && State.map.videoEl && State.map.videoEl.readyState < 2) return null;
-          try {
-            const maxSide = 768;
-            const scale = Math.min(1, maxSide / Math.max(State.map.width, State.map.height, 1));
-            const c = document.createElement("canvas");
-            c.width = Math.max(1, Math.round(State.map.width * scale));
-            c.height = Math.max(1, Math.round(State.map.height * scale));
-            c.getContext("2d").drawImage(State.map.image, 0, 0, c.width, c.height);
-            return c.toDataURL("image/jpeg", 0.72).split(",")[1];
-          } catch (err) {
-            console.warn("Map vision snapshot skipped (tainted cross-origin media):", err);
-            return null;
-          }
-        },
-
-        extractJsonObject(rawReply) {
-          const stripped = String(rawReply || "")
-            .replace(/```(?:json)?/gi, "")
-            .replace(/```/g, "")
-            .trim();
-          try {
-            return JSON.parse(stripped);
-          } catch (_) {
-            const start = stripped.indexOf("{");
-            const end = stripped.lastIndexOf("}");
-            if (start !== -1 && end > start) {
-              return JSON.parse(stripped.slice(start, end + 1));
-            }
-            throw new Error(`Model did not return valid JSON (${stripped.slice(0, 80) || "empty response"})`);
-          }
-        },
-
-        async readApiError(res, label) {
-          let detail = "";
-          try {
-            const txt = await res.text();
-            try {
-              const j = JSON.parse(txt);
-              detail = j?.error?.message || j?.message || txt.slice(0, 180);
-            } catch (_) {
-              detail = txt.slice(0, 180);
-            }
-          } catch (_) {}
-          return `${label} HTTP ${res.status}${detail ? `: ${detail}` : ""}`;
-        },
-
-        availableGeminiModels: [],
-
-        async fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-          try {
-            return await fetch(url, { ...options, signal: ctrl.signal });
-          } catch (err) {
-            if (err && err.name === "AbortError") {
-              throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s — try a faster Flash model chip above.`);
-            }
-            throw err;
-          } finally {
-            clearTimeout(timer);
-          }
-        },
-
-        async fetchGeminiModels() {
-          const key = (this.settings.apiKey || "").trim();
-          if (!key) return { ok: false, models: [], message: "Paste your Gemini API key first." };
-          try {
-            const res = await this.fetchWithTimeout(
-              `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
-              {},
-              12000
-            );
-            if (!res.ok) return { ok: false, models: [], message: await this.readApiError(res, "Gemini") };
-            const json = await res.json();
-            const list = (json.models || [])
-              .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
-              .map(m => String(m.name || "").replace(/^models\//, ""))
-              .filter(id => id.startsWith("gemini-") && !/embedding|imagen|veo|tts|audio|image|live|research|robotics|computer-use|customtools/i.test(id));
-            // Sort newest standard Flash / Pro text+vision models to the top
-            const verScore = (id) => {
-              const m = id.match(/gemini-(\d+)(?:\.(\d+))?/);
-              const maj = m ? parseInt(m[1], 10) : 0;
-              const min = m && m[2] ? parseInt(m[2], 10) : 0;
-              const isFlash = /flash/i.test(id) && !/lite/i.test(id) ? 4 : /flash-lite/i.test(id) ? 3 : /pro/i.test(id) ? 2 : 1;
-              const isStable = /preview|exp|thinking/i.test(id) ? 0 : 1;
-              return maj * 1000 + min * 50 + isStable * 15 + isFlash;
-            };
-            list.sort((a, b) => verScore(b) - verScore(a));
-            this.availableGeminiModels = list;
-            return { ok: list.length > 0, models: list, recommended: list[0] || null, message: list.length ? `Found ${list.length} models` : "No Gemini text/vision models found for this key." };
-          } catch (err) {
-            return { ok: false, models: [], message: err.message };
-          }
-        },
-
-        buildGeminiThinkingConfig(mdl, isPing = false) {
-          const id = String(mdl || "").toLowerCase();
-          if (/gemini-2\.5-flash/.test(id)) {
-            return { thinkingBudget: isPing ? 0 : 1024 };
-          }
-          if (/gemini-[3-9]/.test(id)) {
-            return { thinkingLevel: isPing ? "minimal" : "low" };
-          }
-          return null;
-        },
-
-        async geminiPostGenerate(mdl, apiKey, bodyObj, timeoutMs) {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-          let res = await this.fetchWithTimeout(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(bodyObj)
-          }, timeoutMs);
-          // If a specific model rejects thinkingConfig with HTTP 400, retry once without thinkingConfig
-          if (res.status === 400 && bodyObj.generationConfig?.thinkingConfig) {
-            const errTxt = await res.clone().text().catch(() => "");
-            if (/thinking/i.test(errTxt)) {
-              const retryBody = {
-                ...bodyObj,
-                generationConfig: { ...bodyObj.generationConfig }
-              };
-              delete retryBody.generationConfig.thinkingConfig;
-              res = await this.fetchWithTimeout(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(retryBody)
-              }, timeoutMs);
-            }
-          }
-          return res;
-        },
-
-        async testConnection() {
-          const { provider, apiKey, model, endpoint } = this.settings;
-          if (provider === "offline") return { ok: true, message: "Offline 5e Parser is always ready." };
-          if (!apiKey || !apiKey.trim()) return { ok: false, message: "Please paste an API key first." };
-          try {
-            if (provider === "gemini") {
-              const mdl = (model || "gemini-2.5-flash").trim().replace(/^models\//, "");
-              const genCfg = { maxOutputTokens: 256 };
-              const tc = this.buildGeminiThinkingConfig(mdl, true);
-              if (tc) genCfg.thinkingConfig = tc;
-              const res = await this.geminiPostGenerate(mdl, apiKey, {
-                contents: [{ role: "user", parts: [{ text: "Reply with the single word OK." }] }],
-                generationConfig: genCfg
-              }, 35000);
-              if (!res.ok) {
-                const errMsg = await this.readApiError(res, "Gemini");
-                if (res.status === 404) {
-                  await this.fetchGeminiModels();
-                }
-                return { ok: false, message: errMsg, refreshModels: res.status === 404 };
-              }
-              return { ok: true, message: `✓ Connected to Gemini (${mdl})` };
-            } else {
-              const url = (endpoint || "https://api.openai.com/v1/chat/completions").trim();
-              const mdl = (model || "gpt-4o-mini").trim();
-              const res = await this.fetchWithTimeout(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey.trim()}` },
-                body: JSON.stringify({
-                  model: mdl,
-                  max_tokens: 16,
-                  messages: [{ role: "user", content: "Reply with the single word OK." }]
-                })
-              }, 35000);
-              if (!res.ok) return { ok: false, message: await this.readApiError(res, "API") };
-              return { ok: true, message: `✓ Connected to ${mdl}` };
-            }
-          } catch (err) {
-            return { ok: false, message: err.message };
-          }
-        },
-
-        // Optional Gemini or OpenAI-compatible AI call with strict JSON output
-        async parseWithAI(text) {
-          const { provider, apiKey, model, endpoint, useVision } = this.settings;
-          if (!apiKey || !apiKey.trim()) {
-            throw new Error("No API key configured — falling back to Offline 5e Parser.");
-          }
-
-          const systemPrompt = [
-            "You are a D&D 5e Virtual Tabletop assistant.",
-            "Given a room/battlemap description (and optional battlemap image), output ONLY valid JSON (no markdown fences) matching:",
-            '{"globalLighting":"bright"|"darkness"|null,"walls":[{"x1":0.1,"y1":0.1,"x2":0.9,"y2":0.1}],"lights":[{"name":"string","preset":"sconce"|"brazier"|"torch"|"campfire"|"crystal"|"candle","brightFt":20,"dimFt":40,"color":"#ffae42","nx":0.5,"ny":0.5,"zone":"center"}],"fixtures":[{"type":"door"|"window","open":false,"locked":false,"opaque":false,"x1":0.45,"y1":0.2,"x2":0.55,"y2":0.2,"nx":0.5,"ny":0.2,"orientation":"h"|"v","zone":"north"}],"tokens":[{"name":"string","type":"monster","hp":13,"size":1,"darkvisionFt":60,"color":"#e05a5a","nx":0.5,"ny":0.5,"zone":"spread"}]}',
-            "All x1,y1,x2,y2,nx,ny are normalized map coordinates in [0.02..0.98]. Include 'walls' only if the user asks to trace walls or an image clearly shows room boundaries (keep under 60 clean wall segments). Keep token/light counts realistic."
-          ].join(" ");
-
-          const imgBase64 = useVision ? this.getMapVisionBase64() : null;
-          let rawReply = "";
-
-          if (provider === "gemini") {
-            const mdl = (model || "gemini-2.5-flash").trim().replace(/^models\//, "");
-            const parts = [{ text: `${systemPrompt}\n\nMap description:\n${text}` }];
-            if (imgBase64) {
-              parts.push({ inlineData: { mimeType: "image/jpeg", data: imgBase64 } });
-            }
-            const genCfg = {
-              responseMimeType: "application/json",
-              temperature: 0.2,
-              maxOutputTokens: 8192
-            };
-            const tc = this.buildGeminiThinkingConfig(mdl, false);
-            if (tc) genCfg.thinkingConfig = tc;
-            const res = await this.geminiPostGenerate(mdl, apiKey, {
-              contents: [{ role: "user", parts }],
-              generationConfig: genCfg
-            }, 90000);
-            if (!res.ok) throw new Error(await this.readApiError(res, "Gemini"));
-            const json = await res.json();
-            const cand = json.candidates?.[0];
-            if (!cand) {
-              const reason = json.promptFeedback?.blockReason || "no candidate returned";
-              throw new Error(`Gemini blocked or empty response (${reason})`);
-            }
-            const respParts = Array.isArray(cand.content?.parts) ? cand.content.parts : [];
-            // Gemini 2.5 thinking models may emit thought parts first; prefer non-thought text parts
-            const answerParts = respParts.filter(p => typeof p.text === "string" && !p.thought);
-            rawReply = (answerParts.length > 0 ? answerParts : respParts)
-              .map(p => p.text || "")
-              .join("\n")
-              .trim();
-            if (!rawReply) {
-              throw new Error(`Gemini returned empty text (finishReason: ${cand.finishReason || "unknown"})`);
-            }
-          } else {
-            const url = (endpoint || "https://api.openai.com/v1/chat/completions").trim();
-            const mdl = (model || "gpt-4o-mini").trim();
-            const userContent = imgBase64
-              ? [
-                  { type: "text", text },
-                  { type: "image_url", image_url: { url: `data:image/jpeg;base64,${imgBase64}` } }
-                ]
-              : text;
-            const reqBody = {
-              model: mdl,
-              temperature: 0.2,
-              max_tokens: 4096,
-              messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: userContent }
-              ]
-            };
-            if (url.includes("openai.com")) reqBody.response_format = { type: "json_object" };
-            const res = await this.fetchWithTimeout(url, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${apiKey.trim()}`
-              },
-              body: JSON.stringify(reqBody)
-            }, 90000);
-            if (!res.ok) throw new Error(await this.readApiError(res, "API"));
-            const json = await res.json();
-            rawReply = json.choices?.[0]?.message?.content || "";
-          }
-
-          const parsed = this.extractJsonObject(rawReply);
-          return {
-            globalLighting: parsed.globalLighting === "bright" || parsed.globalLighting === "darkness" ? parsed.globalLighting : null,
-            walls: Array.isArray(parsed.walls) ? parsed.walls.slice(0, 80) : [],
-            lights: Array.isArray(parsed.lights) ? parsed.lights.slice(0, 20) : [],
-            fixtures: Array.isArray(parsed.fixtures) ? parsed.fixtures.slice(0, 20) : [],
-            tokens: Array.isArray(parsed.tokens) ? parsed.tokens.slice(0, 24) : [],
-            commands: []
-          };
-        },
-
-        // Compute clean placement coordinates inside the visible map viewport (or normalized AI coords)
-        computePlacementPoint(item, idx, total, kind) {
-          const W = State.map.width || 1680;
-          const H = State.map.height || 1120;
-          const s = State.grid.cellSize || 70;
-
-          // If AI Vision returned normalized coordinates [0..1], honor them directly!
-          if (typeof item.nx === "number" && typeof item.ny === "number" && item.nx >= 0 && item.nx <= 1 && item.ny >= 0 && item.ny <= 1) {
-            return {
-              x: Math.max(s, Math.min(W - s, item.nx * W)),
-              y: Math.max(s, Math.min(H - s, item.ny * H))
-            };
-          }
-
-          // Otherwise place intelligently within the current visible map region using spatial zone hints
-          const tl = Coords.screenToWorld(0, 0);
-          const br = Coords.screenToWorld(Viewport.width, Viewport.height);
-          const minX = Math.max(s * 1.5, Math.min(W - s * 2, tl.x + s * 1.5));
-          const maxX = Math.max(minX + s * 2, Math.min(W - s * 1.5, br.x - s * 1.5));
-          const minY = Math.max(s * 1.5, Math.min(H - s * 2, tl.y + s * 1.5));
-          const maxY = Math.max(minY + s * 2, Math.min(H - s * 1.5, br.y - s * 1.5));
-          const cx = (minX + maxX) / 2;
-          const cy = (minY + maxY) / 2;
-          const spanX = maxX - minX;
-          const spanY = maxY - minY;
-          const frac = total > 1 ? (idx + 1) / (total + 1) : 0.5;
-          const zone = item.zone || "spread";
-
-          if (zone === "center") {
-            const angle = (idx / Math.max(1, total)) * Math.PI * 2;
-            const r = total > 1 ? s * 1.2 : 0;
-            return { x: cx + Math.cos(angle) * r, y: cy + Math.sin(angle) * r };
-          }
-          if (zone === "corners") {
-            const corners = [
-              { x: minX + spanX * 0.14, y: minY + spanY * 0.14 },
-              { x: maxX - spanX * 0.14, y: minY + spanY * 0.14 },
-              { x: minX + spanX * 0.14, y: maxY - spanY * 0.14 },
-              { x: maxX - spanX * 0.14, y: maxY - spanY * 0.14 }
-            ];
-            return corners[idx % corners.length];
-          }
-          if (zone === "north") return { x: minX + spanX * frac, y: minY + spanY * 0.16 };
-          if (zone === "south") return { x: minX + spanX * frac, y: maxY - spanY * 0.16 };
-          if (zone === "west")  return { x: minX + spanX * 0.16, y: minY + spanY * frac };
-          if (zone === "east")  return { x: maxX - spanX * 0.16, y: minY + spanY * frac };
-
-          // Default spread: ring/grid around center so nothing stacks
-          const cols = Math.ceil(Math.sqrt(Math.max(1, total)));
-          const gx = idx % cols;
-          const gy = Math.floor(idx / cols);
-          const step = kind === "light" ? s * 3.2 : s * 1.5;
-          return {
-            x: Math.max(s, Math.min(W - s, cx + (gx - (cols - 1) / 2) * step)),
-            y: Math.max(s, Math.min(H - s, cy + (gy - 0.5) * step))
-          };
-        },
-
-        // Auto-apply plan immediately to the live map & record Undo batch
-        applyPlan(plan, engineLabel) {
-          const batchId = "bat_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-          const prevGlobalMode = State.lighting.globalMode;
-          const addedTokenIds = [];
-          const addedLightIds = [];
-          const addedObstacleIds = [];
-          const summary = [];
-
-          // 0. Quick commands
-          if (plan.commands.includes("undo")) {
-            const ids = [...this.undoMap.keys()].reverse();
-            const lastUndoable = ids.find(id => !this.undoMap.get(id).undone);
-            if (lastUndoable) {
-              this.undoBatch(lastUndoable);
-              return { text: "Reverted the previous assistant changes.", summary: ["Restored lighting and removed items from the last apply."], batchId: null };
-            }
-            return { text: "Nothing left to undo.", summary: [], batchId: null };
-          }
-          if (plan.commands.includes("reset-fog")) {
-            FogEngine.resetFog();
-            summary.push("<strong>Fog of War:</strong> Reset (only active player vision visible).");
-          }
-          if (plan.commands.includes("clear-monsters")) {
-            const before = State.tokens.length;
-            State.tokens = State.tokens.filter(t => t.type !== "monster");
-            summary.push(`<strong>Cleared Monsters:</strong> Removed ${before - State.tokens.length} monster tokens.`);
-          }
-          if (plan.commands.includes("clear-lights")) {
-            const c = State.lights.length;
-            State.lights = [];
-            summary.push(`<strong>Cleared Lights:</strong> Removed ${c} light fixtures.`);
-          }
-          if (plan.commands.includes("lights-off")) {
-            State.lights.forEach(l => { l.enabled = false; });
-            summary.push(`<strong>Lights Extinguished:</strong> Turned off ${State.lights.length} fixtures.`);
-          }
-          if (plan.commands.includes("lights-on")) {
-            State.lights.forEach(l => { l.enabled = true; });
-            summary.push(`<strong>Lights Ignited:</strong> Turned on ${State.lights.length} fixtures.`);
-          }
-
-          // 1. Apply Global Lighting
-          if (plan.globalLighting) {
-            State.lighting.globalMode = plan.globalLighting;
-            UI.syncTopbarLighting();
-            summary.push(plan.globalLighting === "darkness"
-              ? "<strong>Global Lighting:</strong> Set to 🌙 Darkness (dynamic light sources &amp; Darkvision active)."
-              : "<strong>Global Lighting:</strong> Set to ☀ Bright Light.");
-          }
-
-          // 2. Apply Light Fixtures
-          if (plan.lights.length > 0) {
-            const lightNames = [];
-            plan.lights.forEach((lt, idx) => {
-              const pt = this.computePlacementPoint(lt, idx, plan.lights.length, "light");
-              const snapped = State.grid.snapToGrid ? Coords.snapToHalfGrid(pt.x, pt.y, true) : pt;
-              const created = LightManager.create({
-                name: lt.name || "Light Fixture",
-                preset: lt.preset || "sconce",
-                x: snapped.x,
-                y: snapped.y,
-                brightFt: Number(lt.brightFt ?? 20),
-                dimFt: Number(lt.dimFt ?? 40),
-                color: lt.color || "#ffae42",
-                enabled: true
-              });
-              addedLightIds.push(created.id);
-              lightNames.push(`${created.name} (${created.brightFt}/${created.dimFt}ft)`);
-            });
-            summary.push(`<strong>Light Fixtures (+${addedLightIds.length}):</strong> ${lightNames.slice(0, 4).join(", ")}${lightNames.length > 4 ? ` +${lightNames.length - 4} more` : ""}`);
-          }
-
-          // 2B. Apply AI Vision Traced Walls (normalized 0..1 segments)
-          if (Array.isArray(plan.walls) && plan.walls.length > 0) {
-            const W = State.map.width || 1680;
-            const H = State.map.height || 1120;
-            let wallAdded = 0;
-            for (const wl of plan.walls) {
-              if ([wl.x1, wl.y1, wl.x2, wl.y2].every(v => typeof v === "number" && v >= 0 && v <= 1)) {
-                const ax = wl.x1 * W, ay = wl.y1 * H, bx = wl.x2 * W, by = wl.y2 * H;
-                if (Math.hypot(bx - ax, by - ay) < 8) continue;
-                const created = ObstacleManager.create({ type: "wall", x1: ax, y1: ay, x2: bx, y2: by });
-                addedObstacleIds.push(created.id);
-                wallAdded++;
-              }
-            }
-            if (wallAdded > 0) {
-              summary.push(`<strong>AI-Traced Walls (+${wallAdded}):</strong> Draft wall segments placed (drag endpoints on Walls Layer to refine).`);
-            }
-          }
-
-          // 3. Apply Doors & Windows
-          if (plan.fixtures.length > 0) {
-            const s = State.grid.cellSize || 70;
-            const W = State.map.width || 1680;
-            const H = State.map.height || 1120;
-            const fixLabels = [];
-            plan.fixtures.forEach((fx, idx) => {
-              let x1, y1, x2, y2;
-              if ([fx.x1, fx.y1, fx.x2, fx.y2].every(v => typeof v === "number" && v >= 0 && v <= 1) && Math.hypot((fx.x2 - fx.x1) * W, (fx.y2 - fx.y1) * H) >= 8) {
-                x1 = fx.x1 * W; y1 = fx.y1 * H; x2 = fx.x2 * W; y2 = fx.y2 * H;
-              } else {
-                const pt = this.computePlacementPoint(fx, idx, plan.fixtures.length, "fixture");
-                const snap = Coords.snapToGridCorner(pt.x, pt.y, true);
-                const vertical = fx.orientation === "v" || fx.zone === "east" || fx.zone === "west";
-                x1 = vertical ? snap.x : snap.x - s / 2;
-                y1 = vertical ? snap.y - s / 2 : snap.y;
-                x2 = vertical ? snap.x : snap.x + s / 2;
-                y2 = vertical ? snap.y + s / 2 : snap.y;
-              }
-              ObstacleManager.carveWallsUnderSegment(x1, y1, x2, y2);
-              const created = ObstacleManager.create({
-                type: fx.type === "window" ? "window" : "door",
-                x1, y1, x2, y2,
-                open: Boolean(fx.open),
-                locked: Boolean(fx.locked),
-                opaque: Boolean(fx.opaque)
-              });
-              addedObstacleIds.push(created.id);
-              const desc = created.type === "door"
-                ? (created.locked ? "Locked Door" : "Door")
-                : `${created.locked ? "Locked " : ""}${created.opaque ? "Opaque" : "Clear"} Window`;
-              fixLabels.push(desc);
-            });
-            summary.push(`<strong>Fixtures (+${fixLabels.length}):</strong> ${fixLabels.join(", ")}`);
-          }
-
-          // 4. Spawn Monster / NPC Tokens (non-overlapping snapped squares)
-          if (plan.tokens.length > 0) {
-            const s = State.grid.cellSize || 70;
-            const tokCounts = new Map();
-            plan.tokens.forEach((tk, idx) => {
-              const size = Math.max(1, Math.min(4, Number(tk.size) || 1));
-              const pt = this.computePlacementPoint(tk, idx, plan.tokens.length, "token");
-              let cand = Coords.snapTokenCenter(pt.x, pt.y, size, true);
-              // Nudge cleanly if another token occupies that square
-              for (let tries = 0; tries < 12; tries++) {
-                const occupied = State.tokens.some(t => Math.hypot(t.x - cand.x, t.y - cand.y) < s * 0.45);
-                if (!occupied) break;
-                const ang = tries * 1.1;
-                const dist = s * (1 + Math.floor(tries / 4));
-                cand = Coords.snapTokenCenter(pt.x + Math.cos(ang) * dist, pt.y + Math.sin(ang) * dist, size, true);
-              }
-              const isMonster = tk.type !== "player";
-              const tokColor = tk.color || "#e05a5a";
-              const created = TokenManager.createToken({
-                name: tk.name || "Monster",
-                type: isMonster ? "monster" : "player",
-                x: cand.x,
-                y: cand.y,
-                size,
-                hp: Number(tk.hp ?? 20),
-                maxHp: Number(tk.maxHp ?? tk.hp ?? 20),
-                darkvisionFt: Number(tk.darkvisionFt ?? 60),
-                color: tokColor,
-                label: tk.label || TokenManager.initialsFromName(tk.name),
-                avatarDataUrl: isMonster ? BestiaryPortraits.getForName(tk.name || "Monster", tokColor) : null
-              });
-              if (created.avatarDataUrl) TokenManager.getAvatarImage(created.avatarDataUrl);
-              addedTokenIds.push(created.id);
-              const baseName = created.name.replace(/\s+\d+$/, "");
-              tokCounts.set(baseName, (tokCounts.get(baseName) || 0) + 1);
-            });
-            const tokDesc = [...tokCounts.entries()].map(([n, c]) => c > 1 ? `${c}× ${n}` : n).join(", ");
-            summary.push(`<strong>Tokens Spawned (+${addedTokenIds.length}):</strong> ${tokDesc}`);
-          }
-
-          const anyChange =
-            plan.globalLighting !== null ||
-            addedTokenIds.length > 0 ||
-            addedLightIds.length > 0 ||
-            addedObstacleIds.length > 0 ||
-            plan.commands.length > 0;
-
-          if (!anyChange) {
-            return {
-              text: "I didn't detect specific lighting, fixtures, or 5e creatures in that note. Try mentioning details like lighting (dark/sunlit/torches/braziers), doors/windows (locked/shuttered), or creatures (e.g. '3 skeletons and a wight').",
-              summary: [],
-              batchId: null
-            };
-          }
-
-          if (addedTokenIds.length > 0 || addedLightIds.length > 0 || addedObstacleIds.length > 0 || plan.globalLighting !== null) {
-            this.undoMap.set(batchId, {
-              prevGlobalMode,
-              tokenIds: addedTokenIds,
-              lightIds: addedLightIds,
-              obstacleIds: addedObstacleIds,
-              undone: false
-            });
-          }
-
-          FogEngine.markDirty();
-          Renderer.requestRender();
-          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: true });
-          UI.showToast(`Map Assistant applied ${addedLightIds.length + addedObstacleIds.length + addedTokenIds.length} items`);
-
-          return {
-            text: `Applied scene setup (${engineLabel}):`,
-            summary,
-            batchId: this.undoMap.has(batchId) ? batchId : null
-          };
-        },
-
-        undoBatch(batchId) {
-          const entry = this.undoMap.get(batchId);
-          if (!entry || entry.undone) return;
-          entry.undone = true;
-          State.lighting.globalMode = entry.prevGlobalMode;
-          State.tokens = State.tokens.filter(t => !entry.tokenIds.includes(t.id));
-          State.lights = State.lights.filter(l => !entry.lightIds.includes(l.id));
-          State.obstacles = State.obstacles.filter(o => !entry.obstacleIds.includes(o.id));
-          if (entry.tokenIds.includes(State.selectedTokenId)) State.selectedTokenId = null;
-          if (entry.lightIds.includes(State.selectedLightId)) State.selectedLightId = null;
-          if (entry.obstacleIds.includes(State.selectedObstacleId)) State.selectedObstacleId = null;
-          UI.syncTopbarLighting();
-          FogEngine.markDirty();
-          UI.renderInspector();
-          Renderer.requestRender();
-          UI.showToast("Undid Map Assistant changes");
-        },
-
-        async handleUserPrompt(rawText) {
-          const text = (rawText || "").trim();
-          if (!text || this.busy) return;
-
-          this.messages.push({ id: "u_" + Date.now(), role: "user", text });
-          this.busy = true;
-          UI.renderInspector();
-
-          let plan = null;
-          let engineLabel = "Offline 5e Parser";
-          let fallbackNote = null;
-
-          if (this.settings.provider !== "offline" && this.settings.apiKey.trim()) {
-            try {
-              plan = await this.parseWithAI(text);
-              engineLabel = this.settings.provider === "gemini" ? "Gemini AI" : "OpenAI-Compatible AI";
-            } catch (err) {
-              console.warn("AI parse failed, falling back to Offline 5e Parser:", err);
-              fallbackNote = `AI request failed (${err.message}); used Offline 5e Parser instead.`;
-              plan = this.parseOffline(text);
-            }
-          } else {
-            plan = this.parseOffline(text);
-          }
-
-          const result = this.applyPlan(plan, engineLabel);
-          if (fallbackNote) result.summary.unshift(`<em>${fallbackNote}</em>`);
-
-          this.messages.push({
-            id: "b_" + Date.now(),
-            role: "bot",
-            text: result.text,
-            summary: result.summary,
-            batchId: result.batchId
-          });
-
-          this.busy = false;
-          UI.renderInspector();
-          const feed = document.getElementById("chat-messages");
-          if (feed) feed.scrollTop = feed.scrollHeight;
-        }
+        ]
       };
 
       /* =====================================================================
@@ -19529,8 +18894,8 @@
           const last = points[points.length - 1];
           const wpCount = Math.max(0, points.length - 2);
           const totalLabel = wpCount > 0
-            ? `${m.totalFt} ft  (${wpCount} wp)`
-            : `${m.totalFt} ft`;
+            ? `${m.totalFt} ft${m.difficultFt ? " 🪨" : ""}  (${wpCount} wp)`
+            : `${m.totalFt} ft${m.difficultFt ? " 🪨" : ""}`;
           const fontSize = 13 * invZ;
           ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
           const tw = ctx.measureText(totalLabel).width;
@@ -19878,7 +19243,7 @@
               UI.showToast(`Blocked by ${bType}!`);
             }
           } else if (m.totalFt > 0) {
-            UI.showToast(`${tok.name} moved ${m.totalFt} ft`);
+            UI.showToast(`${tok.name} moved ${m.totalFt} ft${m.difficultFt ? ` (incl. +${m.difficultFt} ft difficult terrain)` : ""}`);
           }
 
           try { navigator.vibrate?.(18); } catch (_) {}
@@ -21337,7 +20702,7 @@
                   UI.showToast(`Blocked by ${bType}!`);
                 }
               } else if (m.totalFt > 0) {
-                UI.showToast(`${tok.name} moved ${m.totalFt} ft`);
+                UI.showToast(`${tok.name} moved ${m.totalFt} ft${m.difficultFt ? ` (incl. +${m.difficultFt} ft difficult terrain)` : ""}`);
               }
             }
             Renderer.requestRender();
@@ -21744,6 +21109,12 @@
             (tag === "INPUT" && !["checkbox", "radio", "range", "color", "button"].includes((e.target.type || "").toLowerCase()));
           if (isTextInput) return;
 
+          // While a dialog is open, canvas shortcuts must not act on the map behind it (Esc still closes; ? toggles the shortcut sheet)
+          const openModal = document.querySelector(".modal-backdrop.visible");
+          if (openModal && e.key !== "Escape" && !(openModal.id === "shortcuts-modal" && (e.key === "?" || (e.key === "/" && e.shiftKey)))) {
+            return;
+          }
+
           // Space while dragging a token or ruler drops a waypoint (Roll20-style)
           if (e.code === "Space") {
             e.preventDefault();
@@ -22048,8 +21419,6 @@
           } else if (State.viewMode === "dm" && e.key === "4") {
             UI.setLayer("fog");
           } else if (State.viewMode === "dm" && e.key === "5") {
-            UI.setLayer("assistant");
-          } else if (State.viewMode === "dm" && e.key === "6") {
             UI.setLayer("effects");
           }
         });
@@ -22092,7 +21461,6 @@
         tokens:    { label: "Token Layer",      color: "#3fb97c" },
         walls:     { label: "Dynamic Lighting", color: "#4c8bf5" },
         fog:       { label: "Fog of War",       color: "#a478f0" },
-        assistant: { label: "Map Assistant",    color: "#e8ac4a" },
         effects:   { label: "Effects & Notes",  color: "#f97316" }
       };
 
@@ -22668,7 +22036,7 @@
           this.loadInspectorCardPrefs();
           const layer = State.activeLayer;
 
-          // Support direct .card children of #inspector-body (and any .card inside .chat-shell)
+          // Support direct .card children of #inspector-body
           const directCards = Array.from(body.children).filter(el => el.classList.contains("card"));
           const allCards = directCards.length > 0 ? directCards : Array.from(body.querySelectorAll(".card"));
 
@@ -22902,6 +22270,11 @@
             if (target) target.style.zIndex = String(++this._floatZCounter);
           }
           if (!diceEl || !initEl) return;
+          const chatAuto = document.getElementById("chat-panel");
+          if (chatAuto && chatAuto.dataset.autoShrunk) {
+            chatAuto.style.height = "";
+            delete chatAuto.dataset.autoShrunk;
+          }
 
           const initOpen = initEl.classList.contains("open");
           const diceOpen = diceEl.classList.contains("open");
@@ -22943,6 +22316,32 @@
               diceEl.style.top = `${Math.min(Math.max(baseTopDice, initTop + initH + 10), Math.max(12, vpH - 220))}px`;
             } else {
               diceEl.style.top = `${Math.min(baseTopDice, Math.max(12, vpH - 180))}px`;
+            }
+          }
+
+          // Chat and Dice both dock bottom/top-right: if they would overlap, put Dice beside Chat (or on the left)
+          const chatEl = document.getElementById("chat-panel");
+          if (diceOpen && !diceEl.dataset.dragged) {
+            diceEl.style.right = "";
+            diceEl.style.left = "";
+            const chatDocked = chatEl && chatEl.classList.contains("open") && !chatEl.dataset.dragged;
+            if (chatDocked) {
+              const dr = diceEl.getBoundingClientRect();
+              const cr = chatEl.getBoundingClientRect();
+              if (dr.right > cr.left && dr.left < cr.right && dr.bottom > cr.top && dr.top < cr.bottom) {
+                const roomBelowDice = cr.bottom - dr.bottom - 10;
+                if (vpW >= cr.width + dr.width + 36) {
+                  // Side by side
+                  diceEl.style.right = `${Math.round(cr.width + 24)}px`;
+                } else if (roomBelowDice >= 220) {
+                  // Stacked: shorten Chat so it starts below Dice
+                  chatEl.style.height = `${Math.floor(roomBelowDice)}px`;
+                  chatEl.dataset.autoShrunk = "1";
+                } else if (!initOpen) {
+                  diceEl.style.right = "auto";
+                  diceEl.style.left = "12px";
+                }
+              }
             }
           }
         },
@@ -23270,7 +22669,7 @@
           }
         },
 
-        openPromptModal({ title = "Rename", label = "Name", value = "", placeholder = "", maxLength = 40, confirmText = "Save", onConfirm = null, hideInput = false } = {}) {
+        openPromptModal({ title = "Rename", label = "Name", value = "", placeholder = "", maxLength = 40, confirmText = "Save", onConfirm = null, hideInput = false, cancelText = "Cancel", onCancel = null } = {}) {
           const modal = document.getElementById("prompt-modal");
           const titleEl = document.getElementById("prompt-modal-title");
           const labelEl = document.getElementById("prompt-modal-label");
@@ -23280,7 +22679,11 @@
 
           if (!this._promptModalInit) {
             this._promptModalInit = true;
-            const cancel = () => this.closePromptModal();
+            const cancel = () => {
+              const cb = this._promptOnCancel;
+              this.closePromptModal();
+              if (typeof cb === "function") cb();
+            };
             const submit = () => {
               const cb = this._promptOnConfirm;
               const val = inputEl.value;
@@ -23306,6 +22709,9 @@
 
           this._promptPrevFocus = document.activeElement;
           this._promptOnConfirm = onConfirm;
+          this._promptOnCancel = onCancel;
+          const cancelBtn = document.getElementById("btn-prompt-cancel");
+          if (cancelBtn) cancelBtn.textContent = cancelText;
           if (titleEl) titleEl.textContent = title;
           if (labelEl) labelEl.textContent = label;
           inputEl.value = String(value ?? "");
@@ -23333,6 +22739,7 @@
           const modal = document.getElementById("prompt-modal");
           if (modal) modal.classList.remove("visible");
           this._promptOnConfirm = null;
+          this._promptOnCancel = null;
           if (this._promptPrevFocus && typeof this._promptPrevFocus.focus === "function") {
             try { this._promptPrevFocus.focus(); } catch (_) {}
           }
@@ -24011,7 +23418,7 @@
                   </button>
                 ` : ""}
                 <button class="btn ${TokenManager.bestiaryOpen ? "btn-blue" : ""}" id="btn-toggle-bestiary" style="width:100%;">
-                  ${TokenManager.bestiaryOpen ? "▾ Hide 5e Bestiary" : `📖 Add from 5e Bestiary (${MapAssistant.BESTIARY.length} Monsters)`}
+                  ${TokenManager.bestiaryOpen ? "▾ Hide 5e Bestiary" : `📖 Add from 5e Bestiary (${Bestiary5e.BESTIARY.length} Monsters)`}
                 </button>
                 ${TokenManager.bestiaryOpen ? `
                   <div style="border:1px solid rgba(76,139,245,0.35); background:rgba(17,20,27,0.7); border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:6px;">
@@ -24215,7 +23622,7 @@
               }
             });
             if (TokenManager.bestiaryOpen) {
-              const sortedBestiary = [...MapAssistant.BESTIARY].sort((a, b) => a.name.localeCompare(b.name));
+              const sortedBestiary = [...Bestiary5e.BESTIARY].sort((a, b) => a.name.localeCompare(b.name));
               const resultsEl = document.getElementById("bestiary-results");
               const searchEl = document.getElementById("inp-bestiary-search");
               const qtyEl = document.getElementById("inp-bestiary-qty");
@@ -24250,13 +23657,13 @@
                 }).join("");
                 resultsEl.querySelectorAll("[data-spawn-bestiary]").forEach((btn) => {
                   btn.addEventListener("click", () => {
-                    const entry = MapAssistant.BESTIARY.find(x => x.name === btn.dataset.spawnBestiary);
+                    const entry = Bestiary5e.BESTIARY.find(x => x.name === btn.dataset.spawnBestiary);
                     if (entry) TokenManager.spawnFromBestiary(entry, TokenManager.bestiaryCount);
                   });
                 });
                 resultsEl.querySelectorAll("[data-add-bestiary-set]").forEach((btn) => {
                   btn.addEventListener("click", () => {
-                    const entry = MapAssistant.BESTIARY.find(x => x.name === btn.dataset.addBestiarySet);
+                    const entry = Bestiary5e.BESTIARY.find(x => x.name === btn.dataset.addBestiarySet);
                     const targetSel = document.getElementById("sel-bestiary-target-set");
                     const setId = targetSel ? targetSel.value : null;
                     if (entry) MonsterSetManager.addBestiaryMonster(entry, TokenManager.bestiaryCount, setId);
@@ -24675,7 +24082,7 @@
                 });
               });
               document.getElementById("rng-tok-fov")?.addEventListener("input", (e) => {
-                sel.visionAngleDeg = Math.max(30, Math.min(360, Number(e.target.value) || 120));
+                sel.visionAngleDeg = clampField(e.target.value, 30, 360, sel.visionAngleDeg ?? 120);
                 const lbl = document.getElementById("lbl-tok-fov");
                 if (lbl) lbl.textContent = `${Math.round(sel.visionAngleDeg)}°`;
                 State.hasUnsavedChanges = true;
@@ -24979,7 +24386,6 @@
                   ${AutoWallTracer.lastUndoSnapshot ? `<button class="btn" id="btn-undo-trace" style="flex:0 0 auto;">↩ Undo</button>` : ""}
                 </div>
 
-                <button class="btn" id="btn-open-ai-trace">✦ AI Vision Trace (in Assistant)</button>
               </div>
 
               <div class="card${this.collapsedCards["walls-options"] ? " collapsed" : ""}">
@@ -25156,16 +24562,6 @@
             if (undoTraceBtn) {
               undoTraceBtn.addEventListener("click", () => AutoWallTracer.undoLastTrace());
             }
-            document.getElementById("btn-open-ai-trace").addEventListener("click", () => {
-              this.setLayer("assistant");
-              if (MapAssistant.settings.provider === "offline" || !MapAssistant.settings.apiKey.trim()) {
-                MapAssistant.settings.showSettings = true;
-                this.renderInspector();
-                UI.showToast("Connect a Gemini or OpenAI API key in Settings to use AI Vision wall tracing!");
-              } else {
-                MapAssistant.handleUserPrompt("Inspect the uploaded battlemap image and trace the room walls, doorways, windows, and appropriate light fixtures.");
-              }
-            });
 
             document.getElementById("chk-wall-collision").addEventListener("change", (e) => {
               State.enforceWallCollision = e.target.checked;
@@ -25494,247 +24890,6 @@
               });
               document.getElementById("btn-lit-del").addEventListener("click", () => LightManager.deleteLight(selLit.id));
             }
-          } else if (State.activeLayer === "assistant") {
-            const st = MapAssistant.settings;
-            const isAI = st.provider !== "offline" && st.apiKey.trim().length > 0;
-            const escapeHtml = (str) => String(str || "")
-              .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-            const messagesHtml = MapAssistant.messages.map((m) => {
-              const undoEntry = m.batchId ? MapAssistant.undoMap.get(m.batchId) : null;
-              const sumHtml = Array.isArray(m.summary) && m.summary.length > 0
-                ? `<ul class="chat-summary-list">${m.summary.map(s => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`
-                : "";
-              const undoHtml = undoEntry
-                ? `<div class="chat-actions-row">
-                     <button class="btn btn-xs ${undoEntry.undone ? "" : "btn-danger"}" data-undo-batch="${m.batchId}" ${undoEntry.undone ? "disabled" : ""}>
-                       ${undoEntry.undone ? "Undone" : "↩ Undo These Changes"}
-                     </button>
-                   </div>`
-                : "";
-              return `
-                <div class="chat-bubble ${m.role}">
-                  <div>${escapeHtml(m.text)}</div>
-                  ${sumHtml}
-                  ${undoHtml}
-                </div>
-              `;
-            }).join("");
-
-            const settingsHtml = st.showSettings ? `
-              <div class="card" style="gap:7px;">
-                <div class="card-title"><span>AI Engine Settings</span></div>
-                <div>
-                  <label class="field-label" for="ai-provider">Engine Mode</label>
-                  <select class="select-input" id="ai-provider">
-                    <option value="offline" ${st.provider === "offline" ? "selected" : ""}>Offline D&amp;D 5e Parser (Built-in)</option>
-                    <option value="gemini" ${st.provider === "gemini" ? "selected" : ""}>Google Gemini API</option>
-                    <option value="openai" ${st.provider === "openai" ? "selected" : ""}>OpenAI-Compatible API</option>
-                  </select>
-                </div>
-                ${st.provider !== "offline" ? `
-                  <div>
-                    <label class="field-label" for="ai-key">API Key (stored only in your browser)</label>
-                    <input type="password" class="text-input" id="ai-key" placeholder="Paste API key..." value="${escapeHtml(st.apiKey)}" />
-                  </div>
-                  <div>
-                    <label class="field-label" for="ai-model">Model</label>
-                    <input type="text" class="text-input" id="ai-model" value="${escapeHtml(st.model)}" />
-                  </div>
-                  ${st.provider === "gemini" && MapAssistant.availableGeminiModels.length > 0 ? `
-                    <div style="display:flex; flex-wrap:wrap; gap:4px;">
-                      ${MapAssistant.availableGeminiModels.slice(0, 6).map(m => `<button class="chat-chip" data-pick-gemini-model="${escapeHtml(m)}" style="${st.model === m ? "border-color:var(--accent); color:var(--accent);" : ""}">${escapeHtml(m)}</button>`).join("")}
-                    </div>
-                  ` : ""}
-                  ${st.provider === "openai" ? `
-                    <div>
-                      <label class="field-label" for="ai-endpoint">Endpoint URL</label>
-                      <input type="text" class="text-input" id="ai-endpoint" value="${escapeHtml(st.endpoint)}" />
-                    </div>
-                  ` : ""}
-                  <label class="toggle-row">
-                    <span>Send Map Image (AI Vision Placement)</span>
-                    <input type="checkbox" id="chk-ai-vision" ${st.useVision ? "checked" : ""} />
-                  </label>
-                  <div class="btn-row">
-                    ${st.provider === "gemini" ? `<button class="btn" id="btn-ai-detect-models" title="Fetch models enabled for your Gemini API key">↻ Auto-Detect Model</button>` : ""}
-                    <button class="btn btn-blue" id="btn-ai-test">Test Connection</button>
-                  </div>
-                  <div id="ai-test-status" style="font-size:11px; line-height:1.4; color:var(--text-secondary); word-break:break-word;"></div>
-                ` : `
-                  <div style="font-size:11px; color:var(--text-muted); line-height:1.4;">
-                    Runs 100% locally with zero API keys—detects lighting, torches/braziers/sconces/crystals, locked doors, clear/opaque windows, and 55+ 5e monsters.
-                  </div>
-                `}
-              </div>
-            ` : "";
-
-            body.innerHTML = `
-              <div class="chat-shell">
-                <div class="chat-header-bar">
-                  <span class="chat-mode-badge ${isAI ? "ai" : ""}">
-                    ${isAI ? (st.provider === "gemini" ? "✦ Gemini AI" : "✦ OpenAI API") : "⚡ Offline 5e Engine"}
-                  </span>
-                  <div style="display:flex; gap:4px;">
-                    <button class="btn btn-xs" style="flex:0 0 auto; padding:0 8px;" id="btn-chat-settings">⚙ Settings</button>
-                    <button class="btn btn-xs" style="flex:0 0 auto; padding:0 7px;" id="btn-chat-clear" title="Clear chat history">Clear</button>
-                  </div>
-                </div>
-
-                ${settingsHtml}
-
-                <div class="chat-messages" id="chat-messages">
-                  ${messagesHtml}
-                  ${MapAssistant.busy ? `<div class="chat-bubble bot" style="color:var(--accent);">Analyzing map description &amp; applying to canvas…</div>` : ""}
-                </div>
-
-                <div class="chat-sample-chips">
-                  ${MapAssistant.SAMPLE_PROMPTS.map((sp, i) => `<button class="chat-chip" data-sample-prompt="${i}">✦ ${sp.label}</button>`).join("")}
-                  <button class="chat-chip" id="btn-chip-ai-walls" style="border-color:rgba(164,120,240,0.5); color:#d5baff;">✦ AI Vision: Trace Walls &amp; Doors</button>
-                </div>
-
-                <div class="chat-composer">
-                  <textarea class="chat-textarea" id="chat-input" placeholder="Paste room/map description here... (e.g. 'Dark crypt with 3 wall sconces, 1 locked door, and 4 skeletons')"></textarea>
-                  <div class="btn-row">
-                    <button class="btn btn-primary" id="btn-chat-send" ${MapAssistant.busy ? "disabled" : ""}>
-                      ${MapAssistant.busy ? "Applying…" : "Analyze & Auto-Apply"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            `;
-
-            const feed = document.getElementById("chat-messages");
-            if (feed) feed.scrollTop = feed.scrollHeight;
-
-            document.getElementById("btn-chat-settings").addEventListener("click", () => {
-              MapAssistant.settings.showSettings = !MapAssistant.settings.showSettings;
-              this.renderInspector();
-            });
-            document.getElementById("btn-chat-clear").addEventListener("click", () => {
-              MapAssistant.messages = MapAssistant.messages.slice(0, 1);
-              this.renderInspector();
-            });
-
-            if (st.showSettings) {
-              document.getElementById("ai-provider").addEventListener("change", (e) => {
-                st.provider = e.target.value;
-                if (st.provider === "gemini" && (!st.model || st.model.startsWith("gpt-"))) st.model = "gemini-2.5-flash";
-                if (st.provider === "openai" && (!st.model || st.model.startsWith("gemini-"))) st.model = "gpt-4o-mini";
-                MapAssistant.saveSettings();
-                this.renderInspector();
-              });
-              const keyEl = document.getElementById("ai-key");
-              if (keyEl) keyEl.addEventListener("input", (e) => { st.apiKey = e.target.value; MapAssistant.saveSettings(); });
-              const mdlEl = document.getElementById("ai-model");
-              if (mdlEl) mdlEl.addEventListener("input", (e) => { st.model = e.target.value; MapAssistant.saveSettings(); });
-              const epEl = document.getElementById("ai-endpoint");
-              if (epEl) epEl.addEventListener("input", (e) => { st.endpoint = e.target.value; MapAssistant.saveSettings(); });
-              const visEl = document.getElementById("chk-ai-vision");
-              if (visEl) visEl.addEventListener("change", (e) => { st.useVision = e.target.checked; MapAssistant.saveSettings(); });
-              const testBtn = document.getElementById("btn-ai-test");
-              const testStatus = document.getElementById("ai-test-status");
-              const detectBtn = document.getElementById("btn-ai-detect-models");
-              if (detectBtn && testStatus) {
-                detectBtn.addEventListener("click", async () => {
-                  detectBtn.disabled = true;
-                  detectBtn.textContent = "Checking…";
-                  testStatus.style.color = "var(--accent)";
-                  testStatus.textContent = "Fetching available Gemini models for your key…";
-                  const res = await MapAssistant.fetchGeminiModels();
-                  if (res.ok && res.recommended) {
-                    st.model = res.recommended;
-                    MapAssistant.saveSettings();
-                    this.renderInspector();
-                    const stEl = document.getElementById("ai-test-status");
-                    if (stEl) {
-                      stEl.style.color = "#6fe3a8";
-                      stEl.textContent = `✓ Selected "${res.recommended}" (${res.models.length} models available — click Test Connection to verify)`;
-                    }
-                  } else {
-                    detectBtn.disabled = false;
-                    detectBtn.textContent = "↻ Auto-Detect Model";
-                    testStatus.style.color = "#f28b8b";
-                    testStatus.textContent = res.message;
-                  }
-                });
-              }
-              document.querySelectorAll("[data-pick-gemini-model]").forEach((chip) => {
-                chip.addEventListener("click", () => {
-                  st.model = chip.dataset.pickGeminiModel;
-                  MapAssistant.saveSettings();
-                  this.renderInspector();
-                });
-              });
-              if (testBtn && testStatus) {
-                testBtn.addEventListener("click", async () => {
-                  testBtn.disabled = true;
-                  testBtn.textContent = "Testing…";
-                  testStatus.style.color = "var(--accent)";
-                  const t0 = Date.now();
-                  const mdlLabel = (st.model || "model").trim();
-                  testStatus.textContent = `Contacting ${mdlLabel}… (0s)`;
-                  const tick = setInterval(() => {
-                    const sec = Math.floor((Date.now() - t0) / 1000);
-                    if (testStatus.isConnected) {
-                      testStatus.textContent = `Contacting ${mdlLabel}… (${sec}s)`;
-                    }
-                  }, 1000);
-                  const res = await MapAssistant.testConnection();
-                  clearInterval(tick);
-                  if (res.refreshModels) {
-                    this.renderInspector();
-                    const stEl = document.getElementById("ai-test-status");
-                    if (stEl) {
-                      stEl.style.color = "#f28b8b";
-                      stEl.textContent = res.message + (MapAssistant.availableGeminiModels.length ? " — Pick an available model chip above!" : "");
-                    }
-                    return;
-                  }
-                  testBtn.disabled = false;
-                  testBtn.textContent = "Test Connection";
-                  testStatus.style.color = res.ok ? "#6fe3a8" : "#f28b8b";
-                  testStatus.textContent = res.message;
-                });
-              }
-            }
-
-            document.querySelectorAll("[data-undo-batch]").forEach((btn) => {
-              btn.addEventListener("click", () => MapAssistant.undoBatch(btn.dataset.undoBatch));
-            });
-
-            document.querySelectorAll("[data-sample-prompt]").forEach((chip) => {
-              chip.addEventListener("click", () => {
-                const sp = MapAssistant.SAMPLE_PROMPTS[Number(chip.dataset.samplePrompt)];
-                if (sp) MapAssistant.handleUserPrompt(sp.text);
-              });
-            });
-
-            document.getElementById("btn-chip-ai-walls").addEventListener("click", () => {
-              if (MapAssistant.settings.provider === "offline" || !MapAssistant.settings.apiKey.trim()) {
-                MapAssistant.settings.showSettings = true;
-                this.renderInspector();
-                UI.showToast("Select Gemini or OpenAI API and paste your API key to trace walls via AI Vision.");
-                return;
-              }
-              MapAssistant.settings.useVision = true;
-              MapAssistant.handleUserPrompt("Analyze the uploaded battlemap image and trace all major room walls, doors, windows, and suitable lighting fixtures.");
-            });
-
-            const inputEl = document.getElementById("chat-input");
-            const submitChat = () => {
-              const val = inputEl.value.trim();
-              if (!val) return;
-              inputEl.value = "";
-              MapAssistant.handleUserPrompt(val);
-            };
-            document.getElementById("btn-chat-send").addEventListener("click", submitChat);
-            inputEl.addEventListener("keydown", (e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submitChat();
-              }
-            });
           } else if (State.activeLayer === "effects") {
             const selFx = EffectsManager.getSelectedEffect();
             const selNote = EffectsManager.getSelectedAnnotation();
@@ -26162,7 +25317,7 @@
                   </div>
                   <div>
                     <label class="field-label" for="num-new-note-size">Font Size (px)</label>
-                    <input type="number" class="text-input" id="num-new-note-size" min="10" max="42" step="1" value="${EffectsManager.nextNoteFontSize}" />
+                    <input type="number" class="text-input" id="num-new-note-size" min="10" max="64" step="1" value="${EffectsManager.nextNoteFontSize}" />
                   </div>
                 </div>
                 <label class="toggle-row">
@@ -26202,7 +25357,7 @@
               EffectsManager.nextEffectShape = e.target.value;
             });
             document.getElementById("num-new-fx-rad")?.addEventListener("change", (e) => {
-              EffectsManager.nextEffectRadiusFt = Math.max(2.5, Math.min(120, Number(e.target.value) || 10));
+              EffectsManager.nextEffectRadiusFt = clampField(e.target.value, 2.5, 120, EffectsManager.nextEffectRadiusFt ?? 10);
               if (State.activeTool === "place-effect") this.setTool("place-effect");
             });
             document.getElementById("btn-tool-place-fx")?.addEventListener("click", () => {
@@ -26273,7 +25428,7 @@
                 EffectsManager.syncChange({ renderInspector: true });
               });
               document.getElementById("num-fx-radius")?.addEventListener("change", (e) => {
-                selFx.radiusFt = Math.max(2.5, Math.min(120, Number(e.target.value) || 10));
+                selFx.radiusFt = clampField(e.target.value, 2.5, 120, selFx.radiusFt);
                 EffectsManager.syncChange({ renderInspector: true });
               });
               document.querySelectorAll("[data-fx-rad]").forEach((btn) => {
@@ -26331,7 +25486,7 @@
               EffectsManager.nextNoteStyle = e.target.value;
             });
             document.getElementById("num-new-note-size")?.addEventListener("change", (e) => {
-              EffectsManager.nextNoteFontSize = Math.max(10, Math.min(42, Number(e.target.value) || 15));
+              EffectsManager.nextNoteFontSize = clampField(e.target.value, 10, 64, EffectsManager.nextNoteFontSize ?? 15);
             });
             document.getElementById("chk-new-note-players")?.addEventListener("change", (e) => {
               EffectsManager.nextNoteVisibleToPlayers = e.target.checked;
@@ -26491,7 +25646,7 @@
                 EffectsManager.syncChange({ renderInspector: true });
               });
               document.getElementById("num-note-size")?.addEventListener("change", (e) => {
-                selNote.fontSize = Math.max(10, Math.min(64, Number(e.target.value) || 15));
+                selNote.fontSize = clampField(e.target.value, 10, 64, selNote.fontSize);
                 EffectsManager.syncChange({ renderInspector: true });
               });
               document.querySelectorAll("[data-note-size]").forEach((btn) => {
@@ -26618,7 +25773,7 @@
                 PropManager.syncChange();
               });
               document.getElementById("num-prop-w")?.addEventListener("change", (e) => {
-                const nw = Math.max(0.25, Math.min(30, Number(e.target.value) || 1));
+                const nw = clampField(e.target.value, 0.25, 30, selProp.widthCells);
                 selProp.widthCells = nw;
                 if (selProp.lockAspect) {
                   selProp.heightCells = Math.max(0.25, Math.min(30, Number((nw / Math.max(0.1, selProp.aspectRatio)).toFixed(2))));
@@ -26628,7 +25783,7 @@
                 PropManager.syncChange({ renderInspector: true });
               });
               document.getElementById("num-prop-h")?.addEventListener("change", (e) => {
-                const nh = Math.max(0.25, Math.min(30, Number(e.target.value) || 1));
+                const nh = clampField(e.target.value, 0.25, 30, selProp.heightCells);
                 selProp.heightCells = nh;
                 if (selProp.lockAspect) {
                   selProp.widthCells = Math.max(0.25, Math.min(30, Number((nh * Math.max(0.1, selProp.aspectRatio)).toFixed(2))));
@@ -27274,7 +26429,8 @@
          9. BOOTSTRAP
          ===================================================================== */
       function init() {
-        MapAssistant.loadSettings();
+        // The Map Assistant was removed: purge its saved settings (they could contain an API key)
+        try { localStorage.removeItem("arcanetable_assistant_settings_v1"); } catch (_) {}
         TableChat.loadPrefs();
         SyncManager.init();
         UI.bindChromeEvents();
@@ -27325,6 +26481,7 @@
           UI.updateQuickStartStrip();
           State.hasUnsavedChanges = false;
           if (typeof LocalFolderManager !== "undefined") LocalFolderManager.restoreSavedHandle();
+          AutosaveManager.offerRestore().catch(() => AutosaveManager.start());
         }
         TableChat.loadHistory();
       }
