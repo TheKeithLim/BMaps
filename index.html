@@ -3242,8 +3242,6 @@
         <button class="btn qbar-btn dm-only" data-qbar-hp="1" title="Heal 1 HP">+1</button>
         <button class="btn qbar-btn dm-only" data-qbar-hp="5" title="Heal 5 HP">+5</button>
         <div class="qbar-sep"></div>
-        <button class="btn qbar-btn" id="qbar-rot-ccw" title="Turn Facing 45° Counter-Clockwise ([)" aria-label="Rotate counter-clockwise">⟲</button>
-        <button class="btn qbar-btn" id="qbar-rot-cw" title="Turn Facing 45° Clockwise (])" aria-label="Rotate clockwise">⟳</button>
         <button class="btn qbar-btn" id="qbar-status-btn" title="Toggle status effects on this token">Status</button>
         <button class="btn qbar-btn dm-only" id="qbar-toggle-hidden" title="Hide or Unhide token for players" aria-label="Toggle hidden for players">Hide</button>
         <button class="btn qbar-btn dm-only" id="qbar-add-init" title="Add to Initiative / Open Tracker" aria-label="Add to Initiative">Init</button>
@@ -3455,7 +3453,6 @@
             <div class="shortcut-row"><span>5e AoE Templates (Move/Aim)</span><kbd>T</kbd></div>
             <div class="shortcut-row"><span>Terrain / Ground Effects</span><kbd>E</kbd></div>
             <div class="shortcut-row"><span>Annotate / Freehand Brush</span><kbd>A / B</kbd></div>
-            <div class="shortcut-row"><span>Rotate Token 45°</span><kbd>[ / ]</kbd></div>
             <div class="shortcut-row"><span>Drop Waypoint (Dragging)</span><kbd>Right-Click / Space</kbd></div>
             <div class="shortcut-row"><span>Copy / Paste Tokens</span><kbd>Ctrl+C / Ctrl+V</kbd></div>
           </div>
@@ -3718,12 +3715,6 @@
           waypoints: [],      // [{x, y}] intermediate points after origin
           curX: 0,
           curY: 0,
-          moved: false
-        },
-        tokenFacingDrag: {
-          active: false,
-          tokenId: null,
-          origFacing: 0,
           moved: false
         },
 
@@ -4560,7 +4551,6 @@
             const p = mapPt(tok.x, tok.y);
             tok.x = p.x;
             tok.y = p.y;
-            tok.facingDeg = ((Number(tok.facingDeg) || 0) + deg) % 360;
           }
           for (const obs of State.obstacles) {
             const p1 = mapPt(obs.x1, obs.y1);
@@ -5856,94 +5846,12 @@
             dimLightFt: Number(opts.dimLightFt ?? 0),
             darkvisionFt: Number(opts.darkvisionFt ?? (type === "player" ? 60 : 0)),
             seeInMagicalDarkness: Boolean(opts.seeInMagicalDarkness),
-            facingDeg: ((Number(opts.facingDeg ?? 0) % 360) + 360) % 360,
-            visionAngleDeg: Math.max(30, Math.min(360, Number(opts.visionAngleDeg ?? 120))),
             hidden: Boolean(opts.hidden),
             isSample: Boolean(opts.isSample)
           };
           State.tokens.push(token);
           FogEngine.markDirty();
           return token;
-        },
-
-        normalizeDeg(deg) {
-          const n = Number(deg) || 0;
-          return ((n % 360) + 360) % 360;
-        },
-
-        computePathFacing(points, fallbackDeg = 0) {
-          if (!Array.isArray(points) || points.length < 2) return this.normalizeDeg(fallbackDeg);
-          for (let i = points.length - 1; i > 0; i--) {
-            const dx = points[i].x - points[i - 1].x;
-            const dy = points[i].y - points[i - 1].y;
-            if (Math.hypot(dx, dy) > 2) {
-              return this.normalizeDeg(Math.round((Math.atan2(dy, dx) * 180) / Math.PI));
-            }
-          }
-          return this.normalizeDeg(fallbackDeg);
-        },
-
-        getFacingHandlePos(tok) {
-          if (!tok) return null;
-          const s = State.grid.cellSize || 70;
-          const invZ = 1 / Math.max(0.2, State.camera.zoom);
-          const radius = (tok.size || 1) * s * 0.44;
-          const rad = (this.normalizeDeg(tok.facingDeg) * Math.PI) / 180;
-          const dist = radius + Math.max(18 * invZ, radius * 0.42);
-          return {
-            x: tok.x + Math.cos(rad) * dist,
-            y: tok.y + Math.sin(rad) * dist,
-            radius,
-            rad
-          };
-        },
-
-        hitTestFacingHandle(wx, wy) {
-          if (SelectionManager.count("tokens") !== 1) return null;
-          const tok = this.getSelected();
-          if (!tok) return null;
-          if (State.viewMode === "player" && tok.type !== "player") return null;
-          const pos = this.getFacingHandlePos(tok);
-          if (!pos) return null;
-          const hitR = Math.max(13 / Math.max(0.2, State.camera.zoom), 10);
-          return Math.hypot(wx - pos.x, wy - pos.y) <= hitR ? tok : null;
-        },
-
-        setFacing(tok, deg, { sync = true, recordUndo = false, prevDeg = null, renderInspector = true } = {}) {
-          if (!tok) return;
-          const next = this.normalizeDeg(Math.round(deg));
-          const old = prevDeg !== null ? this.normalizeDeg(prevDeg) : this.normalizeDeg(tok.facingDeg);
-          tok.facingDeg = next;
-          if (State.viewMode === "dm") {
-            State.hasUnsavedChanges = true;
-            if (recordUndo && old !== next && typeof UndoManager !== "undefined") {
-              const tid = tok.id;
-              UndoManager.push(`Turn ${tok.name}`, () => {
-                const target = TokenManager.getById(tid);
-                if (target) TokenManager.setFacing(target, old, { sync: true, recordUndo: false });
-              });
-            }
-          }
-          FogEngine.markDirty(true);
-          if (sync) {
-            if (State.viewMode === "player") {
-              SyncManager.sendPlayerAction({ kind: "face-token", tokenId: tok.id, facingDeg: next });
-            } else {
-              SyncManager.scheduleBroadcast({ includeMap: false, includeFog: true });
-            }
-          }
-          if (renderInspector && State.viewMode === "dm") UI.renderInspector();
-          Renderer.requestRender();
-        },
-
-        rotateSelected(deltaDeg) {
-          const tok = this.getSelected();
-          if (!tok) return false;
-          if (State.viewMode === "player" && tok.type !== "player") return false;
-          const prev = this.normalizeDeg(tok.facingDeg);
-          const snapped = this.normalizeDeg(Math.round((prev + deltaDeg) / 45) * 45);
-          this.setFacing(tok, snapped, { sync: true, recordUndo: true, prevDeg: prev });
-          return true;
         },
 
         isSampleToken(tok) {
@@ -9677,27 +9585,6 @@
           UI.showToast("Fog of War reset — only current player vision remains visible");
         },
 
-        // Clip a visibility canvas context to a token's directional Field of Vision cone + immediate personal awareness square
-        applyVisionConeClip(targetCtx, vx, vy, facingDeg, fovDeg, bodyRadiusWorld) {
-          const fov = Math.max(30, Math.min(360, Number(fovDeg ?? 120)));
-          if (fov >= 359.5) return; // 360° omnidirectional sight
-          const s = this.scale;
-          const sx = vx * s;
-          const sy = vy * s;
-          const maxR = Math.hypot(this.width, this.height) + 16;
-          const rad = (((Number(facingDeg) || 0) % 360) * Math.PI) / 180;
-          const half = ((fov * 0.5) * Math.PI) / 180;
-          const selfR = Math.max(8 * s, (bodyRadiusWorld || 35) * s);
-          targetCtx.beginPath();
-          targetCtx.moveTo(sx, sy);
-          targetCtx.arc(sx, sy, maxR, rad - half, rad + half);
-          targetCtx.closePath();
-          // Union small personal-space circle around token body so the token itself is never clipped in half
-          targetCtx.moveTo(sx + selfR, sy);
-          targetCtx.arc(sx, sy, selfR, 0, Math.PI * 2);
-          targetCtx.clip();
-        },
-
         // Stamp Explored Memory cleanly along a committed movement path (waypoints + intermediate corridor steps).
         // Prevents uncommitted drag previews from leaking fog while ensuring corner/waypoint moves record everything passed!
         stampCommittedPath(tok, validPoints) {
@@ -9713,8 +9600,6 @@
           const segs = Raycaster.getSightBlockingSegments();
           const expCtx = this.exploredCanvas._ctx;
           const tmp = this.tempCanvas._ctx;
-          const fovDeg = tok.visionAngleDeg ?? 120;
-          const bodyR = (tok.size || 1) * cell * 0.68;
 
           // Build evenly spaced sample points along each committed path segment (capped at 8 samples for mobile speed)
           const samples = [];
@@ -9723,13 +9608,12 @@
             const a = validPoints[i];
             const b = validPoints[i + 1];
             const d = Math.hypot(b.x - a.x, b.y - a.y);
-            const segFacing = d > 1 ? (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI : (tok.facingDeg || 0);
             const steps = Math.max(1, Math.min(4, Math.ceil(d / stepDist)));
             for (let k = 1; k <= steps; k++) {
               // Skip very last point of final segment (immediate recompute() stamps final position!)
               if (i === validPoints.length - 2 && k === steps) continue;
               const t = k / steps;
-              samples.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, facingDeg: segFacing });
+              samples.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
               if (samples.length >= 8) break;
             }
             if (samples.length >= 8) break;
@@ -9747,9 +9631,8 @@
             if (!poly || poly.length < 3) continue;
 
             expCtx.save();
-            this.applyVisionConeClip(expCtx, pt.x, pt.y, pt.facingDeg, fovDeg, bodyR);
             if (!usesLights || isDim) {
-              // Bright light or global Dim light: entire directional LoS cone is visible along the path
+              // Bright light or global Dim light: entire LoS is visible along the path
               expCtx.fillStyle = "#ffffff";
               if (Raycaster.tracePolygonPath(expCtx, poly, s)) {
                 expCtx.fill();
@@ -9758,7 +9641,6 @@
               // Darkness: stamp LoS ∩ (existing scene lights) + token's own light/darkvision reach
               this.clearCanvas(this.tempCanvas);
               tmp.save();
-              this.applyVisionConeClip(tmp, pt.x, pt.y, pt.facingDeg, fovDeg, bodyR);
               tmp.fillStyle = "#ffffff";
               if (Raycaster.tracePolygonPath(tmp, poly, s)) {
                 tmp.fill();
@@ -9924,12 +9806,9 @@
           const tokenPolyCache = new Map();
 
           for (const tok of viewers) {
-            // Use live clamped position & live facing if this token is currently being dragged
+            // Use live clamped position if this token is currently being dragged
             let vx = tok.x;
             let vy = tok.y;
-            let vFacing = tok.facingDeg ?? 0;
-            const vFov = tok.visionAngleDeg ?? 120;
-            const bodyR = (tok.size || 1) * (State.grid.cellSize || 70) * 0.68;
             if (State.tokenDrag.active && State.tokenDrag.tokenId === tok.id) {
               const pts = [
                 { x: State.tokenDrag.originX, y: State.tokenDrag.originY },
@@ -9938,9 +9817,6 @@
               ];
               const resolved = Movement.resolvePath(pts, tok);
               if (resolved.finalPos) { vx = resolved.finalPos.x; vy = resolved.finalPos.y; }
-              if (resolved.validPoints && resolved.validPoints.length >= 2) {
-                vFacing = TokenManager.computePathFacing(resolved.validPoints, vFacing);
-              }
             }
 
             const blockedZones = hasDarkZones ? darkZones.filter(fx => !EffectsManager.isTokenExemptFromDarkness(tok, fx)) : [];
@@ -9955,12 +9831,11 @@
             const poly = Raycaster.computeVisibilityPolygon(vx, vy, viewerSegs);
             if (blockedZones.length === 0) tokenPolyCache.set(tok.id, { poly, x: vx, y: vy });
 
-            // Union into full player LoS clipped by directional Field of Vision cone (and punching out non-exempt Darkness)
+            // Union into full player LoS (punching out non-exempt Darkness)
             if (blockedZones.length > 0) {
               const tmp = this.tempCanvas._ctx;
               this.clearCanvas(this.tempCanvas);
               tmp.save();
-              this.applyVisionConeClip(tmp, vx, vy, vFacing, vFov, bodyR);
               tmp.fillStyle = "#ffffff";
               if (Raycaster.tracePolygonPath(tmp, poly, s)) tmp.fill();
               tmp.globalCompositeOperation = "destination-out";
@@ -9969,7 +9844,6 @@
               pLoSCtx.drawImage(this.tempCanvas, 0, 0);
             } else {
               pLoSCtx.save();
-              this.applyVisionConeClip(pLoSCtx, vx, vy, vFacing, vFov, bodyR);
               pLoSCtx.fillStyle = "#ffffff";
               if (Raycaster.tracePolygonPath(pLoSCtx, poly, s)) {
                 pLoSCtx.fill();
@@ -9977,7 +9851,7 @@
               pLoSCtx.restore();
             }
 
-            // Union into Darkvision range-clipped directional LoS
+            // Union into Darkvision range-clipped LoS
             if (usesLights && tok.darkvisionFt > 0) {
               anyDarkvision = true;
               const dvR = tok.darkvisionFt * pxPerFt;
@@ -9985,7 +9859,6 @@
                 const tmp = this.tempCanvas._ctx;
                 this.clearCanvas(this.tempCanvas);
                 tmp.save();
-                this.applyVisionConeClip(tmp, vx, vy, vFacing, vFov, bodyR);
                 this.paintRadialLight(tmp, vx, vy, dvR, 1, "255, 255, 255", poly);
                 tmp.globalCompositeOperation = "destination-out";
                 tmp.fillStyle = "#000000";
@@ -9994,20 +9867,18 @@
                 dvLoSCtx.drawImage(this.tempCanvas, 0, 0);
               } else {
                 dvLoSCtx.save();
-                this.applyVisionConeClip(dvLoSCtx, vx, vy, vFacing, vFov, bodyR);
                 this.paintRadialLight(dvLoSCtx, vx, vy, dvR, 1, "255, 255, 255", poly);
                 dvLoSCtx.restore();
               }
             }
 
-            // Exempt viewers (Devil's Sight / per-zone exception) see cleanly inside exempted Magical Darkness within their FOV cone!
+            // Exempt viewers (Devil's Sight / per-zone exception) see cleanly inside exempted Magical Darkness!
             if (exemptZones.length > 0) {
               hasExemptDarknessVision = true;
               const tmp = this.tempCanvas._ctx;
               this.clearCanvas(this.tempCanvas);
               const sightR = usesLights ? Math.max(tok.darkvisionFt || 0, 120) * pxPerFt : Math.max(State.map.width, State.map.height);
               tmp.save();
-              this.applyVisionConeClip(tmp, vx, vy, vFacing, vFov, bodyR);
               this.paintRadialLight(tmp, vx, vy, sightR, 1, "255, 255, 255", poly);
               tmp.globalCompositeOperation = "destination-in";
               tmp.fillStyle = "#ffffff";
@@ -10219,7 +10090,7 @@
             const darkKey = darkZones.length > 0
               ? darkZones.map(z => `${z.id}:${Math.round(z.x)},${Math.round(z.y)},${z.radiusFt},${z.shape},${(z.exemptTokenIds || []).join(",")}`).join(";")
               : "";
-            const visKey = `${segsSig}|${State.lighting.globalMode}|${lightsKey}|${darkKey}|${viewers.map(v => `${v.id}:${Math.round(v.x)},${Math.round(v.y)},${v.darkvisionFt},${v.brightLightFt},${v.dimLightFt},${v.seeInMagicalDarkness ? 1 : 0},${Math.round(v.facingDeg || 0)},${Math.round(v.visionAngleDeg ?? 120)}`).join(";")}`;
+            const visKey = `${segsSig}|${State.lighting.globalMode}|${lightsKey}|${darkKey}|${viewers.map(v => `${v.id}:${Math.round(v.x)},${Math.round(v.y)},${v.darkvisionFt},${v.brightLightFt},${v.dimLightFt},${v.seeInMagicalDarkness ? 1 : 0}`).join(";")}`;
             if (visKey !== this._lastExploredVisKey || this.manualFogDirty) {
               this._lastExploredVisKey = visKey;
               this.exploredDirty = true;
@@ -10968,8 +10839,6 @@
                 dimLightFt: Number(t.dimLightFt ?? 0),
                 darkvisionFt: Number(t.darkvisionFt ?? 0),
                 seeInMagicalDarkness: Boolean(t.seeInMagicalDarkness),
-                facingDeg: TokenManager.normalizeDeg(t.facingDeg ?? 0),
-                visionAngleDeg: Math.max(30, Math.min(360, Number(t.visionAngleDeg ?? 120))),
                 hidden: Boolean(t.hidden),
                 isSample: Boolean(t.isSample)
               };
@@ -12691,6 +12560,12 @@
       const SyncManager = {
         CHANNEL_NAME: "arcanetable-vtt-sync",
         tabId: "tab_" + Math.random().toString(36).slice(2, 10),
+        // Player screens pair with ONE DM tab: every DM tab in this browser shares the BroadcastChannel,
+        // so without pairing a second DM tab (e.g. live + /preview) overwrites the Player TV's table.
+        boundDmId: null,
+        boundDmSeenAt: 0,
+        BOUND_DM_TIMEOUT_MS: 20000,
+        _otherDmTabsWarned: new Set(),
         channel: null,
         playerWindows: [],
         isPoppedOutPlayer: false,
@@ -12723,6 +12598,19 @@
             this.handleIncoming(ev.data, ev.source, null);
           });
 
+          // DM tabs announce themselves so paired Player screens can tell DM tabs apart and notice a closed one
+          if (!this.isPoppedOutPlayer) {
+            const postLight = (type) => {
+              if (State.viewMode !== "dm" || document.getElementById("app-shell")?.classList.contains("locked-player-client")) return;
+              const m = { type, __vttSync: true, senderId: this.tabId, fromDm: true };
+              if (this.channel) { try { this.channel.postMessage(m); } catch (_) {} }
+              this.playerWindows = this.playerWindows.filter(w => w && !w.closed);
+              for (const w of this.playerWindows) { try { w.postMessage(m, "*"); } catch (_) {} }
+            };
+            setInterval(() => postLight("dm-alive"), 3000);
+            window.addEventListener("pagehide", () => postLight("dm-bye"));
+          }
+
           // Clean up closed popup handles periodically
           setInterval(() => {
             const before = this.playerWindows.length;
@@ -12750,6 +12638,8 @@
 
         postEnvelope(envelope, targetWin = null, targetPeerConn = null) {
           const msg = { ...envelope, __vttSync: true, senderId: this.tabId };
+          if (State.viewMode === "dm") msg.fromDm = true;
+          else if (this.boundDmId) msg.toDm = this.boundDmId;
           if (targetPeerConn) {
             OnlineRoom.sendChunked(targetPeerConn, msg);
             return;
@@ -12777,7 +12667,7 @@
 
         postLocalVideoBlob(blob, name) {
           if (!blob || State.viewMode !== "dm") return;
-          const msg = { type: "dm-video-blob", blob, name, __vttSync: true, senderId: this.tabId };
+          const msg = { type: "dm-video-blob", blob, name, __vttSync: true, senderId: this.tabId, fromDm: true };
           this.playerWindows = this.playerWindows.filter(w => w && !w.closed);
           for (const w of this.playerWindows) {
             try { w.postMessage(msg, "*"); } catch (_) {}
@@ -12785,6 +12675,49 @@
           if (this.channel) {
             try { this.channel.postMessage(msg); } catch (_) {}
           }
+        },
+
+        // Decide whether a message belongs to this tab's pairing. Returns false to drop it.
+        acceptPairing(msg, sourceWin, sourcePeerConn) {
+          const isDmTab = State.viewMode === "dm";
+          const fromDm = Boolean(msg.fromDm) || (Boolean(sourcePeerConn) && !isDmTab);
+          if (isDmTab) {
+            if (msg.fromDm) {
+              // Another DM tab in this browser: warn once, never apply its traffic
+              if (!this._otherDmTabsWarned.has(msg.senderId) && msg.type !== "dm-bye") {
+                this._otherDmTabsWarned.add(msg.senderId);
+                UI.showToast("Another ArcaneTable DM tab is open in this browser. Your Player TV follows only the tab that opened it — close the extra tab to avoid mix-ups.");
+              }
+              return false;
+            }
+            // Player traffic addressed to a different DM tab
+            if (msg.toDm && msg.toDm !== this.tabId) return false;
+            return true;
+          }
+          if (!fromDm) return true;
+          // A DM tab that is only previewing Player View never takes another tab's table
+          const isRealPlayer = this.isPoppedOutPlayer || OnlineRoom.role === "client";
+          if (!isRealPlayer) return false;
+          const now = Date.now();
+          if (msg.type === "dm-bye") {
+            if (msg.senderId === this.boundDmId) { this.boundDmId = null; this.boundDmSeenAt = 0; }
+            return false;
+          }
+          const fromOpener = Boolean(sourceWin && window.opener && sourceWin === window.opener);
+          const stale = !this.boundDmId || (now - this.boundDmSeenAt > this.BOUND_DM_TIMEOUT_MS);
+          if (msg.senderId && msg.senderId !== this.boundDmId && (fromOpener || Boolean(sourcePeerConn) || stale)) {
+            const hadPair = Boolean(this.boundDmId);
+            this.boundDmId = msg.senderId;
+            // Switched to another DM tab without a full table yet: ask for one
+            if (hadPair && msg.type !== "dm-state") setTimeout(() => this.announcePlayerHello(), 0);
+          }
+          if (msg.senderId !== this.boundDmId) return false;
+          this.boundDmSeenAt = now;
+          if (msg.type === "dm-alive") {
+            this.lastHeartbeatAt = now;
+            return false;
+          }
+          return true;
         },
 
         announcePlayerHello() {
@@ -12878,6 +12811,7 @@
 
         handleIncoming(msg, sourceWin, sourcePeerConn = null) {
           if (!msg || msg.senderId === this.tabId) return;
+          if (!this.acceptPairing(msg, sourceWin, sourcePeerConn)) return;
 
           if (msg.type === "player-hello" && State.viewMode === "dm") {
             if (sourceWin && !this.playerWindows.includes(sourceWin)) {
@@ -12899,7 +12833,8 @@
                   blob: State.map.videoBlob,
                   name: State.map.name,
                   __vttSync: true,
-                  senderId: this.tabId
+                  senderId: this.tabId,
+                  fromDm: true
                 }, "*");
               } catch (_) {}
             }
@@ -13057,23 +12992,6 @@
                   }
                   tok.x = clampedX;
                   tok.y = clampedY;
-                  if (Number.isFinite(Number(act.facingDeg))) {
-                    tok.facingDeg = TokenManager.normalizeDeg(act.facingDeg);
-                  } else if (resolved.validPoints && resolved.validPoints.length >= 2) {
-                    tok.facingDeg = TokenManager.computePathFacing(resolved.validPoints, tok.facingDeg);
-                  }
-                  FogEngine.markDirty(true);
-                  FogEngine.recompute();
-                  UI.renderInspector();
-                  Renderer.requestRender();
-                  this.broadcastNow({ includeMap: false, includeFog: true });
-                }
-              } else if (act.kind === "face-token") {
-                const tok = TokenManager.getById(act.tokenId);
-                const reqDeg = Number(act.facingDeg);
-                if (tok && tok.type === "player" && !tok.hidden && Number.isFinite(reqDeg)) {
-                  tok.facingDeg = TokenManager.normalizeDeg(reqDeg);
-                  State.hasUnsavedChanges = true;
                   FogEngine.markDirty(true);
                   FogEngine.recompute();
                   UI.renderInspector();
@@ -13256,16 +13174,6 @@
                     const lh = Number(liveScene.snapshot.map?.height) || 1120;
                     tok.x = Math.max(20, Math.min(lw - 20, reqX));
                     tok.y = Math.max(20, Math.min(lh - 20, reqY));
-                    if (Number.isFinite(Number(act.facingDeg))) {
-                      tok.facingDeg = TokenManager.normalizeDeg(act.facingDeg);
-                    }
-                    this.broadcastNow({ includeMap: false, includeFog: true });
-                  }
-                } else if (act.kind === "face-token") {
-                  const tok = (liveScene.snapshot.tokens || []).find(t => t.id === act.tokenId);
-                  const reqDeg = Number(act.facingDeg);
-                  if (tok && tok.type === "player" && !tok.hidden && Number.isFinite(reqDeg)) {
-                    tok.facingDeg = TokenManager.normalizeDeg(reqDeg);
                     this.broadcastNow({ includeMap: false, includeFog: true });
                   }
                 } else if (act.kind === "toggle-portal") {
@@ -16268,7 +16176,7 @@
 
         updateCursor() {
           viewportEl.classList.remove("cursor-grab", "cursor-grabbing", "cursor-crosshair", "cursor-pointer");
-          if (State.pointer.isPanning || State.tokenDrag.active || State.tokenFacingDrag.active || State.endpointDrag.active || State.lightDrag.active || State.effectDrag.active || State.propDrag.active || State.multiSelect.groupDrag.active || (typeof AoEManager !== "undefined" && AoEManager.moving)) {
+          if (State.pointer.isPanning || State.tokenDrag.active || State.endpointDrag.active || State.lightDrag.active || State.effectDrag.active || State.propDrag.active || State.multiSelect.groupDrag.active || (typeof AoEManager !== "undefined" && AoEManager.moving)) {
             viewportEl.classList.add("cursor-grabbing");
           } else if (State.pointer.spaceDown || State.activeTool === "pan") {
             viewportEl.classList.add("cursor-grab");
@@ -18265,10 +18173,7 @@
               const resolved = Movement.resolvePath(pts, tok);
               const previewX = resolved.finalPos ? resolved.finalPos.x : State.tokenDrag.curX;
               const previewY = resolved.finalPos ? resolved.finalPos.y : State.tokenDrag.curY;
-              const previewFacingDeg = (resolved.validPoints && resolved.validPoints.length >= 2)
-                ? TokenManager.computePathFacing(resolved.validPoints, tok.facingDeg)
-                : tok.facingDeg;
-              this.drawSingleToken(tok, previewX, previewY, { dragging: true, previewFacingDeg });
+              this.drawSingleToken(tok, previewX, previewY, { dragging: true });
             } else if (State.activeTool === "tap-path" && State.tapPath.tokenId === tok.id && State.tapPath.points.length >= 2) {
               // Draw origin token + translucent destination ghost preview at end of plotted Tap-to-Move path
               this.drawSingleToken(tok, tok.x, tok.y, {});
@@ -18399,101 +18304,12 @@
             ctx.setLineDash([]);
           }
 
-          // Selection Halo + Subtle Directional FOV Arc Preview
-          const facingDeg = TokenManager.normalizeDeg(opts.previewFacingDeg ?? tok.facingDeg ?? 0);
-          const facingRad = (facingDeg * Math.PI) / 180;
-          const fovDeg = Math.max(30, Math.min(360, Number(tok.visionAngleDeg ?? 120)));
-
-          if (!opts.ghost && (isSelected || (State.tokenFacingDrag.active && State.tokenFacingDrag.tokenId === tok.id)) && fovDeg < 359.5) {
-            ctx.save();
-            const halfFov = ((fovDeg * 0.5) * Math.PI) / 180;
-            const arcR = radius + Math.max(34 * invZ, s * 0.85);
-            const grad = ctx.createRadialGradient(cx, cy, radius * 0.85, cx, cy, arcR);
-            grad.addColorStop(0, tok.type === "player" ? "rgba(56, 189, 248, 0.28)" : "rgba(239, 68, 68, 0.24)");
-            grad.addColorStop(1, tok.type === "player" ? "rgba(56, 189, 248, 0.03)" : "rgba(239, 68, 68, 0.02)");
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.arc(cx, cy, arcR, facingRad - halfFov, facingRad + halfFov);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = tok.type === "player" ? "rgba(125, 211, 252, 0.58)" : "rgba(248, 113, 113, 0.55)";
-            ctx.lineWidth = 1.3 * invZ;
-            ctx.setLineDash([4 * invZ, 3 * invZ]);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.restore();
-          }
-
           if (isSelected) {
             ctx.beginPath();
             ctx.arc(cx, cy, radius + 4.5 * invZ, 0, Math.PI * 2);
             ctx.strokeStyle = "#f7ca78";
             ctx.lineWidth = 2.4 * invZ;
             ctx.stroke();
-          }
-
-          // Directional Facing Pointer Chevron integrated onto outer rim (visible on ALL tokens!)
-          if (!opts.ghost) {
-            ctx.save();
-            ctx.translate(cx, cy);
-            ctx.rotate(facingRad);
-            const tipX = radius + Math.max(7.5 * invZ, radius * 0.28);
-            const baseX = radius - Math.max(1.5 * invZ, radius * 0.06);
-            const wingY = Math.max(5.5 * invZ, radius * 0.24);
-            ctx.fillStyle = isSelected ? "#f7ca78" : (tok.type === "player" ? "#e0f2fe" : "#fca5a5");
-            ctx.strokeStyle = "#0b0f17";
-            ctx.lineWidth = Math.max(1.5 * invZ, 1.4);
-            ctx.lineJoin = "round";
-            ctx.beginPath();
-            ctx.moveTo(tipX, 0);
-            ctx.lineTo(baseX, -wingY);
-            ctx.lineTo(baseX + (tipX - baseX) * 0.25, 0);
-            ctx.lineTo(baseX, wingY);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // Interactive Draggable Facing Handle for the single selected controllable token (DM: any; Player: PC)
-          const canRotate = isSelected && !opts.ghost && !opts.dragging && SelectionManager.count("tokens") === 1
-            && (State.viewMode === "dm" || tok.type === "player")
-            && State.activeTool === "select";
-          if (canRotate) {
-            const hp = TokenManager.getFacingHandlePos(tok);
-            if (hp) {
-              const hr = Math.max(6.2 * invZ, 5.5);
-              ctx.save();
-              ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
-              ctx.lineWidth = 1.6 * invZ;
-              ctx.beginPath();
-              ctx.moveTo(cx + Math.cos(facingRad) * (radius + 4 * invZ), cy + Math.sin(facingRad) * (radius + 4 * invZ));
-              ctx.lineTo(hp.x, hp.y);
-              ctx.stroke();
-              ctx.fillStyle = State.tokenFacingDrag.active && State.tokenFacingDrag.tokenId === tok.id ? "#f7ca78" : "#38bdf8";
-              ctx.strokeStyle = "#0b0f17";
-              ctx.lineWidth = 1.8 * invZ;
-              ctx.beginPath();
-              ctx.arc(hp.x, hp.y, hr, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-              if (State.tokenFacingDrag.active && State.tokenFacingDrag.tokenId === tok.id) {
-                const lbl = `${Math.round(facingDeg)}° · FOV ${fovDeg}°`;
-                const fs = 11 * invZ;
-                ctx.font = `700 ${fs}px ui-monospace, monospace`;
-                const tw = ctx.measureText(lbl).width;
-                const px = hp.x - tw / 2 - 5 * invZ;
-                const py = hp.y - hr - fs - 8 * invZ;
-                ctx.fillStyle = "rgba(10, 14, 22, 0.9)";
-                ctx.fillRect(px, py, tw + 10 * invZ, fs + 6 * invZ);
-                ctx.fillStyle = "#f7ca78";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                ctx.fillText(lbl, hp.x, py + (fs + 6 * invZ) / 2);
-              }
-              ctx.restore();
-            }
           }
 
           // Skip bars/labels on origin ghost for cleanliness
@@ -19211,16 +19027,12 @@
             FogEngine.stampCommittedPath(tok, resolved.validPoints);
             tok.x = finalPos.x;
             tok.y = finalPos.y;
-            if (resolved.validPoints && resolved.validPoints.length >= 2) {
-              tok.facingDeg = TokenManager.computePathFacing(resolved.validPoints, tok.facingDeg);
-            }
             if (State.viewMode === "player") {
               SyncManager.sendPlayerAction({
                 kind: "move-token",
                 tokenId: tok.id,
                 x: tok.x,
                 y: tok.y,
-                facingDeg: tok.facingDeg,
                 path: resolved.validPoints
               });
             } else {
@@ -20144,24 +19956,6 @@
               }
             }
 
-            // Check draggable Facing Handle on the currently selected token BEFORE token body hit-test
-            if (!e.shiftKey) {
-              const rotTok = TokenManager.hitTestFacingHandle(w.x, w.y);
-              if (rotTok) {
-                State.tokenFacingDrag = {
-                  active: true,
-                  tokenId: rotTok.id,
-                  origFacing: TokenManager.normalizeDeg(rotTok.facingDeg),
-                  moved: false
-                };
-                viewportEl.setPointerCapture(e.pointerId);
-                Viewport.updateCursor();
-                Renderer.requestRender();
-                e.preventDefault();
-                return;
-              }
-            }
-
             const hit = TokenManager.hitTest(w.x, w.y);
             if (hit) {
               // In Player View, players can ONLY select & move Player (PC) tokens, never Monsters!
@@ -20448,19 +20242,6 @@
                 pd.moved = true;
               }
             }
-          } else if (State.tokenFacingDrag.active) {
-            const w = Coords.screenToWorld(sx, sy);
-            const tok = TokenManager.getById(State.tokenFacingDrag.tokenId);
-            if (tok) {
-              let deg = TokenManager.normalizeDeg((Math.atan2(w.y - tok.y, w.x - tok.x) * 180) / Math.PI);
-              if (e.shiftKey) deg = TokenManager.normalizeDeg(Math.round(deg / 45) * 45);
-              else deg = Math.round(deg);
-              if (deg !== tok.facingDeg) {
-                tok.facingDeg = deg;
-                State.tokenFacingDrag.moved = true;
-                FogEngine.markDirty(true);
-              }
-            }
           } else if (State.drawTool.activeStroke) {
             const w = Coords.screenToWorld(sx, sy);
             DrawManager.appendPoint(w.x, w.y);
@@ -20670,16 +20451,12 @@
                 FogEngine.stampCommittedPath(tok, resolved.validPoints);
                 tok.x = finalPos.x;
                 tok.y = finalPos.y;
-                if (resolved.validPoints && resolved.validPoints.length >= 2) {
-                  tok.facingDeg = TokenManager.computePathFacing(resolved.validPoints, tok.facingDeg);
-                }
                 if (State.viewMode === "player") {
                   SyncManager.sendPlayerAction({
                     kind: "move-token",
                     tokenId: tok.id,
                     x: tok.x,
                     y: tok.y,
-                    facingDeg: tok.facingDeg,
                     path: resolved.validPoints
                   });
                 }
@@ -20703,24 +20480,6 @@
                 }
               } else if (m.totalFt > 0) {
                 UI.showToast(`${tok.name} moved ${m.totalFt} ft${m.difficultFt ? ` (incl. +${m.difficultFt} ft difficult terrain)` : ""}`);
-              }
-            }
-            Renderer.requestRender();
-          }
-
-          if (State.tokenFacingDrag.active) {
-            const fd = State.tokenFacingDrag;
-            const tok = TokenManager.getById(fd.tokenId);
-            State.tokenFacingDrag.active = false;
-            State.tokenFacingDrag.tokenId = null;
-            try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
-            Viewport.updateCursor();
-            if (tok) {
-              if (cancelled) {
-                tok.facingDeg = fd.origFacing;
-                FogEngine.markDirty(true);
-              } else if (fd.moved) {
-                TokenManager.setFacing(tok, tok.facingDeg, { sync: true, recordUndo: true, prevDeg: fd.origFacing });
               }
             }
             Renderer.requestRender();
@@ -21203,10 +20962,6 @@
             UI.setTool(State.activeTool === "annotate" ? "select" : "annotate");
           } else if (e.key.toLowerCase() === "b") {
             UI.setTool(State.activeTool === "draw" ? "select" : "draw");
-          } else if (e.key === "[" || e.key === ",") {
-            if (TokenManager.rotateSelected(-45)) e.preventDefault();
-          } else if (e.key === "]" || e.key === ".") {
-            if (TokenManager.rotateSelected(45)) e.preventDefault();
           } else if (e.key.toLowerCase() === "h") {
             UI.setTool("pan");
           } else if (e.key.toLowerCase() === "r") {
@@ -21274,16 +21029,6 @@
             }
             if (window.innerWidth <= 768 && State.viewMode === "dm" && !document.getElementById("app-shell")?.classList.contains("inspector-collapsed")) {
               UI.setInspectorCollapsed(true);
-              return;
-            }
-            if (State.tokenFacingDrag.active) {
-              const tok = TokenManager.getById(State.tokenFacingDrag.tokenId);
-              if (tok) tok.facingDeg = State.tokenFacingDrag.origFacing;
-              State.tokenFacingDrag.active = false;
-              State.tokenFacingDrag.tokenId = null;
-              FogEngine.markDirty(true);
-              Viewport.updateCursor();
-              Renderer.requestRender();
               return;
             }
             if (State.drawTool.activeStroke) {
@@ -23338,34 +23083,6 @@
                     </div>
                   </div>
 
-                  <div class="control-group">
-                    <div class="control-header">
-                      <span>Facing Direction</span>
-                      <div style="display:flex; align-items:center; gap:4px;">
-                        <input type="number" class="num-input" id="tok-facing-deg" min="0" max="359" step="5" value="${Math.round(TokenManager.normalizeDeg(sel.facingDeg))}" />
-                        <span style="font-size:11px; color:var(--text-muted);">°</span>
-                      </div>
-                    </div>
-                    <input type="range" class="range-input" id="rng-tok-facing" min="0" max="355" step="5" value="${Math.round(TokenManager.normalizeDeg(sel.facingDeg))}" />
-                    <div class="nudge-row">
-                      <button class="btn btn-xs" data-facing-set="270" title="Face North">↑ N</button>
-                      <button class="btn btn-xs" data-facing-set="0" title="Face East">→ E</button>
-                      <button class="btn btn-xs" data-facing-set="90" title="Face South">↓ S</button>
-                      <button class="btn btn-xs" data-facing-set="180" title="Face West">← W</button>
-                    </div>
-                  </div>
-
-                  <div class="control-group">
-                    <div class="control-header">
-                      <span>Field of Vision (FOV)</span>
-                      <span style="font-family:var(--font-mono);" id="lbl-tok-fov">${Math.round(sel.visionAngleDeg ?? 120)}°</span>
-                    </div>
-                    <input type="range" class="range-input" id="rng-tok-fov" min="30" max="360" step="10" value="${Math.round(sel.visionAngleDeg ?? 120)}" />
-                    <div class="nudge-row">
-                      ${[90, 120, 180, 360].map(a => `<button class="btn btn-xs ${Math.round(sel.visionAngleDeg ?? 120) === a ? "btn-blue" : ""}" data-fov-set="${a}">${a === 360 ? "360° All" : `${a}°`}</button>`).join("")}
-                    </div>
-                  </div>
-
                   <label class="toggle-row">
                     <span>Has Vision (Player View LoS)</span>
                     <input type="checkbox" id="chk-tok-vision" ${sel.visionEnabled ? "checked" : ""} />
@@ -24064,40 +23781,6 @@
                   FogEngine.markDirty();
                   this.renderInspector();
                   Renderer.requestRender();
-                });
-              });
-
-              document.getElementById("tok-facing-deg")?.addEventListener("change", (e) => {
-                TokenManager.setFacing(sel, Number(e.target.value) || 0, { sync: true, recordUndo: true });
-              });
-              document.getElementById("rng-tok-facing")?.addEventListener("input", (e) => {
-                const deg = Number(e.target.value) || 0;
-                const inp = document.getElementById("tok-facing-deg");
-                if (inp) inp.value = String(deg);
-                TokenManager.setFacing(sel, deg, { sync: true, recordUndo: false, renderInspector: false });
-              });
-              document.querySelectorAll("[data-facing-set]").forEach((btn) => {
-                btn.addEventListener("click", () => {
-                  TokenManager.setFacing(sel, Number(btn.dataset.facingSet), { sync: true, recordUndo: true });
-                });
-              });
-              document.getElementById("rng-tok-fov")?.addEventListener("input", (e) => {
-                sel.visionAngleDeg = clampField(e.target.value, 30, 360, sel.visionAngleDeg ?? 120);
-                const lbl = document.getElementById("lbl-tok-fov");
-                if (lbl) lbl.textContent = `${Math.round(sel.visionAngleDeg)}°`;
-                State.hasUnsavedChanges = true;
-                FogEngine.markDirty(true);
-                Renderer.requestRender();
-                SyncManager.scheduleBroadcast({ includeMap: false, includeFog: true });
-              });
-              document.querySelectorAll("[data-fov-set]").forEach((btn) => {
-                btn.addEventListener("click", () => {
-                  sel.visionAngleDeg = Number(btn.dataset.fovSet) || 120;
-                  State.hasUnsavedChanges = true;
-                  FogEngine.markDirty(true);
-                  this.renderInspector();
-                  Renderer.requestRender();
-                  SyncManager.scheduleBroadcast({ includeMap: false, includeFog: true });
                 });
               });
 
@@ -26077,8 +25760,6 @@
             const tok = TokenManager.getSelected();
             if (tok) TokenManager.deleteToken(tok.id);
           });
-          document.getElementById("qbar-rot-ccw")?.addEventListener("click", () => TokenManager.rotateSelected(-45));
-          document.getElementById("qbar-rot-cw")?.addEventListener("click", () => TokenManager.rotateSelected(45));
           document.getElementById("qbar-status-btn")?.addEventListener("click", (e) => {
             e.stopPropagation();
             const tok = TokenManager.getSelected();
