@@ -4770,7 +4770,8 @@
             }
           }
 
-          if (!fromSync || !FogEngine.exploredCanvas || FogEngine.width !== vw || FogEngine.height !== vh) {
+          // Synced video for the same map size keeps the fog the DM already sent (re-init would black it out)
+          if (!fromSync || !FogEngine.exploredCanvas || FogEngine.mapW !== vw || FogEngine.mapH !== vh) {
             FogEngine.initForMap(vw, vh);
           }
           if (savedFog) {
@@ -9439,6 +9440,8 @@
           const isMobileTouch = Boolean(window.matchMedia?.("(pointer: coarse)").matches && Math.min(window.screen?.width || 1200, window.screen?.height || 1200) <= 900);
           const capDim = isMobileTouch ? 1024 : 1600;
           const maxDim = Math.max(mapW, mapH, 1);
+          this.mapW = mapW;
+          this.mapH = mapH;
           this.scale = Math.min(1, capDim / maxDim);
           this.width = Math.max(1, Math.round(mapW * this.scale));
           this.height = Math.max(1, Math.round(mapH * this.scale));
@@ -11010,7 +11013,7 @@
           }
 
           // 4. Reinitialize & Restore Persistent Fog of War Canvases
-          if (mapChanged || !FogEngine.exploredCanvas) {
+          if (mapChanged || !FogEngine.exploredCanvas || FogEngine.mapW !== State.map.width || FogEngine.mapH !== State.map.height) {
             FogEngine.initForMap(State.map.width, State.map.height);
           }
 
@@ -12707,9 +12710,18 @@
           OnlineRoom.broadcastEnvelope(msg);
         },
 
+        // The scene's map size & rotation: the video file's own size can differ (e.g. a 1080p video scaled to 2160×3840)
+        videoGeometry() {
+          return {
+            width: Number(State.map.width) || null,
+            height: Number(State.map.height) || null,
+            rotation: State.map.videoRotation || 0
+          };
+        },
+
         postLocalVideoBlob(blob, name) {
           if (!blob || State.viewMode !== "dm") return;
-          const msg = { type: "dm-video-blob", blob, name, __vttSync: true, senderId: this.tabId, fromDm: true };
+          const msg = { type: "dm-video-blob", blob, name, ...this.videoGeometry(), __vttSync: true, senderId: this.tabId, fromDm: true };
           this.playerWindows = this.playerWindows.filter(w => w && !w.closed);
           for (const w of this.playerWindows) {
             try { w.postMessage(msg, "*"); } catch (_) {}
@@ -12879,6 +12891,7 @@
                   type: "dm-video-blob",
                   blob: State.map.videoBlob,
                   name: State.map.name,
+                  ...this.videoGeometry(),
                   __vttSync: true,
                   senderId: this.tabId,
                   fromDm: true
@@ -12920,7 +12933,13 @@
           }
 
           if (msg.type === "dm-video-blob" && State.viewMode === "player" && msg.blob) {
-            MapManager.loadVideoFromFile(msg.blob, { fromSync: true, overrideName: msg.name, rotation: State.map.videoRotation || 0 });
+            MapManager.loadVideoFromFile(msg.blob, {
+              fromSync: true,
+              overrideName: msg.name,
+              rotation: msg.rotation ?? (State.map.videoRotation || 0),
+              overrideWidth: Number(msg.width) > 0 ? Number(msg.width) : null,
+              overrideHeight: Number(msg.height) > 0 ? Number(msg.height) : null
+            });
             return;
           }
 
