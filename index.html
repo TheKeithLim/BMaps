@@ -4789,8 +4789,8 @@
             Viewport.fitToMap();
             UI.renderInspector();
             SyncManager.scheduleBroadcast({ includeMap: true, includeFog: true });
-            if (videoBlob) {
-              // Also push local video Blob to local popped-out Player TV (works over file://!)
+            if (videoBlob && !fromSync && SceneManager.isViewingLiveScene()) {
+              // Also push local video Blob to local popped-out Player TV (works over file://!) — never a scene still in prep
               SyncManager.postLocalVideoBlob(videoBlob, State.map.name);
             }
             UI.showToast(hadFoundryPending
@@ -5200,7 +5200,8 @@
             locked: Boolean(opts.locked ?? false),
             secret: Boolean(opts.secret ?? false), // door/window hidden from players until DM reveals
             opaque: Boolean(opts.opaque ?? false), // window only: false = transparent/clear, true = opaque/shuttered
-            thickness: opts.thickness != null ? Number(opts.thickness) : null // null = inherit global State.obstacleStyle
+            thickness: opts.thickness != null ? Number(opts.thickness) : null, // null = inherit global State.obstacleStyle
+            seen: Boolean(opts.seen ?? false) // door/window: players have had it in live vision (else hidden in explored memory)
           };
           State.obstacles.push(obs);
           FogEngine.markDirty();
@@ -10200,6 +10201,7 @@
             } catch (_) {
               this.visColorAlpha = null;
             }
+            this.markSeenPortals();
           }
           if (typeof InitiativeTracker !== "undefined" && InitiativeTracker.isOpen && State.viewMode === "player") {
             InitiativeTracker.render();
@@ -10263,7 +10265,26 @@
             if (rank[v] > rank[best]) best = v;
             if (best === "color") return "color";
           }
+          // Explored memory only remembers doors/windows the players actually saw: one added later stays hidden
+          if (best === "explored" && obs.seen === false) return "unexplored";
           return best;
+        },
+
+        // Remember every door/window that is currently in live player vision (synced so all screens agree)
+        markSeenPortals() {
+          if (!State.lighting.enabled || !this.visColorAlpha) return;
+          let changed = false;
+          for (const obs of State.obstacles) {
+            if ((obs.type !== "door" && obs.type !== "window") || obs.seen !== false) continue;
+            const v = this.getPortalVisibility(obs);
+            if (v === "color" || v === "darkvision") {
+              obs.seen = true;
+              changed = true;
+            }
+          }
+          if (changed && State.viewMode === "dm" && typeof SyncManager !== "undefined") {
+            SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+          }
         },
 
         // Fast per-frame Player POV compositor (supports both static images AND live animated <video> maps!)
@@ -10815,7 +10836,9 @@
               locked: Boolean(o.locked),
               secret: Boolean(o.secret),
               opaque: Boolean(o.opaque),
-              thickness: o.thickness != null ? Number(o.thickness) : null
+              thickness: o.thickness != null ? Number(o.thickness) : null,
+              // Saves from before door memory existed: treat their doors as already seen
+              seen: o.seen === undefined ? true : Boolean(o.seen)
             }));
           } else if (data.map) {
             State.obstacles = [];
@@ -12770,6 +12793,11 @@
             sanitizeForPlayers: true
           });
           this.postEnvelope({ type: "dm-state", payload });
+          // An animated map uploaded from a file is not in the state payload (no URL, no bytes):
+          // on a full-map send (e.g. Send to Players) hand the video itself to local Player TVs
+          if (includeMap && SceneManager.isViewingLiveScene() && State.map.isVideo && State.map.videoBlob) {
+            this.postLocalVideoBlob(State.map.videoBlob, State.map.name);
+          }
         },
 
         pushCameraToPlayers() {
@@ -24133,6 +24161,7 @@
             if (selObs) {
               document.getElementById("obs-type-sel").addEventListener("change", (e) => {
                 const v = e.target.value;
+                const wasPortal = selObs.type === "door" || selObs.type === "window";
                 if (v === "window-clear") {
                   selObs.type = "window";
                   selObs.opaque = false;
@@ -24144,6 +24173,8 @@
                   selObs.opaque = false;
                   if (v === "wall" || v === "invisible") { selObs.open = false; selObs.locked = false; selObs.secret = false; }
                 }
+                // A wall turned into a door/window mid-game is new to the players until they see it
+                if (!wasPortal && (selObs.type === "door" || selObs.type === "window")) selObs.seen = false;
                 FogEngine.markDirty();
                 this.renderInspector();
                 Renderer.requestRender();
