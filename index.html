@@ -2860,6 +2860,9 @@
               <span class="online-badge-count" id="online-count-badge" style="margin-left:auto;">0</span>
             </button>
             <div class="topbar-menu-sep" id="share-push-sep" style="display:none;"></div>
+            <button class="topbar-menu-item" id="btn-stop-sharing" style="display:none; color:var(--red, #e05a5a);" title="Close Player TV windows and end the Online Room">
+              Stop Sharing
+            </button>
             <button class="topbar-menu-item" id="btn-push-cam" style="display:none;" title="Center &amp; zoom connected Player Screens to match your current DM view">
               Push Camera View to Players
             </button>
@@ -12350,6 +12353,7 @@
                   __vttSync: true,
                   senderId: SyncManager.tabId
                 });
+                SyncManager.sendVideoToRoom(conn);
                 if (typeof TableChat !== "undefined") {
                   SyncManager.broadcastChatHistory(TableChat.serialize({ forPlayers: true }), null, conn);
                   TableChat.logEvent(`Player joined Online Room (${this.connections.length} online)`, { category: "presence" });
@@ -12616,6 +12620,8 @@
         isPoppedOutPlayer: false,
         connectedPeerCount: 0,
         lastHeartbeatAt: 0,
+        localPlayerSeen: new Map(), // DM: Player TV tabId -> last heartbeat (TVs this tab has no window handle for)
+        LOCAL_PLAYER_TIMEOUT_MS: 10000,
         broadcastTimer: null,
         pendingMapSync: false,
         pendingFogSync: false,
@@ -12654,13 +12660,25 @@
             };
             setInterval(() => postLight("dm-alive"), 3000);
             window.addEventListener("pagehide", () => postLight("dm-bye"));
+          } else {
+            // Player TV tells its DM it is still open (and when it closes) so Share shows the real status
+            const postPlayer = (type) => {
+              if (OnlineRoom.role === "client" || State.viewMode !== "player" || this.sharingStopped) return;
+              this.postEnvelope({ type });
+            };
+            setInterval(() => postPlayer("player-alive"), 3000);
+            window.addEventListener("pagehide", () => postPlayer("player-bye"));
           }
 
           // Clean up closed popup handles periodically
           setInterval(() => {
             const before = this.playerWindows.length;
             this.playerWindows = this.playerWindows.filter(w => w && !w.closed);
-            if (this.playerWindows.length !== before) this.updateSyncUI();
+            const now = Date.now();
+            for (const [id, t] of this.localPlayerSeen) {
+              if (now - t > this.LOCAL_PLAYER_TIMEOUT_MS) this.localPlayerSeen.delete(id);
+            }
+            if (State.viewMode === "dm" || this.playerWindows.length !== before) this.updateSyncUI();
           }, 1500);
         },
 
@@ -12717,6 +12735,70 @@
             height: Number(State.map.height) || null,
             rotation: State.map.videoRotation || 0
           };
+        },
+
+        // Online Room players can't receive a Blob: send a video uploaded from a file as chunked base64 (once per player)
+        _videoDataUrls: new WeakMap(),
+        ROOM_VIDEO_MAX_BYTES: 80 * 1024 * 1024,
+        getVideoDataUrl(blob) {
+          let p = this._videoDataUrls.get(blob);
+          if (!p) {
+            p = new Promise((resolve) => {
+              const r = new FileReader();
+              r.onload = () => resolve(typeof r.result === "string" ? r.result : null);
+              r.onerror = () => resolve(null);
+              r.readAsDataURL(blob);
+            });
+            this._videoDataUrls.set(blob, p);
+          }
+          return p;
+        },
+
+        async sendVideoToRoom(targetConn = null) {
+          if (OnlineRoom.role !== "host" || State.viewMode !== "dm") return;
+          if (!SceneManager.isViewingLiveScene() || !State.map.isVideo || !State.map.videoBlob || State.map.videoUrl) return;
+          const blob = State.map.videoBlob;
+          const conns = (targetConn ? [targetConn] : OnlineRoom.connections).filter(c => c && c.open && c.__sentVideo !== blob);
+          if (conns.length === 0) return;
+          if (blob.size > this.ROOM_VIDEO_MAX_BYTES) {
+            UI.showToast(`This animated map is too large to send to Online Room players (${Math.round(blob.size / 1048576)} MB). Use a video link (URL) for this scene instead.`);
+            return;
+          }
+          const dataUrl = await this.getVideoDataUrl(blob);
+          if (!dataUrl || State.map.videoBlob !== blob) return;
+          const msg = { type: "dm-video-data", dataUrl, name: State.map.name, ...this.videoGeometry(), __vttSync: true, senderId: this.tabId, fromDm: true };
+          for (const c of conns) {
+            if (!c.open) continue;
+            c.__sentVideo = blob;
+            OnlineRoom.sendChunked(c, msg);
+          }
+        },
+
+        stopSharing() {
+          const roomCount = OnlineRoom.role === "host" ? OnlineRoom.connections.length : 0;
+          const run = () => {
+            // Tell every screen first (TVs without a window handle close themselves; room players blank out)
+            this.postEnvelope({ type: "dm-stop-sharing" });
+            this.playerWindows.forEach(w => { try { w.close(); } catch (_) {} });
+            this.playerWindows = [];
+            this.localPlayerSeen.clear();
+            this.connectedPeerCount = 0;
+            this.lastHeartbeatAt = 0;
+            if (OnlineRoom.role === "host") setTimeout(() => OnlineRoom.disconnect({ silent: true }), 400);
+            this.updateSyncUI();
+            UI.showToast("Stopped sharing — Player TV closed" + (roomCount || OnlineRoom.role === "host" ? " and Online Room ended" : ""));
+          };
+          if (roomCount > 0) {
+            UI.openPromptModal({
+              title: "Stop Sharing?",
+              label: `This closes the Player TV and ends the Online Room, disconnecting ${roomCount} player${roomCount === 1 ? "" : "s"}.`,
+              hideInput: true,
+              confirmText: "Stop Sharing",
+              onConfirm: run
+            });
+            return;
+          }
+          run();
         },
 
         postLocalVideoBlob(blob, name) {
@@ -12809,6 +12891,7 @@
           // on a full-map send (e.g. Send to Players) hand the video itself to local Player TVs
           if (includeMap && SceneManager.isViewingLiveScene() && State.map.isVideo && State.map.videoBlob) {
             this.postLocalVideoBlob(State.map.videoBlob, State.map.name);
+            this.sendVideoToRoom();
           }
         },
 
@@ -12872,10 +12955,47 @@
           if (!msg || msg.senderId === this.tabId) return;
           if (!this.acceptPairing(msg, sourceWin, sourcePeerConn)) return;
 
+          // Player TV presence (local screens only; Online Room players are tracked by their connections)
+          if ((msg.type === "player-alive" || msg.type === "player-bye") && State.viewMode === "dm") {
+            if (!sourcePeerConn) {
+              if (msg.type === "player-bye") {
+                this.localPlayerSeen.delete(msg.senderId);
+                if (sourceWin) this.playerWindows = this.playerWindows.filter(w => w !== sourceWin);
+              } else {
+                this.localPlayerSeen.set(msg.senderId, Date.now());
+              }
+              this.updateSyncUI();
+            }
+            return;
+          }
+
+          if (msg.type === "dm-stop-sharing" && State.viewMode === "player") {
+            this.sharingStopped = true; // go quiet so the DM's Share status stays off
+            this.postEnvelope({ type: "player-bye" });
+            UI.showSharingStopped();
+            return;
+          }
+
+          if (msg.type === "dm-video-data" && State.viewMode === "player" && typeof msg.dataUrl === "string") {
+            const vBlob = SessionManager.dataUrlToBlob(msg.dataUrl);
+            if (vBlob) {
+              MapManager.loadVideoFromFile(vBlob, {
+                fromSync: true,
+                overrideName: msg.name,
+                rotation: msg.rotation ?? (State.map.videoRotation || 0),
+                overrideWidth: Number(msg.width) > 0 ? Number(msg.width) : null,
+                overrideHeight: Number(msg.height) > 0 ? Number(msg.height) : null
+              });
+            }
+            return;
+          }
+
           if (msg.type === "player-hello" && State.viewMode === "dm") {
             if (sourceWin && !this.playerWindows.includes(sourceWin)) {
               this.playerWindows.push(sourceWin);
             }
+            if (!sourcePeerConn) this.localPlayerSeen.set(msg.senderId, Date.now());
+            else this.sendVideoToRoom(sourcePeerConn);
             this.connectedPeerCount = Math.max(1, this.playerWindows.length + OnlineRoom.connections.length);
             this.lastHeartbeatAt = Date.now();
             this.updateSyncUI();
@@ -12944,6 +13064,8 @@
           }
 
           if (msg.type === "dm-state" && State.viewMode === "player") {
+            document.getElementById("sharing-stopped-overlay")?.remove();
+            this.sharingStopped = false;
             this.lastHeartbeatAt = Date.now();
             this.connectedPeerCount = 1;
             this.updateSyncUI();
@@ -13393,7 +13515,9 @@
         updateSyncUI() {
           const onlineCount = OnlineRoom.connections.length;
           const isHosting = OnlineRoom.status === "hosting";
-          const hasLocalPlayers = this.playerWindows.length > 0 || (Date.now() - this.lastHeartbeatAt < 30000 && this.connectedPeerCount > 0);
+          const now = Date.now();
+          const liveTvCount = [...this.localPlayerSeen.values()].filter(t => now - t < this.LOCAL_PLAYER_TIMEOUT_MS).length;
+          const hasLocalPlayers = this.playerWindows.length > 0 || liveTvCount > 0;
           const hasAnyPlayers = hasLocalPlayers || onlineCount > 0;
 
           const dmDot = document.getElementById("dm-sync-dot");
@@ -13412,12 +13536,14 @@
             countBadge.classList.toggle("show", isHosting);
           }
           if (shareCount) {
-            const totalConnected = onlineCount + (hasLocalPlayers ? Math.max(1, this.playerWindows.length) : 0);
+            const totalConnected = onlineCount + (hasLocalPlayers ? Math.max(1, this.playerWindows.length, liveTvCount) : 0);
             shareCount.textContent = String(totalConnected);
             shareCount.classList.toggle("show", totalConnected > 0);
           }
           if (pushBtn) pushBtn.style.display = hasAnyPlayers ? "block" : "none";
-          if (shareSep) shareSep.style.display = hasAnyPlayers ? "block" : "none";
+          if (shareSep) shareSep.style.display = (hasAnyPlayers || isHosting) ? "block" : "none";
+          const stopBtn = document.getElementById("btn-stop-sharing");
+          if (stopBtn) stopBtn.style.display = (hasLocalPlayers || isHosting) ? "block" : "none";
 
           const plDot = document.getElementById("player-sync-dot");
           const plTxt = document.getElementById("player-sync-text");
@@ -21278,6 +21404,21 @@
       const UI = {
         toastTimer: null,
 
+        // Player screen after the DM pressed Stop Sharing: close the TV window, or blank it if the browser won't
+        showSharingStopped() {
+          if (OnlineRoom.role !== "client") {
+            try { window.close(); } catch (_) {}
+          }
+          setTimeout(() => {
+            if (document.getElementById("sharing-stopped-overlay")) return;
+            const ov = document.createElement("div");
+            ov.id = "sharing-stopped-overlay";
+            ov.style.cssText = "position:fixed;inset:0;z-index:100000;background:#05070d;color:#c9d1e0;display:flex;align-items:center;justify-content:center;font:600 18px system-ui,sans-serif;text-align:center;padding:24px;";
+            ov.textContent = "The DM stopped sharing. You can close this window.";
+            document.body.appendChild(ov);
+          }, 250);
+        },
+
         showToast(msg) {
           const el = document.getElementById("toast");
           el.textContent = msg;
@@ -25714,6 +25855,7 @@
           }
 
           document.getElementById("btn-popout-player").addEventListener("click", () => { closeShareMenu(); SyncManager.openPlayerWindow(); });
+          document.getElementById("btn-stop-sharing")?.addEventListener("click", () => { closeShareMenu(); SyncManager.stopSharing(); });
           document.getElementById("btn-online-room").addEventListener("click", () => { closeShareMenu(); OnlineRoom.openModal("host"); });
           document.getElementById("btn-close-room-modal").addEventListener("click", () => OnlineRoom.closeModal());
           document.getElementById("room-modal").addEventListener("click", (e) => {
