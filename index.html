@@ -4888,8 +4888,13 @@
         },
 
         buildGrayscaleBuffer(source) {
-          const w = source.width;
-          const h = source.height;
+          // Only ever drawn into fog canvases (<= 1600px), so cap at 2048px: a full-size copy of a large
+          // battlemap (e.g. 7000×14000 ≈ 400 MB) can fail to allocate in a second window and render blank
+          const srcW = source.naturalWidth || source.width;
+          const srcH = source.naturalHeight || source.height;
+          const k = Math.min(1, 2048 / Math.max(srcW, srcH, 1));
+          const w = Math.max(1, Math.round(srcW * k));
+          const h = Math.max(1, Math.round(srcH * k));
           const off = document.createElement("canvas");
           off.width = w;
           off.height = h;
