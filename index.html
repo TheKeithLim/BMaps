@@ -9460,6 +9460,9 @@
           this.effectiveExploredCanvas = this.makeCanvas(W, H);
           this.exemptDarknessCanvas = this.makeCanvas(W, H);
           this.tempCanvas = this.makeCanvas(W, H);
+          // Map pixels only ever go into composeCanvas: a non-CORS map image taints any canvas it touches,
+          // and a tainted mask canvas would make the visibility readback fail (revealing every token & door)
+          this.composeCanvas = this.makeCanvas(W, H);
           this.playerCompositeCanvas = this.makeCanvas(W, H);
           this.dmFogOverlayCanvas = this.makeCanvas(W, H);
           this.lookupCanvas = this.makeCanvas(this.lookupWidth, this.lookupHeight, true);
@@ -10270,7 +10273,7 @@
           const isDim = State.lighting.globalMode === "dim";
           const usesLights = isDarkness || isDim;
           const pCtx = this.playerCompositeCanvas._ctx;
-          const tCtx2 = this.tempCanvas._ctx;
+          const tCtx2 = this.composeCanvas._ctx;
 
           pCtx.save();
           pCtx.globalCompositeOperation = "source-over";
@@ -10278,7 +10281,7 @@
           pCtx.fillRect(0, 0, W, H);
 
           // Tier 2: Explored (Memory) — dimmed map
-          this.clearCanvas(this.tempCanvas);
+          this.clearCanvas(this.composeCanvas);
           tCtx2.save();
           tCtx2.globalCompositeOperation = "source-over";
           MapManager.drawMapMedia(tCtx2, W, H);
@@ -10287,11 +10290,11 @@
           tCtx2.globalCompositeOperation = "destination-in";
           tCtx2.drawImage(this.effectiveExploredCanvas, 0, 0);
           tCtx2.restore();
-          pCtx.drawImage(this.tempCanvas, 0, 0);
+          pCtx.drawImage(this.composeCanvas, 0, 0);
 
           // Tier 3A: Grayscale Darkvision (precomputed grayCanvas for static, live CSS filter for animated video!)
           if (isDarkness && this.hasActiveDarkvision && (State.map.grayCanvas || State.map.isVideo)) {
-            this.clearCanvas(this.tempCanvas);
+            this.clearCanvas(this.composeCanvas);
             tCtx2.save();
             tCtx2.globalCompositeOperation = "source-over";
             if (State.map.grayCanvas) {
@@ -10306,12 +10309,12 @@
             tCtx2.globalCompositeOperation = "destination-in";
             tCtx2.drawImage(this.activeDarkvisionCanvas, 0, 0);
             tCtx2.restore();
-            pCtx.drawImage(this.tempCanvas, 0, 0);
+            pCtx.drawImage(this.composeCanvas, 0, 0);
           }
 
           // Tier 3B: Dim Light Color (in Dim or Darkness mode)
           if (usesLights && this.hasActiveDim) {
-            this.clearCanvas(this.tempCanvas);
+            this.clearCanvas(this.composeCanvas);
             tCtx2.save();
             tCtx2.globalCompositeOperation = "source-over";
             MapManager.drawMapMedia(tCtx2, W, H);
@@ -10320,11 +10323,11 @@
             tCtx2.globalCompositeOperation = "destination-in";
             tCtx2.drawImage(this.activeDimCanvas, 0, 0);
             tCtx2.restore();
-            pCtx.drawImage(this.tempCanvas, 0, 0);
+            pCtx.drawImage(this.composeCanvas, 0, 0);
           }
 
           // Tier 3C: Active Bright Color Vision + DM Reveal Map
-          this.clearCanvas(this.tempCanvas);
+          this.clearCanvas(this.composeCanvas);
           tCtx2.save();
           tCtx2.globalCompositeOperation = "source-over";
           MapManager.drawMapMedia(tCtx2, W, H);
@@ -10338,11 +10341,11 @@
           tCtx2.globalCompositeOperation = "destination-in";
           tCtx2.drawImage(this.activeColorCanvas, 0, 0);
           tCtx2.restore();
-          pCtx.drawImage(this.tempCanvas, 0, 0);
+          pCtx.drawImage(this.composeCanvas, 0, 0);
 
           // Optional Global Ambient Mood Tint (masked to explored/visible areas so Unexplored stays pitch black)
           if (State.lighting.ambientTint) {
-            this.clearCanvas(this.tempCanvas);
+            this.clearCanvas(this.composeCanvas);
             tCtx2.save();
             tCtx2.globalCompositeOperation = "source-over";
             tCtx2.fillStyle = State.lighting.ambientTint;
@@ -10352,7 +10355,7 @@
             tCtx2.globalAlpha = 1;
             tCtx2.drawImage(this.effectiveExploredCanvas, 0, 0);
             tCtx2.restore();
-            pCtx.drawImage(this.tempCanvas, 0, 0);
+            pCtx.drawImage(this.composeCanvas, 0, 0);
           }
           pCtx.restore();
         }
@@ -10752,7 +10755,18 @@
                     mapChanged = true;
                     resolve();
                   };
-                  img.onerror = () => resolve();
+                  img.onerror = () => {
+                    // Host refused CORS: retry plain so the map still shows (fog masks stay clean either way)
+                    if (img.crossOrigin) {
+                      img.crossOrigin = null;
+                      img.removeAttribute("crossorigin");
+                      img.src = data.map.dataUrl;
+                      return;
+                    }
+                    resolve();
+                  };
+                  // Maps loaded from a web link arrive as a URL: request CORS like the DM did, so pixels stay readable
+                  if (/^https?:\/\//i.test(data.map.dataUrl)) img.crossOrigin = "anonymous";
                   img.src = data.map.dataUrl;
                 });
               }
