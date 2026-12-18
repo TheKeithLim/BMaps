@@ -6,20 +6,22 @@
   <title>ArcaneTable — D&amp;D 5e Virtual Tabletop</title>
   <style>
     :root {
-      --bg-app: #111318;
-      --bg-panel: #1a1d24;
-      --bg-panel-elev: #222631;
-      --bg-input: #14171d;
-      --bg-hover: #2b303d;
-      --bg-active: #343b4c;
-      --border: #2e3442;
-      --border-strong: #434c60;
-      --text-primary: #e8ecf4;
-      --text-secondary: #a7b1c4;
-      --text-muted: #8d98ae;
-      --accent: #d99b38;
-      --accent-hover: #e8ac4a;
-      --accent-soft: rgba(217, 155, 56, 0.16);
+      --bg-app: #13171b;
+      --bg-panel: #1c2228;
+      --bg-panel-elev: #242b33;
+      --bg-input: #161a1f;
+      --bg-hover: #2c3540;
+      --bg-active: #34404c;
+      --border: #313b46;
+      --border-strong: #46525f;
+      --text-primary: #e1e7ec;
+      --text-secondary: #a3afba;
+      --text-muted: #8c99a5;
+      --accent: #5fa89a;
+      --accent-hover: #74bcae;
+      --accent-soft: rgba(95, 168, 154, 0.16);
+      --signal: #e0604f;
+      --signal-soft: rgba(224, 96, 79, 0.16);
       --blue: #2f6fe4;
       --blue-hover: #3e7df0;
       --blue-soft: rgba(76, 139, 245, 0.18);
@@ -29,7 +31,7 @@
       --leftbar-w: 52px;
       --rightbar-w: 312px;
       --radius: 6px;
-      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
 
@@ -207,11 +209,11 @@
       width: 24px;
       height: 24px;
       border-radius: 5px;
-      background: linear-gradient(135deg, #d99b38, #9c5b17);
+      background: var(--bg-panel-elev);
+      border: 1px solid var(--border);
       display: grid;
       place-items: center;
-      color: #111318;
-      box-shadow: 0 0 12px rgba(217, 155, 56, 0.28);
+      color: var(--accent);
     }
 
     .phase-badge {
@@ -219,7 +221,7 @@
       font-weight: 600;
       color: var(--accent);
       background: var(--accent-soft);
-      border: 1px solid rgba(217, 155, 56, 0.35);
+      border: 1px solid rgba(95, 168, 154, 0.35);
       padding: 2px 8px;
       border-radius: 999px;
       letter-spacing: 0.03em;
@@ -314,7 +316,7 @@
 
     .btn.panel-active {
       background: var(--accent-soft);
-      border-color: rgba(217, 155, 56, 0.55);
+      border-color: rgba(95, 168, 154, 0.55);
       color: var(--accent-hover);
     }
 
@@ -353,8 +355,8 @@
       scrollbar-width: none;
       /* Scroll cue: a glow appears at the top/bottom edge only while more tools are hidden in that direction */
       background:
-        linear-gradient(var(--bg-panel) 30%, rgba(26,29,36,0)) center top,
-        linear-gradient(rgba(26,29,36,0), var(--bg-panel) 70%) center bottom,
+        linear-gradient(var(--bg-panel) 30%, rgba(28,34,40,0)) center top,
+        linear-gradient(rgba(28,34,40,0), var(--bg-panel) 70%) center bottom,
         radial-gradient(farthest-side at 50% 0, rgba(150,170,220,.6), rgba(0,0,0,0)) center top,
         radial-gradient(farthest-side at 50% 100%, rgba(150,170,220,.6), rgba(0,0,0,0)) center bottom;
       background-color: var(--bg-panel);
@@ -365,10 +367,8 @@
     .leftbar::-webkit-scrollbar { display: none; }
 
     .rail-section-label {
-      font-size: 9px;
+      font-size: 10px;
       font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
       color: var(--text-muted);
       margin: 4px 0 2px;
       flex-shrink: 0;
@@ -404,7 +404,7 @@
 
     .tool-btn.active {
       background: var(--accent-soft);
-      border-color: rgba(217, 155, 56, 0.55);
+      border-color: rgba(95, 168, 154, 0.55);
       color: var(--accent);
     }
 
@@ -545,7 +545,7 @@
     .coord-hud {
       position: absolute;
       left: 12px;
-      bottom: 12px;
+      bottom: 62px;
       display: flex;
       align-items: center;
       gap: 12px;
@@ -588,7 +588,7 @@
     .controls-hint {
       position: absolute;
       right: 12px;
-      bottom: 12px;
+      bottom: 62px;
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -634,7 +634,7 @@
       max-width: calc(100% - 16px);
       background: rgba(18, 22, 31, 0.96);
       backdrop-filter: blur(8px);
-      border: 1px solid rgba(217, 155, 56, 0.58);
+      border: 1px solid rgba(95, 168, 154, 0.58);
       border-radius: 9px;
       padding: 4px 6px;
       box-shadow: 0 10px 26px rgba(0, 0, 0, 0.58);
@@ -718,7 +718,7 @@
       gap: 6px;
       background: rgba(18, 22, 31, 0.94);
       backdrop-filter: blur(8px);
-      border: 1px solid rgba(217, 155, 56, 0.45);
+      border: 1px solid rgba(95, 168, 154, 0.45);
       border-radius: 9px;
       padding: 5px 28px 5px 11px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -781,7 +781,7 @@
     /* Toast (anchored bottom-center so it never collides with top banners or quickstart strip) */
     .toast {
       position: absolute;
-      bottom: 48px;
+      bottom: 66px;
       left: 50%;
       transform: translateX(-50%) translateY(10px);
       background: rgba(18, 22, 31, 0.96);
@@ -1037,7 +1037,7 @@
 
     .token-row.selected {
       background: var(--accent-soft);
-      border-color: rgba(217, 155, 56, 0.7);
+      border-color: rgba(95, 168, 154, 0.7);
     }
 
     .token-dot {
@@ -1144,7 +1144,7 @@
     }
 
     .status-chip.active {
-      background: rgba(217, 155, 56, 0.22);
+      background: rgba(95, 168, 154, 0.22);
       border-color: var(--accent);
       color: #ffffff;
       font-weight: 600;
@@ -1231,7 +1231,7 @@
       gap: 10px;
       background: rgba(18, 22, 31, 0.94);
       backdrop-filter: blur(8px);
-      border: 1px solid rgba(217, 155, 56, 0.65);
+      border: 1px solid rgba(95, 168, 154, 0.65);
       border-radius: 9px;
       padding: 7px 12px;
       box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
@@ -1334,7 +1334,7 @@
     }
 
     .badge-open { background: rgba(63, 185, 124, 0.2); color: #62d89c; }
-    .badge-closed { background: rgba(217, 155, 56, 0.2); color: #f5c369; }
+    .badge-closed { background: rgba(95, 168, 154, 0.2); color: #f5c369; }
     .badge-locked { background: rgba(224, 90, 90, 0.22); color: #f28b8b; }
     .badge-window { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
     .badge-opaque { background: rgba(129, 140, 248, 0.22); color: #c7d2fe; }
@@ -1376,12 +1376,12 @@
     }
 
     .topbar-seg.active-bright {
-      background: rgba(217, 155, 56, 0.22);
+      background: rgba(95, 168, 154, 0.22);
       color: #f7ca78;
     }
 
     .topbar-seg.active-dim {
-      background: rgba(217, 155, 56, 0.16);
+      background: rgba(95, 168, 154, 0.16);
       color: #f4b76e;
     }
 
@@ -1564,7 +1564,7 @@
 
     .float-panel-resizer-r:hover,
     .float-panel.resizing .float-panel-resizer-r {
-      background: rgba(217, 155, 56, 0.32);
+      background: rgba(95, 168, 154, 0.32);
     }
 
     .float-panel-resizer-br {
@@ -1666,7 +1666,7 @@
 
     .init-row.active-turn {
       border-color: var(--accent);
-      background: rgba(217, 155, 56, 0.16);
+      background: rgba(95, 168, 154, 0.16);
       box-shadow: inset 3px 0 0 var(--accent);
     }
 
@@ -1704,11 +1704,11 @@
 
     #chat-panel {
       right: 12px;
-      bottom: 50px;
+      bottom: 98px;
       top: auto;
       width: 324px;
       height: 430px;
-      max-height: calc(100% - 68px);
+      max-height: calc(100% - 116px);
     }
 
     .tchat-toolbar {
@@ -1847,7 +1847,7 @@
       letter-spacing: 0.04em;
       padding: 1px 4px;
       border-radius: 4px;
-      background: rgba(217, 155, 56, 0.2);
+      background: rgba(95, 168, 154, 0.2);
       color: #f7ca78;
     }
 
@@ -1932,7 +1932,7 @@
       line-height: 1.35;
     }
 
-    .tchat-event.cat-combat { border-left-color: var(--accent); background: rgba(217, 155, 56, 0.08); color: var(--text-primary); }
+    .tchat-event.cat-combat { border-left-color: var(--accent); background: rgba(95, 168, 154, 0.08); color: var(--text-primary); }
     .tchat-event.cat-hp-dmg { border-left-color: var(--red); background: rgba(224, 90, 90, 0.08); }
     .tchat-event.cat-hp-heal { border-left-color: var(--green); background: rgba(63, 185, 124, 0.08); }
     .tchat-event.cat-status { border-left-color: #a855f7; background: rgba(168, 85, 247, 0.08); }
@@ -2083,7 +2083,7 @@
       justify-content: space-between;
       gap: 8px;
       padding: 0 10px;
-      background: #14171e;
+      background: var(--bg-input);
       border-bottom: 1px solid var(--border);
       z-index: 18;
       overflow: hidden;
@@ -2179,15 +2179,20 @@
     }
 
     .scene-live-pill {
-      font-size: 9px;
-      font-weight: 800;
-      letter-spacing: 0.05em;
-      padding: 1px 5px;
-      border-radius: 99px;
-      background: rgba(63, 185, 124, 0.22);
-      border: 1px solid rgba(63, 185, 124, 0.65);
-      color: #6fe3a8;
-      text-transform: uppercase;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .scene-live-pill::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--signal);
+      box-shadow: 0 0 0 3px var(--signal-soft);
     }
 
     .scene-tab-close {
@@ -2209,11 +2214,14 @@
       flex: 0 0 auto;
     }
 
+    #btn-send-scene-live { background: var(--signal); border-color: var(--signal); color: #1b0f0d; font-weight: 600; }
+    #btn-send-scene-live:hover:not(:disabled) { background: #ea7363; border-color: #ea7363; }
+
     .prep-banner-pill {
-      font-size: 10.5px;
-      color: #f7ca78;
-      background: rgba(217, 155, 56, 0.14);
-      border: 1px solid rgba(217, 155, 56, 0.35);
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: var(--bg-panel-elev);
+      border: 1px dashed var(--border-strong);
       border-radius: 99px;
       padding: 2px 8px;
       white-space: nowrap;
@@ -2368,7 +2376,7 @@
 
     .inspector-resizer:hover,
     .app-shell.resizing-inspector .inspector-resizer {
-      background: rgba(217, 155, 56, 0.55);
+      background: rgba(95, 168, 154, 0.55);
     }
 
     .inspector-header {
@@ -2381,10 +2389,8 @@
     }
 
     .inspector-title {
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      font-size: 14px;
+      font-weight: 600;
       color: var(--text-primary);
     }
 
@@ -2416,10 +2422,8 @@
     }
 
     .card-title {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      font-size: 12.5px;
+      font-weight: 600;
       color: var(--text-secondary);
       display: flex;
       align-items: center;
@@ -2472,7 +2476,7 @@
       cursor: grab;
       padding: 0 3px 0 0;
       flex: 0 0 auto;
-      opacity: 0.65;
+      opacity: 0.78;
       transition: color 0.12s, opacity 0.12s;
     }
 
@@ -2493,11 +2497,11 @@
     }
 
     .card.card-drop-before {
-      box-shadow: 0 -2px 0 0 var(--accent), 0 -4px 12px rgba(217, 155, 56, 0.35);
+      box-shadow: 0 -2px 0 0 var(--accent), 0 -4px 12px rgba(95, 168, 154, 0.35);
     }
 
     .card.card-drop-after {
-      box-shadow: 0 2px 0 0 var(--accent), 0 4px 12px rgba(217, 155, 56, 0.35);
+      box-shadow: 0 2px 0 0 var(--accent), 0 4px 12px rgba(95, 168, 154, 0.35);
     }
 
     .kv-grid {
@@ -2540,7 +2544,7 @@
 
     .upload-dropzone:hover {
       border-color: var(--accent);
-      background: rgba(217, 155, 56, 0.06);
+      background: rgba(95, 168, 154, 0.06);
     }
 
     .upload-dropzone strong {
@@ -2590,6 +2594,56 @@
       display: none;
     }
 
+
+    /* Map dock (floating table tools + zoom) */
+    .map-dock {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+      border-radius: 10px;
+      background: rgba(28, 34, 40, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+      z-index: 34;
+      max-width: calc(100% - 24px);
+    }
+    .map-dock .btn {
+      background: transparent;
+      border-color: transparent;
+      color: var(--text-secondary);
+      height: 32px;
+    }
+    .map-dock .btn:hover:not(:disabled) { background: var(--bg-hover); border-color: transparent; color: var(--text-primary); }
+    .map-dock .btn[aria-pressed="true"] { color: var(--accent-hover); background: var(--accent-soft); }
+    .map-dock .zoom-readout { background: transparent; border-color: transparent; color: var(--text-secondary); font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+    .dock-sep { width: 1px; height: 20px; background: var(--border); margin: 0 3px; flex: 0 0 1px; }
+    .dock-fold svg { transform: rotate(90deg); transition: transform 0.16s ease; }
+    .map-dock.collapsed > *:not(.dock-fold):not(#zoom-readout) { display: none !important; }
+    .map-dock.collapsed #zoom-readout { display: block !important; }
+    .map-dock.collapsed .dock-fold svg { transform: rotate(-90deg); }
+    .app-shell.tv-clean-mode .map-dock { display: none !important; }
+
+    /* Live / prepping edge on the map */
+    .live-edge {
+      position: absolute;
+      left: 0; right: 0; top: 0;
+      height: 2px;
+      background: var(--signal);
+      z-index: 33;
+      pointer-events: none;
+    }
+    .app-shell.scene-prep .live-edge {
+      background: repeating-linear-gradient(90deg, var(--text-muted) 0 10px, transparent 10px 18px);
+    }
+    .app-shell.player-mode .live-edge,
+    .app-shell.tv-clean-mode .live-edge { display: none; }
+
     /* Floating Touch / Tap-to-Move Action Bar */
     .touch-move-bar {
       position: absolute;
@@ -2601,7 +2655,7 @@
       gap: 10px;
       background: rgba(18, 22, 31, 0.95);
       backdrop-filter: blur(8px);
-      border: 1px solid rgba(217, 155, 56, 0.65);
+      border: 1px solid rgba(95, 168, 154, 0.65);
       border-radius: 11px;
       padding: 8px 12px;
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
@@ -2835,6 +2889,115 @@
         font-size: 11.5px;
       }
     }
+
+    @media (min-width: 769px) and (max-width: 820px) {
+      .topbar-left, .topbar-center, .topbar-right { gap: 3px; }
+      .topbar .btn { padding: 0 6px; }
+      .topbar-seg { padding: 4px 6px; }
+    }
+
+    /* Mobile layout: tools along the bottom, inspector as a resizable bottom sheet */
+    .sheet-grab { display: none; }
+    @media (max-width: 768px) {
+      :root { --mrail-h: 56px; }
+      .app-shell,
+      .app-shell.inspector-collapsed {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: var(--topbar-h) 34px minmax(0, 1fr) calc(var(--mrail-h) + env(safe-area-inset-bottom));
+        grid-template-areas: "top" "scenes" "stage" "rail";
+      }
+      .app-shell.player-mode {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: var(--topbar-h) minmax(0, 1fr) calc(var(--mrail-h) + env(safe-area-inset-bottom));
+        grid-template-areas: "top" "stage" "rail";
+      }
+      .app-shell.tv-clean-mode { grid-template-rows: minmax(0, 1fr); grid-template-areas: "stage"; }
+      .topbar { grid-area: top; }
+      .scenebar { grid-area: scenes; }
+      .viewport { grid-area: stage; }
+      .leftbar {
+        grid-area: rail;
+        flex-direction: row;
+        align-items: center;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 0 8px env(safe-area-inset-bottom);
+        gap: 4px;
+        border-right: 0;
+        border-top: 1px solid var(--border);
+        background: var(--bg-panel);
+      }
+      .leftbar .rail-section-label { display: none; }
+      .leftbar .rail-divider { width: 1px; height: 28px; margin: 0 4px; }
+      .leftbar .tool-btn { width: 44px; height: 44px; flex: 0 0 44px; }
+
+      .topbar-right {
+        position: sticky;
+        right: -8px;
+        margin-left: auto;
+        padding: 0 8px 0 6px;
+        background: var(--bg-panel);
+        box-shadow: -10px 0 12px var(--bg-panel);
+      }
+
+      .map-dock {
+        left: auto;
+        right: 8px;
+        top: 10px;
+        bottom: auto;
+        transform: none;
+        flex-direction: column;
+        padding: 3px;
+      }
+      .map-dock .btn { width: 40px; height: 40px; padding: 0; }
+      .map-dock .dock-sep { width: 22px; height: 1px; margin: 3px 0; }
+      .map-dock .dock-fold svg { transform: rotate(180deg); }
+      .map-dock.collapsed .dock-fold svg { transform: rotate(0deg); }
+      .map-dock.collapsed #zoom-readout { display: none !important; }
+      .coord-hud, .controls-hint { bottom: 12px; }
+      .toast { bottom: 18px; }
+
+      /* Bottom sheet inspector */
+      .rightbar {
+        position: fixed;
+        top: auto;
+        left: 0;
+        right: 0;
+        bottom: calc(var(--mrail-h) + env(safe-area-inset-bottom));
+        width: auto;
+        height: var(--sheet-h, 45vh);
+        max-height: calc(100dvh - var(--topbar-h) - var(--mrail-h) - 8px);
+        border-left: 0;
+        border-top: 1px solid var(--border-strong);
+        border-radius: 14px 14px 0 0;
+        box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.45);
+        transform: translateY(0);
+        transition: transform 0.2s ease, height 0.2s ease;
+        z-index: 60;
+      }
+      .rightbar.dragging { transition: none; }
+      .app-shell.inspector-collapsed .rightbar {
+        transform: translateY(calc(100% + var(--mrail-h) + 20px));
+        pointer-events: none;
+        box-shadow: none;
+      }
+      .app-shell:not(.inspector-collapsed):not(.player-mode) .inspector-backdrop { display: none; }
+      .sheet-grab {
+        display: grid;
+        place-items: center;
+        flex: 0 0 22px;
+        touch-action: none;
+        cursor: grab;
+      }
+      .sheet-grab::before {
+        content: "";
+        width: 38px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--border-strong);
+      }
+      .rightbar .inspector-header { padding-top: 4px; background: var(--bg-panel); }
+    }
   </style>
 </head>
 <body>
@@ -2954,45 +3117,6 @@
       </div>
 
       <div class="topbar-right">
-        <button class="btn" id="btn-toggle-chat" title="Table Chat, Dice Rolls &amp; Activity Log (C)" aria-pressed="false">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span class="hide-xs">Chat</span>
-          <span class="chat-unread-badge" id="chat-unread-badge" aria-label="Unread messages">0</span>
-        </button>
-        <button class="btn" id="btn-toggle-dice" title="Shared Dice Roller" aria-pressed="false">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/></svg>
-          <span class="hide-xs">Dice</span>
-        </button>
-        <button class="btn" id="btn-toggle-init" title="Initiative / Turn Tracker" aria-pressed="false">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="m11 19-6-6"/><path d="m8 16-4 4"/><path d="m5 21-2-2"/></svg>
-          <span class="hide-xs">Init</span>
-        </button>
-        <button class="btn grid-on" id="btn-toggle-grid" title="Toggle 5ft Grid Overlay" aria-pressed="true" aria-label="Toggle 5ft Grid Overlay">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="1"></rect>
-            <line x1="9" y1="3" x2="9" y2="21"></line>
-            <line x1="15" y1="3" x2="15" y2="21"></line>
-            <line x1="3" y1="9" x2="21" y2="9"></line>
-            <line x1="3" y1="15" x2="21" y2="15"></line>
-          </svg>
-          <span id="btn-toggle-grid-label" class="hide-md">Grid</span>
-        </button>
-        <button class="btn snap-on" id="btn-toggle-snap" title="Toggle Snap to Grid for tokens, walls, doors, windows &amp; lights" aria-pressed="true" aria-label="Toggle Snap to Grid">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"></path>
-            <path d="m5 8 4 4"></path>
-            <path d="m12 15 4 4"></path>
-          </svg>
-          <span id="btn-toggle-snap-label" class="hide-md">Snap</span>
-        </button>
-        <button class="btn btn-icon" id="btn-zoom-out" title="Zoom Out (-)" aria-label="Zoom Out">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        </button>
-        <div class="zoom-readout" id="zoom-readout" role="button" tabindex="0" title="Click to reset zoom to 100%" aria-label="Reset zoom to 100%">100%</div>
-        <button class="btn btn-icon" id="btn-zoom-in" title="Zoom In (+)" aria-label="Zoom In">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        </button>
-        <button class="btn" id="btn-fit-map" title="Fit map to viewport (0)">Fit</button>
         <button class="btn btn-ghost btn-icon" id="btn-shortcuts-help" title="Keyboard Shortcuts (?)" aria-label="Keyboard Shortcuts">?</button>
         <button class="btn btn-ghost btn-icon dm-only panel-active" id="btn-toggle-inspector" title="Toggle Inspector Panel" aria-label="Toggle Inspector Panel" aria-pressed="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3013,7 +3137,7 @@
       <div class="scene-actions">
         <span class="prep-banner-pill" id="prep-mode-pill" style="display:none;" title="Prepping — Players stay on LIVE scene">Prepping</span>
         <button class="btn btn-xs btn-green" id="btn-send-scene-live" style="display:none; flex:0 0 auto; padding:0 9px; height:24px;" title="Switch the Player TV &amp; Online Room to this scene">
-          ▶ Send to Players
+          Send to players
         </button>
         <button class="btn btn-xs" id="btn-new-scene" style="flex:0 0 auto; padding:0 8px; height:24px;" title="Create a new blank Scene tab">+ New Scene</button>
         <button class="btn btn-xs" id="btn-import-scene-tab" style="flex:0 0 auto; padding:0 8px; height:24px;" title="Import a saved JSON into a new Scene tab">+ Import Scene</button>
@@ -3270,6 +3394,56 @@
         <p>Supports PNG/JPG/WebP, Animated .webm/.mp4, Foundry Scene JSON / Module .zip, .dd2vtt/.uvtt &amp; sessions</p>
       </div>
 
+      <!-- Map dock: table tools and zoom, floating over the map (collapsible) -->
+      <div class="map-dock" id="map-dock" role="toolbar" aria-label="Table tools and zoom">
+          <button class="btn" id="btn-toggle-chat" title="Table Chat, Dice Rolls &amp; Activity Log (C)" aria-pressed="false">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span class="hide-xs">Chat</span>
+            <span class="chat-unread-badge" id="chat-unread-badge" aria-label="Unread messages">0</span>
+          </button>
+          <button class="btn" id="btn-toggle-dice" title="Shared Dice Roller" aria-pressed="false">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/></svg>
+            <span class="hide-xs">Dice</span>
+          </button>
+          <button class="btn" id="btn-toggle-init" title="Initiative / Turn Tracker" aria-pressed="false">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="m11 19-6-6"/><path d="m8 16-4 4"/><path d="m5 21-2-2"/></svg>
+            <span class="hide-xs">Init</span>
+          </button>
+          <div class="dock-sep"></div>
+          <button class="btn grid-on" id="btn-toggle-grid" title="Toggle 5ft Grid Overlay" aria-pressed="true" aria-label="Toggle 5ft Grid Overlay">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="1"></rect>
+              <line x1="9" y1="3" x2="9" y2="21"></line>
+              <line x1="15" y1="3" x2="15" y2="21"></line>
+              <line x1="3" y1="9" x2="21" y2="9"></line>
+              <line x1="3" y1="15" x2="21" y2="15"></line>
+            </svg>
+            <span id="btn-toggle-grid-label" class="hide-md">Grid</span>
+          </button>
+          <button class="btn snap-on" id="btn-toggle-snap" title="Toggle Snap to Grid for tokens, walls, doors, windows &amp; lights" aria-pressed="true" aria-label="Toggle Snap to Grid">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"></path>
+              <path d="m5 8 4 4"></path>
+              <path d="m12 15 4 4"></path>
+            </svg>
+            <span id="btn-toggle-snap-label" class="hide-md">Snap</span>
+          </button>
+          <div class="dock-sep"></div>
+          <button class="btn btn-icon" id="btn-zoom-out" title="Zoom Out (-)" aria-label="Zoom Out">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <div class="zoom-readout" id="zoom-readout" role="button" tabindex="0" title="Click to reset zoom to 100%" aria-label="Reset zoom to 100%">100%</div>
+          <button class="btn btn-icon" id="btn-zoom-in" title="Zoom In (+)" aria-label="Zoom In">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button class="btn" id="btn-fit-map" title="Fit map to viewport (0)">Fit</button>
+        <div class="dock-sep dock-fold-sep"></div>
+        <button class="btn btn-icon dock-fold" id="btn-dock-fold" type="button" title="Collapse toolbar" aria-label="Collapse toolbar" aria-expanded="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+
+      <div class="live-edge dm-only" id="live-edge" aria-hidden="true"></div>
       <div class="toast" id="toast"></div>
 
       <!-- Exit TV Clean Mode Trigger (visible only in TV Clean Mode) -->
@@ -3452,6 +3626,7 @@
 
     <!-- Right Inspector Panel -->
     <aside class="rightbar" id="rightbar">
+      <div class="sheet-grab" id="sheet-grab" role="slider" tabindex="0" aria-label="Inspector height" aria-valuetext="Half"></div>
       <div class="inspector-resizer" id="inspector-resizer" title="Drag to widen or narrow Inspector (double-click to reset)" role="separator" aria-orientation="vertical" aria-label="Resize Inspector Panel"></div>
       <div class="inspector-header">
         <span class="inspector-title" id="inspector-title">Map &amp; Grid Inspector</span>
@@ -12188,7 +12363,7 @@
             const isLive = sc.id === this.liveSceneId;
             return `
               <div class="scene-tab ${isActive ? "active" : ""}" data-scene-id="${sc.id}" title="Click to view · Double-click to rename">
-                ${isLive ? `<span class="scene-live-pill">LIVE</span>` : ""}
+                ${isLive ? `<span class="scene-live-pill" title="Players see this scene">Live</span>` : ""}
                 <span>${esc(sc.name)}</span>
                 ${this.scenes.length > 1 ? `<button class="scene-tab-close" data-close-scene="${sc.id}" title="Close scene">✕</button>` : ""}
               </div>
@@ -12199,6 +12374,12 @@
           const prepPill = document.getElementById("prep-mode-pill");
           const sendBtn = document.getElementById("btn-send-scene-live");
           if (prepPill) prepPill.style.display = viewingLive ? "none" : "inline-block";
+          const shellEl = document.getElementById("app-shell");
+          if (shellEl) shellEl.classList.toggle("scene-prep", !viewingLive);
+          if (prepPill) {
+            const liveSc = this.scenes.find((sc) => sc.id === this.liveSceneId);
+            prepPill.title = liveSc ? `Prepping. Players still see ${liveSc.name}` : "Prepping. Players stay on the live scene";
+          }
           if (sendBtn) sendBtn.style.display = viewingLive ? "none" : "inline-flex";
 
           listEl.querySelectorAll("[data-scene-id]").forEach((el) => {
@@ -19469,7 +19650,7 @@
         if (brushBannerEl) {
           brushBannerEl.addEventListener("pointerdown", (e) => e.stopPropagation());
         }
-        ["dice-panel", "init-panel", "chat-panel", "token-quick-bar", "quickstart-strip", "controls-hint", "btn-exit-tv-mode"].forEach((pid) => {
+        ["dice-panel", "init-panel", "chat-panel", "token-quick-bar", "quickstart-strip", "controls-hint", "btn-exit-tv-mode", "map-dock"].forEach((pid) => {
           const el = document.getElementById(pid);
           if (el) {
             el.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -26257,6 +26438,29 @@
 
           // Phase 8: Multi-Scene Tab Bar controls
           document.getElementById("btn-send-scene-live").addEventListener("click", () => SceneManager.setLiveScene());
+          (() => {
+            const dock = document.getElementById("map-dock");
+            const fold = document.getElementById("btn-dock-fold");
+            if (!dock || !fold) return;
+            const apply = (collapsed) => {
+              dock.classList.toggle("collapsed", collapsed);
+              fold.setAttribute("aria-expanded", String(!collapsed));
+              const label = collapsed ? "Show toolbar" : "Collapse toolbar";
+              fold.title = label;
+              fold.setAttribute("aria-label", label);
+            };
+            let saved = false;
+            try {
+              const v = localStorage.getItem("arcanetable.dockCollapsed");
+              saved = v === null ? window.innerWidth <= 768 : v === "1";
+            } catch (e) {}
+            apply(saved);
+            fold.addEventListener("click", () => {
+              const next = !dock.classList.contains("collapsed");
+              apply(next);
+              try { localStorage.setItem("arcanetable.dockCollapsed", next ? "1" : "0"); } catch (e) {}
+            });
+          })();
           document.getElementById("btn-new-scene").addEventListener("click", () => SceneManager.createNewScene());
 
           const sceneImportInput = document.getElementById("scene-import-input");
@@ -26459,6 +26663,64 @@
             const isCollapsed = document.getElementById("app-shell").classList.contains("inspector-collapsed");
             this.setInspectorCollapsed(!isCollapsed);
           });
+          // Mobile bottom-sheet inspector: drag or tap the handle between peek, half and full
+          (() => {
+            const bar = document.getElementById("rightbar");
+            const grab = document.getElementById("sheet-grab");
+            if (!bar || !grab) return;
+            const order = ["peek", "half", "full"];
+            const heights = () => {
+              const vh = window.innerHeight;
+              return { peek: 200, half: Math.round(vh * 0.48), full: Math.round(vh * 0.86) };
+            };
+            let snap = "half";
+            try { const v = localStorage.getItem("arcanetable.sheetSnap"); if (order.includes(v)) snap = v; } catch (e) {}
+            const apply = (name, persist = true) => {
+              snap = name;
+              bar.style.setProperty("--sheet-h", heights()[name] + "px");
+              grab.setAttribute("aria-valuetext", name[0].toUpperCase() + name.slice(1));
+              if (persist) { try { localStorage.setItem("arcanetable.sheetSnap", name); } catch (e) {} }
+            };
+            apply(snap, false);
+            let startY = null, startH = 0, moved = false;
+            grab.addEventListener("pointerdown", (e) => {
+              startY = e.clientY;
+              startH = bar.getBoundingClientRect().height;
+              moved = false;
+              bar.classList.add("dragging");
+              grab.setPointerCapture(e.pointerId);
+            });
+            grab.addEventListener("pointermove", (e) => {
+              if (startY === null) return;
+              const d = startY - e.clientY;
+              if (Math.abs(d) > 5) moved = true;
+              const h = heights();
+              bar.style.setProperty("--sheet-h", Math.max(60, Math.min(h.full, startH + d)) + "px");
+            });
+            const end = () => {
+              if (startY === null) return;
+              startY = null;
+              bar.classList.remove("dragging");
+              const h = heights();
+              const cur = bar.getBoundingClientRect().height;
+              if (!moved) {
+                apply(order[(order.indexOf(snap) + 1) % order.length]);
+              } else if (cur < h.peek - 50) {
+                apply(snap, false);
+                this.setInspectorCollapsed(true);
+              } else {
+                apply(order.reduce((a, b) => (Math.abs(h[b] - cur) < Math.abs(h[a] - cur) ? b : a)));
+              }
+            };
+            grab.addEventListener("pointerup", end);
+            grab.addEventListener("pointercancel", end);
+            grab.addEventListener("keydown", (e) => {
+              const i = order.indexOf(snap);
+              if (e.key === "ArrowUp") { apply(order[Math.min(2, i + 1)]); e.preventDefault(); }
+              if (e.key === "ArrowDown") { apply(order[Math.max(0, i - 1)]); e.preventDefault(); }
+            });
+            window.addEventListener("resize", () => apply(snap, false));
+          })();
           document.getElementById("btn-mobile-close-inspector")?.addEventListener("click", () => {
             this.setInspectorCollapsed(true);
           });
