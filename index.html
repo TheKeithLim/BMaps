@@ -2089,18 +2089,67 @@
       overflow: hidden;
     }
 
+    .scene-tabs-wrap {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .scene-scroll-btn {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 24px;
+      padding: 0;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-secondary);
+      font-size: 10px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s, opacity 0.12s;
+    }
+    .scene-scroll-btn:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+    .scene-scroll-btn:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+
     .scene-tabs-scroll {
       display: flex;
       align-items: center;
       gap: 5px;
       overflow-x: auto;
+      overflow-y: hidden;
       flex: 1;
       min-width: 0;
       scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      /* Horizontal scroll cue glow on left/right edges when more scenes are off-screen */
+      background:
+        linear-gradient(90deg, #14171e 30%, rgba(20, 23, 30, 0)) left center,
+        linear-gradient(90deg, rgba(20, 23, 30, 0), #14171e 70%) right center,
+        radial-gradient(farthest-side at 0 50%, rgba(150, 170, 220, 0.55), rgba(0, 0, 0, 0)) left center,
+        radial-gradient(farthest-side at 100% 50%, rgba(150, 170, 220, 0.55), rgba(0, 0, 0, 0)) right center;
+      background-color: #14171e;
+      background-repeat: no-repeat;
+      background-size: 28px 100%, 28px 100%, 12px 100%, 12px 100%;
+      background-attachment: local, local, scroll, scroll;
     }
     .scene-tabs-scroll::-webkit-scrollbar { display: none; }
 
     .scene-tab {
+      flex: 0 0 auto;
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -2956,7 +3005,11 @@
 
     <!-- Phase 8: Roll20-Style Multi-Scene Tab Bar (DM-only) -->
     <nav class="scenebar dm-only" id="scenebar" aria-label="Scenes">
-      <div class="scene-tabs-scroll" id="scene-tabs-list"></div>
+      <div class="scene-tabs-wrap" id="scene-tabs-wrap">
+        <button class="scene-scroll-btn" id="btn-scene-scroll-left" type="button" title="Scroll scenes left" aria-label="Scroll scenes left" style="display:none;">◀</button>
+        <div class="scene-tabs-scroll" id="scene-tabs-list"></div>
+        <button class="scene-scroll-btn" id="btn-scene-scroll-right" type="button" title="Scroll scenes right" aria-label="Scroll scenes right" style="display:none;">▶</button>
+      </div>
       <div class="scene-actions">
         <span class="prep-banner-pill" id="prep-mode-pill" style="display:none;">Prepping (Players stay on LIVE scene)</span>
         <button class="btn btn-xs btn-green" id="btn-send-scene-live" style="display:none; flex:0 0 auto; padding:0 9px; height:24px;" title="Switch the Player TV &amp; Online Room to this scene">
@@ -12068,9 +12121,66 @@
           UI.showToast(`Loaded Campaign (${this.scenes.length} scenes)`);
         },
 
+        _sceneBarScrollInit: false,
+        _lastScrolledSceneId: null,
+
+        initSceneBarScroll() {
+          if (this._sceneBarScrollInit) return;
+          const listEl = document.getElementById("scene-tabs-list");
+          const leftBtn = document.getElementById("btn-scene-scroll-left");
+          const rightBtn = document.getElementById("btn-scene-scroll-right");
+          const barEl = document.getElementById("scenebar");
+          if (!listEl) return;
+          this._sceneBarScrollInit = true;
+
+          const scrollStep = (dir) => {
+            const step = Math.max(160, Math.round(listEl.clientWidth * 0.65));
+            listEl.scrollBy({ left: dir * step, behavior: "smooth" });
+          };
+          leftBtn?.addEventListener("click", () => scrollStep(-1));
+          rightBtn?.addEventListener("click", () => scrollStep(1));
+
+          // Translate vertical mouse wheel over the scene bar into horizontal scrolling
+          listEl.addEventListener("wheel", (e) => {
+            if (listEl.scrollWidth <= listEl.clientWidth + 1) return;
+            if (Math.abs(e.deltaY) >= Math.abs(e.deltaX) && e.deltaY !== 0) {
+              e.preventDefault();
+              listEl.scrollLeft += e.deltaY;
+              this.updateSceneBarScrollUI();
+            }
+          }, { passive: false });
+
+          listEl.addEventListener("scroll", () => this.updateSceneBarScrollUI(), { passive: true });
+
+          if (typeof ResizeObserver !== "undefined") {
+            const ro = new ResizeObserver(() => this.updateSceneBarScrollUI());
+            ro.observe(listEl);
+            if (barEl) ro.observe(barEl);
+          } else {
+            window.addEventListener("resize", () => this.updateSceneBarScrollUI());
+          }
+        },
+
+        updateSceneBarScrollUI() {
+          const listEl = document.getElementById("scene-tabs-list");
+          const leftBtn = document.getElementById("btn-scene-scroll-left");
+          const rightBtn = document.getElementById("btn-scene-scroll-right");
+          if (!listEl || !leftBtn || !rightBtn) return;
+
+          const overflowing = listEl.scrollWidth > listEl.clientWidth + 2;
+          leftBtn.style.display = overflowing ? "inline-flex" : "none";
+          rightBtn.style.display = overflowing ? "inline-flex" : "none";
+          if (overflowing) {
+            leftBtn.disabled = listEl.scrollLeft <= 1;
+            rightBtn.disabled = (listEl.scrollLeft + listEl.clientWidth) >= (listEl.scrollWidth - 2);
+          }
+        },
+
         renderSceneBar() {
           const listEl = document.getElementById("scene-tabs-list");
           if (!listEl) return;
+          this.initSceneBarScroll();
+          const prevScrollLeft = listEl.scrollLeft;
           const esc = (str) => String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
           listEl.innerHTML = this.scenes.map((sc) => {
@@ -12106,6 +12216,25 @@
               e.stopPropagation();
               this.deleteScene(btn.dataset.closeScene);
             });
+          });
+
+          // Restore scroll offset across re-renders, then keep newly active tab in view
+          listEl.scrollLeft = prevScrollLeft;
+          const activeChanged = this._lastScrolledSceneId !== this.activeSceneId;
+          this._lastScrolledSceneId = this.activeSceneId;
+          this.updateSceneBarScrollUI();
+          requestAnimationFrame(() => {
+            if (activeChanged) {
+              const activeEl = listEl.querySelector(".scene-tab.active");
+              if (activeEl) {
+                const er = activeEl.getBoundingClientRect();
+                const lr = listEl.getBoundingClientRect();
+                if (er.left < lr.left || er.right > lr.right) {
+                  activeEl.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+                }
+              }
+            }
+            this.updateSceneBarScrollUI();
           });
         }
       };
