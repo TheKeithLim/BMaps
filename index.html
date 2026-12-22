@@ -3850,6 +3850,39 @@
     (() => {
       "use strict";
 
+      // @storage-scope:start (tests/storage-scope.test.js evaluates this block)
+      /* =====================================================================
+         STORAGE SCOPE — keep /preview/ and /pr-N/ builds out of the live site's saves.
+         All builds are served from one origin (thekeithlim.github.io), so they share
+         IndexedDB, localStorage, BroadcastChannel and named windows. The live site keeps
+         the exact names it has always used (existing autosaves, monster sets and prefs are
+         found with no migration). Only a build served from a /preview/ or /pr-N/ folder
+         gets its own names, so it can never read over, write or delete live data.
+         ===================================================================== */
+      const StorageScope = (() => {
+        const scopeFromPath = (pathname) => {
+          const m = String(pathname || "").match(/\/(preview|pr-\d+)(?:\/(?:index\.html)?)?$/i);
+          return m ? m[1].toLowerCase() : "";
+        };
+        let ns = "";
+        try { ns = scopeFromPath(window.location.pathname); } catch (_) { ns = ""; }
+        return {
+          ns,
+          scopeFromPath,
+          // Live: name unchanged. Preview / PR build: name + "__preview" or "__pr-12".
+          name(base) { return ns ? `${base}__${ns}` : base; }
+        };
+      })();
+      // Every localStorage call in this app goes through this scoped wrapper (it shadows the
+      // global inside this closure). It touches window.localStorage only inside each call, so
+      // a browser that blocks storage still throws where the existing try/catch blocks expect.
+      const localStorage = {
+        getItem(key) { return window.localStorage.getItem(StorageScope.name(key)); },
+        setItem(key, value) { window.localStorage.setItem(StorageScope.name(key), value); },
+        removeItem(key) { window.localStorage.removeItem(StorageScope.name(key)); }
+      };
+      // @storage-scope:end
+
       const escapeHtml = (str) => String(str ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
@@ -11377,7 +11410,7 @@
          4D-1B. LOCAL MAPS FOLDER MANAGER (Option B — Persistent PC Folder Link)
          ===================================================================== */
       const LocalFolderManager = {
-        DB_NAME: "ArcaneTableLocalFS",
+        DB_NAME: StorageScope.name("ArcaneTableLocalFS"),
         STORE_NAME: "handles",
         KEY: "mapsFolder",
         handle: null,
@@ -12424,7 +12457,7 @@
          4D-2b. AUTOSAVE — every 2 minutes to IndexedDB (DM only), offered back on next load
          ===================================================================== */
       const AutosaveManager = {
-        DB_NAME: "arcanetable_autosave_v1",
+        DB_NAME: StorageScope.name("arcanetable_autosave_v1"),
         STORE: "autosave",
         KEY: "latest",
         INTERVAL_MS: 120000,
@@ -12931,7 +12964,7 @@
       };
 
       const SyncManager = {
-        CHANNEL_NAME: "arcanetable-vtt-sync",
+        CHANNEL_NAME: StorageScope.name("arcanetable-vtt-sync"),
         tabId: "tab_" + Math.random().toString(36).slice(2, 10),
         // Player screens pair with ONE DM tab: every DM tab in this browser shares the BroadcastChannel,
         // so without pairing a second DM tab (e.g. live + /preview) overwrites the Player TV's table.
@@ -13008,7 +13041,7 @@
 
         openPlayerWindow() {
           const baseUrl = window.location.href.split("#")[0];
-          const win = window.open(baseUrl + "#player", "ArcaneTablePlayerScreen", "width=1280,height=800");
+          const win = window.open(baseUrl + "#player", StorageScope.name("ArcaneTablePlayerScreen"), "width=1280,height=800");
           if (!win) {
             UI.showToast("Popup blocked! Please allow popups for this file to open the Player Screen.");
             return;

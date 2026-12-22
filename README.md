@@ -13,3 +13,8 @@ Once GitHub Pages is enabled on this repository, open:
 - **2D Raycasting, Shared Lighting & 3-Tier Fog of War**: Real-time line of sight, global Bright Light vs. Darkness, shared light sources + map light fixtures, grayscale Darkvision, and DM Reveal Map / Draw Fog / Reset Fog tools (brush & polygon).
 - **Multi-Scene Prep & Dual-Screen / Online Sync**: Roll20-style Multi-Scene tabs with a `LIVE` player ribbon, local **Player TV** pop-out, WebRTC **Online Rooms** (1-click Join Links for phones/tablets/laptops), and portable **JSON Session / Campaign** export & import. The DM table is **autosaved every 2 minutes** in the browser (IndexedDB) and offered back with *Restore Last Session?* on the next load.
 
+## Preview builds keep separate saves
+The live site, `/preview/` and `/pr-N/` share one browser origin. Builds served from `/preview/` or `/pr-N/` store their autosave, monster sets, chat log, preferences, Player TV sync channel and Player TV window under their own names (suffix `__preview` or `__pr-N`), so testing a preview can't overwrite the live campaign. The live site keeps its original names. To test a preview with a real campaign, use **Save Full Campaign** on live and load the file in the preview.
+
+Tests: `node --test tests/storage-scope.test.js` (no dependencies).
+
