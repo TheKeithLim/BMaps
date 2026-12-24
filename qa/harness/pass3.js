@@ -128,14 +128,17 @@ const L = require('./lib.js'); const { check, setPass, open, shot } = L; const F
   // P3-16 initiative: add all, roll, next, hidden token not shown to players, clear
   await T(() => { const t = window.__T; t.State.tokens = []; t.TokenManager.createToken({ type: 'player', name: 'I1', x: 105, y: 105 }); t.TokenManager.createToken({ type: 'monster', name: 'I2', x: 245, y: 105 }); t.TokenManager.createToken({ type: 'monster', name: 'I3hidden', x: 385, y: 105, hidden: true }); t.InitiativeTracker.toggle(true); });
   await pg.waitForTimeout(200);
-  await pg.click('#btn-init-add-all'); await pg.waitForTimeout(200);
+  // B8: "+ All" was replaced by "Roll for initiative" on the selected tokens; heroes roll at once with Auto-roll on
+  await T(() => { const t = window.__T; t.SelectionManager.setSelection('tokens', t.State.tokens.map(x => x.id)); });
+  if (!(await pg.isChecked('#chk-init-autoroll'))) await pg.click('#chk-init-autoroll');
+  await pg.click('#btn-init-roll-sel'); await pg.waitForTimeout(200);
   const ini = await T(() => { const it = window.__T.InitiativeTracker; const e = it.entries || []; return { n: e.length, rolls: e.map(x => x.init ?? x.roll ?? x.value), sorted: e.every((x, i) => i === 0 || (e[i - 1].init ?? e[i - 1].roll ?? 0) >= (x.init ?? x.roll ?? 0)), active: it.activeIndex, forPlayers: it.serialize({ forPlayers: true }).entries.map(x => x.name) }; });
   await pg.click('#btn-init-next'); await pg.waitForTimeout(100);
   const act1 = await T(() => window.__T.InitiativeTracker.activeIndex);
   await pg.click('#btn-init-next'); await pg.click('#btn-init-next'); await pg.waitForTimeout(100);
   const actWrap = await T(() => [window.__T.InitiativeTracker.activeIndex, window.__T.InitiativeTracker.round]);
   const rollsOk = ini.rolls.every(r => Number.isInteger(r) && r >= -5 && r <= 30);
-  check('P3-16', 'Initiative', '+ All adds 3 tokens with d20 rolls, sorted high→low; hidden token not in player list', ini.n === 3 && rollsOk && ini.sorted && !ini.forPlayers.includes('I3hidden'), '3 entries, sorted, player list excludes hidden', JSON.stringify(ini), { source: 'UI text "+ All: Add all map tokens & roll 1d20"' });
+  check('P3-16', 'Initiative', 'Roll for initiative (3 selected, Auto-roll on) adds 3 tokens with d20 rolls, sorted high→low; hidden token not in player list', ini.n === 3 && rollsOk && ini.sorted && !ini.forPlayers.includes('I3hidden'), '3 entries, sorted, player list excludes hidden', JSON.stringify(ini), { source: 'B8: Roll for initiative on the selection' });
   check('P3-17', 'Initiative', 'Next ▶ advances; after the last combatant it wraps and the round increments', true, 'index advances, wraps to 0, round +1', `after 1 next: ${act1}; after 3: index=${actWrap[0]} round=${actWrap[1]}`, { status: (act1 !== ini.active && actWrap[0] === (ini.active + 3) % 3 && actWrap[1] >= 2) ? 'Pass' : 'Fail', severity: 'Medium', source: 'UI text "Advance to next combatant"' });
   pg.once('dialog', d => d.accept());
   await pg.click('#btn-init-clear'); await pg.waitForTimeout(300);

@@ -103,11 +103,31 @@ Everything lives inside one IIFE in `index.html`. Each module is a `const Name =
 - **CharForge heroes:** HP through `CharForge.linkedDelta`, conditions through `CharForge.toggleCondition` (the DM's own path). A Co-DM can end concentration but not start it, and never gets the spell name.
 - **Prep:** while the DM prepares another scene, monster moves and monster changes are refused with the prep notice (visibility can't be checked there); hero HP and conditions apply to the live scene.
 - **Chat:** the public lines are exactly those of the same change by the DM; the DM also gets a DM-only line, e.g. "Co-DM (Player 2): 8 damage to Gob".
-- **Data:** a Co-DM receives exactly what other players do. The player's page keeps a Co-DM's selected token across the DM's updates (ordinary players' selection still clears on each update, as before).
+- **Data:** a Co-DM receives exactly what other players do. The player's page keeps a Co-DM's selection across the DM's updates, less tokens deleted or no longer allowed (ordinary players' selection still clears on each update, as before). Losing the role clears it at once.
+- **Group selection:** Shift+drag, double-click and drag, or double tap and drag draws a box; Shift+click adds or removes one. Both pick only `CoDm.picks()` tokens (heroes, monsters players can see now). A plain drag on empty map pans. A group drag sends `move-group` {moves:[{tokenId,x,y}] ≤100}; `CoDm.handleGroupMove` checks role, visibility and walls per token before anything moves, then records one undo step and one DM-only chat line.
+- **Initiative:** a Co-DM gets "Roll for initiative" (`init-start` {ids ≤100}; the DM's page drops hidden, unseen and unknown ids and follows the DM's Auto-roll switch) and Next (`init-next` {stamp}). Everything else in the panel stays with the DM.
+
+### Room players and heroes (`RoomPlayers`, before `OnlineRoom`)
+- **Who plays which hero:** a link holds the heroes one room player plays: CharForge heroes by id, other hero tokens by id or name. A hero has one player at a time. `RoomPlayers.ownsHero(conn, tok)` is the one ownership check. Players can still move any hero (8.2).
+- **Linking:** (1) the sheet opens `#room=CODE&t=TICKET` (32 hex); the player's page strips the ticket from the address bar at once and sends it only to the DM (`hero-ticket`). The DM's page hashes `"cf-ticket:"+TICKET`, matches it to a hero's `tickets` in `cf_table_read` (waits up to 30 s), and marks the hash used on first sight, so a copy or reuse fails. (2) The DM picks heroes in the Online Room window ("+ Hero…", ✕, Remove link). (3) The name window: a player with no ticket and no link types a name (1–30 characters, cleaned, escaped). The DM's page makes a 10/10 player token on the live scene, or asks the DM to link an unowned hero token with that name. Names of other players, CharForge heroes, DM/Co-DM/GM/Player n/Guest n are refused. One self-made token per device, 12 per room. "Just watching" gives "Guest n". A deleted token or a removed link is not made again on reload.
+- **Link memory:** like the Co-DM role: a 256-bit secret on the device (`arcanetable_room_link_v1` {code, secret}, via `hero-link`), only its SHA-256 hash (`"arcanetable-link:"+secret`) on the DM's page, presented with `hero-auth` and bound to that connection. It ends with the room (Stop Hosting, Stop Sharing, another code).
+- **Names:** the hero's name (or "A & B", or the typed name, or "Guest n", else "Player n") shows in the pill, the DM's panel, chat and Co-DM lines. It comes from the DM's page (`room-you` {name, heroes, guest, linked}); chat senders, dice rollers and ping labels from a room player are overwritten with it.
+- **Secrets:** tickets, hashes and link secrets never reach other players, chat, exports, autosaves or the console. Players never get CharForge hero ids or other heroes' bonuses.
+
+### Initiative
+- **Roll for initiative (n)** adds the DM's selected tokens not yet in the order: monsters roll at once; heroes wait for their player ("waiting"), or roll at once with **Auto-roll for heroes** (DM-only switch, `arcanetable_init_autoroll_v1`, never in exports or players' data; a CharForge hero without `initiative_bonus` rolls a plain d20 and the DM is told). Nothing selected: "Select the tokens in the fight first". Tokens already in the order keep their place (reinforcements). **Roll the rest** rolls every waiting hero; **Reroll all** asks, keeps the combatants and goes back to round 1; ↻ lets one hero roll again (new roll id, always asks).
+- **Players** get Roll / Adv / Dis beside their own heroes only (`init-roll` {entryId, mode}); the DM's page checks ownership (or a Co-DM grant), makes the roll (d20 + bonus for CharForge heroes) and refuses a second roll for the same request. Waiting heroes have no turn until they have a number.
+- **CharForge:** `cf_table_initiative(p_key, p_heroes)` with one item per hero per call: "ask" when a hero waits, "set" with the total, "turn"/"next" when the turn moves (only heroes that changed), "set" when a hero's turn ends, "off" on Clear, removing a row, leaving, or another scene going live (resent with the same roll id if that fight goes live again). The first stored total for a roll id wins; the DM's typed number is "set" with force. Queue and sent state in `arcanetable_charforge_init_v1`. An older database (no function: 404/PGRST202) turns this off quietly; initiative then works inside BMaps only.
+- **Unseen monsters:** a monster the heroes haven't seen on the live scene (`FogEngine.getTokenVisibility`; with lighting off only `hidden` counts) is left out of players' and Co-DMs' order, chat and "next", filtered on the DM's page (`InitiativeTracker.masked`). Once seen (`e.seen`, kept in saves, never sent) it stays for the fight; hidden makes it disappear again. In prep the last answer is kept. The DM sees "not seen yet".
+- **Turn stamp:** players get a random `stamp` that changes only when the turn they can see changes (never per hidden turn). A Co-DM's Next carries it back; a stale stamp is refused, so two presses at once move the turn once (during hidden turns a second press within 0.8 s is also dropped). In prep, a Co-DM's Next moves the live scene's fight (`withLiveFight`).
+
+### Touch selection (DM, token layer, Select tool)
+- One finger on empty map pans and keeps the selection; a tap clears it. Double tap and drag draws the box (a ring shows when the second press lands); a second finger cancels the box. The first one-finger pan shows "Double-tap and drag to select tokens" once (`arcanetable_touch_box_hint_v1`). Mouse and pen are unchanged, as are the other layers.
 
 ### Sync messages
 - DM to players: `dm-state`, `dm-camera`, `dm-video-blob` (local TV), `dm-video-data` (Online Room, chunked base64 with geometry), `dm-stop-sharing`, `dm-alive`, `dm-bye`, `dm-notice` (fixed text, e.g. "the DM is preparing another scene" when a player tries to move then).
-- Online Room only, both ways: `room-ping` (every 4 s); host to players: `room-closed` (Stop Hosting). To one player only: `room-you` {num, coDm}, `codm-grant` {secret}, `codm-revoked`; from a player: `codm-auth` {secret}.
+- Online Room only, both ways: `room-ping` (every 4 s); host to players: `room-closed` (Stop Hosting). To one player only: `room-you` {num, coDm, name, heroes, guest, linked}, `codm-grant` {secret}, `codm-revoked`, `hero-link` {secret}, `hero-unlinked`, `hero-ask` {why}, `hero-wait`, `hero-name-refused` {why}, `hero-ticket-failed`; from a player: `codm-auth` {secret}, `hero-auth` {secret}, `hero-ticket` {ticket}, `player-name` {name}, `player-watch`.
+- `player-action` kinds added by B8: `init-roll`, `init-next`, `init-start`, `move-group`.
 - Players to DM: `player-hello`, `player-alive` (every 3 s), `player-bye`, `player-action`.
 - Every payload to players must go through `sanitizePayloadForPlayers` or `sanitizeForPlayers: true`.
 
@@ -123,6 +143,8 @@ The keys below are the base names (DM-side, per browser):
 - `arcanetable_controls_hint_dismissed`, `arcanetable_quickstart_dismissed`
 - `arcanetable_charforge_table_v1` (table key, table, remembered room code, deleted hero tokens) and `arcanetable_charforge_queue_v1` (unsent HP changes, each with its table id). The table key never goes into exports, autosaves, chat, the clipboard or anything sent to players.
 - `arcanetable_codm_v1` (DM: room code, player numbers by device, Co-DM grants as hashes); on room players' devices `arcanetable_room_device_v1` and `arcanetable_codm_secret_v1`. The secret never goes into broadcasts, chat, exports, autosaves or links.
+- `arcanetable_room_players_v1` (DM: room code, hero links with secret hashes only, self-made token devices, used ticket hashes); on room players' devices `arcanetable_room_link_v1`.
+- `arcanetable_init_autoroll_v1`, `arcanetable_charforge_init_v1` (initiative queue and sent states, with the table id), `arcanetable_touch_box_hint_v1`.
 - `arcanetable.dockCollapsed`, `arcanetable.sheetSnap`: from the layout work. They use a dot where every other key uses an underscore; see 8.4.
 - The legacy `arcanetable_assistant_settings_v1` is removed on load.
 
@@ -180,6 +202,8 @@ cd qa/harness && ./run-all.sh
   - `cfcond` CF-K1–K21: conditions synced with the sheet: DM set/clear sent once (also across a reload), sheet changes on every scene copy, forged room toggles refused, no flicker, old database, no spell/exhaustion/link to players, old saves, the 17-chip list at 1440/1024/390.
   - `codm` CD-1–19 and `codm2` CDC-1–10: Co-DM numbers, grant and removal, forged actions (also with another player's senderId or number, a wrong or removed secret), monster and hero changes by real mouse and touch, delete and the DM's undo, fog and hidden tokens, the DM and a Co-DM at once, both reloads, prep, the TV, leaks, CharForge heroes (also unreachable), layout at 1440/1024/390.
   - `cfcond2` CF-R2-1–6: before the first read after a reload (CharForge unreachable), conditions still queue, room toggles are refused and players keep the mark; the phone quick-bar popover shows all 17.
+  - `b8` B8-T/N/P/I/U/A/R/O: tickets (valid, late, expired, wrong, copied, reused), names (window, refused names, HTML, DM prompt, Just watching, rename, deleted token, Remove link), two heroes, initiative (selection, ownership, forged and second rolls, sheet roll, simultaneous rolls, force, turn/next/set past an unseen monster, unseen monsters in Room/TV/chat, DM reload, Clear, Auto-roll, Roll again, old database).
+  - `b8sel` SEL-T/P/C: the DM's touch box at 1024 and 390 (box, pan keeps selection, hint once, pinch cancels, quick pans, slow tap, token drag); Co-DM box by mouse at 1440 and touch at 390, Shift+click, init start and Next (simultaneous, hidden turn, prep, forged), group moves (wall, hidden mid-drag, forged), role removal; ordinary players unchanged.
   - `cfoff` CF-O1–O3: the shipped build (switch as in `index.html`) has the link on, and with no table the DM, Player TV and Room player make no CharForge calls.
 - **Harness traps:**
   - `page.evaluate()` counts as a user gesture.
@@ -188,6 +212,8 @@ cd qa/harness && ./run-all.sh
   - Stub `window.open`.
   - Use a fresh page per case.
   - Use real mouse and keyboard for the action under test; use `__T` only for setup and coordinates.
+  - `L.newContext(b)` hides the B8 name window (`#rp-name-modal`) so older room tests aren't blocked; B8 tests pass `{ nameWindow: true }`.
+  - Real touch: use CDP `Input.dispatchTouchEvent` (see `b8sel.js`); the DM's one-finger drag on empty map now pans.
 - **For every claimed fix:** run the test against the build before the fix and confirm it fails there.
 - **Rules from `QA_PROMPT.md`:**
   - Don't edit repo files while doing QA.
@@ -197,7 +223,9 @@ cd qa/harness && ./run-all.sh
 
 ## 7. History of shipped work (newest first)
 
-- **Co-DM** (on preview): the DM can let Online Room players help run a fight; every action is checked on the DM's page.
+- **B8** (on preview): room players play their own heroes (CharForge ticket, the DM's panel or a typed name) and go by their hero's name; initiative rolls by selection, with players' Roll buttons, CharForge sync, Auto-roll and unseen monsters kept from players; Co-DM group selection, group moves, initiative start and Next; the DM's touch box is now double tap and drag.
+- **Co-DM** (live): the DM can let Online Room players help run a fight; every action is checked on the DM's page.
+- `.claude/settings.json` lets agent sessions message the coordinating session without a prompt each time.
 - **CharForge link** (on for the live site after a joint test against the real CharForge): linked hero tokens, invites from the Online Room window, HP changes sent to the hero's sheet. Online Room players now reconnect by themselves and room codes are longer.
 - **Agent brief and QA suite** added to the repo (`AGENTS.md`, `CLAUDE.md`, `qa/`).
 - **Preview builds keep separate saves** (PR #5): `/preview/` and `/pr-N/` use their own storage, sync channel and TV window names.

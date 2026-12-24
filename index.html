@@ -9406,7 +9406,7 @@
           if (layer === "tokens") {
             const s = State.grid.cellSize || 70;
             for (const tok of State.tokens) {
-              if (State.viewMode === "player" && tok.type !== "player") continue;
+              if (State.viewMode === "player" && tok.type !== "player" && !CoDm.canPick(tok)) continue;
               const half = (tok.size * s) * 0.44;
               if (tok.x + half >= minX && tok.x - half <= maxX &&
                   tok.y + half >= minY && tok.y - half <= maxY) {
@@ -9430,7 +9430,9 @@
         },
 
         applyMarquee(layer, x1, y1, x2, y2, additive = false, baseIds = []) {
-          const boxIds = this.findIdsInBox(layer, x1, y1, x2, y2);
+          let boxIds = this.findIdsInBox(layer, x1, y1, x2, y2);
+          // A Co-DM's box picks only what they may use: heroes and monsters players can see now
+          if (State.viewMode === "player" && layer === "tokens") boxIds = boxIds.filter(id => CoDm.picks(TokenManager.getById(id)));
           const merged = additive ? [...baseIds, ...boxIds] : boxIds;
           this.setSelection(layer, merged);
         },
@@ -11268,7 +11270,7 @@
           State.map.pendingVideoRotation = pendingVideoRot || 0;
           State.drawingObstacle = null;
           // A Co-DM keeps the token they picked across the DM's updates (their own hits included)
-          const coDmKeep = fromSync && CoDm.isCoDmClient() ? (SelectionManager.getIds("tokens") || []).slice(0, 1) : [];
+          const coDmKeep = fromSync && CoDm.isCoDmClient() ? (SelectionManager.getIds("tokens") || []).slice(0, 100) : [];
           SelectionManager.clear();
           if (!fromSync && typeof UndoManager !== "undefined") UndoManager.clear();
           if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
@@ -11342,8 +11344,9 @@
               };
             });
             if (coDmKeep.length) {
-              const kept = State.tokens.find(t => t.id === coDmKeep[0]);
-              if (kept && CoDm.picks(kept)) SelectionManager.setSelection("tokens", [kept.id]);
+              // A Co-DM keeps their selection, less tokens deleted or no longer allowed
+              const kept = coDmKeep.filter(id => { const t = State.tokens.find(x => x.id === id); return t && CoDm.picks(t); });
+              if (kept.length) SelectionManager.setSelection("tokens", kept);
             }
             State.tokens.forEach(t => { if (t.avatarDataUrl) TokenManager.getAvatarImage(t.avatarDataUrl); });
             if (fromSync && missingAvatarHashes.length > 0 && typeof SyncManager !== "undefined") {
@@ -13009,6 +13012,50 @@
             done();
           }
         },
+        // A Co-DM moves several tokens at once: each one is checked on its own; one undo step, one chat line
+        handleGroupMove(act, conn) {
+          const g = this.grantFor(conn);
+          if (!g || State.viewMode !== "dm") return;
+          if (!SceneManager.isViewingLiveScene()) { SyncManager.sendPrepNotice(null, conn); return; }
+          const moves = Array.isArray(act.moves) ? act.moves.slice(0, 100) : [];
+          // Decide who may move before anything moves (a hero's move must not change which monsters count as seen)
+          const ok = [];
+          const seen = new Set();
+          for (const m of moves) {
+            const tok = m && typeof m.tokenId === "string" ? TokenManager.getById(m.tokenId) : null;
+            const x = Number(m && m.x), y = Number(m && m.y);
+            if (!tok || tok.hidden || seen.has(tok.id) || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+            if (!(tok.type === "player" || this.mayMoveMonster(tok, conn))) continue;
+            seen.add(tok.id);
+            ok.push({ tok, x, y });
+          }
+          const before = [];
+          let moved = 0;
+          const s = State.grid.cellSize || 70;
+          for (const { tok, x, y } of ok) {
+            const prevCol = State.enforceWallCollision;
+            State.enforceWallCollision = true;
+            const resolved = Movement.resolvePath([{ x: tok.x, y: tok.y }, { x, y }], tok);
+            State.enforceWallCollision = prevCol;
+            const dest = resolved.finalPos || { x: tok.x, y: tok.y };
+            const cx = Math.max(s * 0.5, Math.min((State.map.width || 1680) - s * 0.5, dest.x));
+            const cy = Math.max(s * 0.5, Math.min((State.map.height || 1120) - s * 0.5, dest.y));
+            if (Math.hypot(cx - tok.x, cy - tok.y) <= 1) continue;
+            before.push({ id: tok.id, x: tok.x, y: tok.y });
+            if (resolved.validPoints && resolved.validPoints.length >= 2) FogEngine.stampCommittedPath(tok, resolved.validPoints);
+            tok.x = cx; tok.y = cy;
+            moved++;
+          }
+          if (!moved) { SyncManager.broadcastNow({ includeMap: false, includeFog: false }); return; }
+          if (typeof UndoManager !== "undefined") UndoManager.recordPositions("Co-DM group move", "tokens", before);
+          this.logBy(g, `moved ${moved} token${moved === 1 ? "" : "s"}`);
+          State.hasUnsavedChanges = true;
+          FogEngine.markDirty(true);
+          FogEngine.recompute();
+          UI.renderInspector();
+          Renderer.requestRender();
+          SyncManager.broadcastNow({ includeMap: false, includeFog: true });
+        },
         panelHtml() {
           this.ensure();
           RoomPlayers.ensure();
@@ -13092,6 +13139,8 @@
         },
         setMe(num, coDm) {
           const changed = this.me.num !== num || this.me.coDm !== coDm;
+          // Losing the role clears a Co-DM's selection at once
+          if (this.me.coDm && !coDm && State.viewMode === "player") { SelectionManager.clear("tokens"); State.multiSelect.groupDrag.active = false; State.multiSelect.marquee.active = false; }
           this.me = { num, coDm };
           document.body.classList.toggle("is-codm", this.isCoDmClient());
           if (!changed) return;
@@ -14859,6 +14908,7 @@
               return;
             }
             if (act.kind === "init-next") { InitiativeTracker.onNextRequest(act, sourcePeerConn); return; }
+            if (act.kind === "move-group") { CoDm.handleGroupMove(act, sourcePeerConn); return; }
             if (act.kind === "init-start") { InitiativeTracker.onStartRequest(act, sourcePeerConn); return; }
             // The DM is preparing another scene: players' moves can't be checked against the live one
             if (!SceneManager.isViewingLiveScene() && (act.kind === "move-token" || act.kind === "toggle-portal")) {
@@ -17152,7 +17202,7 @@
             const stamp = this.updateStamp();
             if (typeof act.stamp !== "string" || act.stamp !== stamp) return;   // stale: someone moved the turn already
             // Two hidden turns in a row keep the same stamp: a second press right after is the same press
-            if (this._visKey.endsWith(":none") && Date.now() - (this._lastAdvAt || 0) < 1500) return;
+            if (this._visKey.endsWith(":none") && Date.now() - (this._lastAdvAt || 0) < 800) return;
             this.nextTurn({ by: g });
           });
         },
@@ -19773,6 +19823,15 @@
 
           // Multi-Select Marquee Box Overlay
           if (State.multiSelect.marquee.active) {
+            const mq = State.multiSelect.marquee;
+            // A touch box shows a ring as soon as the second press lands
+            if (mq.touchBox) {
+              ctx.save();
+              ctx.strokeStyle = "rgba(95, 168, 154, 0.95)";
+              ctx.lineWidth = 2 / State.camera.zoom;
+              ctx.beginPath(); ctx.arc(mq.startX, mq.startY, 16 / State.camera.zoom, 0, Math.PI * 2); ctx.stroke();
+              ctx.restore();
+            }
             this.drawMarqueeBox();
           }
 
@@ -22553,6 +22612,7 @@
             State.touch.panPointerId = null;
           }
           State.touch.tapCandidate = null;
+          State.touch.dmPan = null;
           if (typeof AoEManager !== "undefined" && AoEManager.draft) {
             AoEManager.draft = null;
             AoEManager._dragOrigin = null;
@@ -23365,12 +23425,14 @@
               if (!isDM && !CoDm.picks(hit)) {
                 return;
               }
-              if (isDM && e.shiftKey) {
+              const coDmGroup = !isDM && CoDm.isCoDmClient();
+              if ((isDM || coDmGroup) && e.shiftKey) {
                 SelectionManager.toggleId("tokens", hit.id);
+                InitiativeTracker.updateRollLabel();
                 e.preventDefault();
                 return;
               }
-              if (isDM && SelectionManager.isSelected("tokens", hit.id) && SelectionManager.count("tokens") > 1) {
+              if ((isDM || coDmGroup) && SelectionManager.isSelected("tokens", hit.id) && SelectionManager.count("tokens") > 1) {
                 SelectionManager.startGroupDrag("tokens", w.x, w.y, hit.id, true);
                 viewportEl.setPointerCapture(e.pointerId);
                 Viewport.updateCursor();
@@ -23455,10 +23517,32 @@
                 return;
               }
               State.selectedAnnotationId = null;
+              // Touch: one finger moves the map; a double tap and drag draws the selection box
+              let touchBox = false;
+              if (e.pointerType === "touch" && !e.shiftKey) {
+                const lt = UI._lastEmptyTap;
+                touchBox = Boolean(lt && Date.now() - lt.at < 350 && Math.hypot(sx - lt.sx, sy - lt.sy) < 40);
+                UI._lastEmptyTap = null;
+                if (!touchBox) {
+                  State.pointer.isPanning = true;
+                  State.touch.panPointerId = e.pointerId;
+                  State.touch.dmPan = { sx, sy, moved: false };
+                  State.pointer.panStartScreenX = sx;
+                  State.pointer.panStartScreenY = sy;
+                  State.pointer.panStartCamX = State.camera.x;
+                  State.pointer.panStartCamY = State.camera.y;
+                  viewportEl.setPointerCapture(e.pointerId);
+                  Viewport.updateCursor();
+                  e.preventDefault();
+                  return;
+                }
+              }
               // Drag marquee box on empty map space to multi-select tokens
               const baseIds = e.shiftKey ? [...SelectionManager.getIds("tokens")] : [];
-              if (!e.shiftKey) SelectionManager.clear("tokens");
+              // A touch box keeps the selection until it's lifted (a second finger cancels it without a change)
+              if (!e.shiftKey && !touchBox) SelectionManager.clear("tokens");
               const mq = State.multiSelect.marquee;
+              mq.touchBox = touchBox;
               mq.active = true;
               mq.layer = "tokens";
               mq.startX = w.x;
@@ -23472,9 +23556,29 @@
               UI.renderInspector();
               Renderer.requestRender();
               e.preventDefault();
+            } else if (CoDm.isCoDmClient() && (e.shiftKey || (() => {
+              // A Co-DM draws a box with Shift+drag, or a double click / double tap and drag; a plain drag still pans
+              const lt = UI._lastEmptyTap;
+              const dbl = lt && Date.now() - lt.at < 350 && Math.hypot(sx - lt.sx, sy - lt.sy) < 40;
+              if (dbl) UI._lastEmptyTap = null;
+              return Boolean(dbl);
+            })())) {
+              const mq = State.multiSelect.marquee;
+              const baseIds = e.shiftKey ? [...SelectionManager.getIds("tokens")] : [];
+              mq.active = true;
+              mq.layer = "tokens";
+              mq.startX = w.x; mq.startY = w.y; mq.curX = w.x; mq.curY = w.y;
+              mq.additive = e.shiftKey;
+              mq.baseIds = baseIds;
+              mq.touchBox = !e.shiftKey;
+              viewportEl.setPointerCapture(e.pointerId);
+              Viewport.updateCursor();
+              Renderer.requestRender();
+              e.preventDefault();
             } else {
               // Player View: dragging empty space smoothly pans the map (great for phones, tablets & laptops!)
-              if (State.selectedTokenId !== null) {
+              if (CoDm.isCoDmClient()) State.touch.dmPan = { sx, sy, moved: false, keep: true };
+              if (State.selectedTokenId !== null && !CoDm.isCoDmClient()) {
                 SelectionManager.clear("tokens");
                 Renderer.requestRender();
               }
@@ -23799,6 +23903,25 @@
             State.touch.panPointerId = null;
             try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
             Viewport.updateCursor();
+            // The DM's one-finger touch on empty map: a tap clears the selection (and may start a double tap); a drag moved the map
+            const dp = State.touch.dmPan;
+            State.touch.dmPan = null;
+            if (dp && !cancelled) {
+              const vr = viewportEl.getBoundingClientRect();
+              const ux = e.clientX - vr.left, uy = e.clientY - vr.top;
+              const moved = Math.hypot(ux - dp.sx, uy - dp.sy) > 8;
+              if (!moved) {
+                UI._lastEmptyTap = { at: Date.now(), sx: ux, sy: uy };
+                if (SelectionManager.count("tokens") > 0) { SelectionManager.clear("tokens"); UI.renderInspector(); Renderer.requestRender(); }
+              } else if (!dp.keep && e.pointerType === "touch") {
+                let shown = false;
+                try { shown = localStorage.getItem("arcanetable_touch_box_hint_v1") === "1"; } catch (_) {}
+                if (!shown) {
+                  try { localStorage.setItem("arcanetable_touch_box_hint_v1", "1"); } catch (_) {}
+                  UI.showToast("Double-tap and drag to select tokens");
+                }
+              }
+            }
           }
 
           if (State.alignTool.isDragging) {
@@ -24041,6 +24164,11 @@
             }
             try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
             Viewport.updateCursor();
+            if (!cancelled && didMove && State.viewMode === "player" && layer === "tokens" && CoDm.isCoDmClient()) {
+              // A Co-DM's group move: the DM's page checks each token (role, visibility, walls)
+              const moves = beforeSnaps.map(sn => { const t = TokenManager.getById(sn.id); return t ? { tokenId: t.id, x: t.x, y: t.y } : null; }).filter(Boolean).slice(0, 100);
+              SyncManager.sendPlayerAction({ kind: "move-group", moves });
+            }
             if (!cancelled && didMove) {
               if (State.viewMode === "dm" && typeof UndoManager !== "undefined") {
                 UndoManager.recordPositions(undoLabel, layer, beforeSnaps);
