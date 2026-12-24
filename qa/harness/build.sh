@@ -10,7 +10,7 @@ s = open(sys.argv[1]).read()
 hook = ("      window.__T = { State, Coords, SampleDungeon, MapManager, Geometry, ObstacleManager, RulerMath, Movement, "
         "TokenManager, LightManager, EffectsManager, PropManager, DrawManager, SelectionManager, FogEngine, SessionManager, "
         "LocalFolderManager, SceneManager, OnlineRoom, SyncManager, UndoManager, AoEManager, InitiativeTracker, TableChat, "
-        "UVTTImporter, FoundryImporter, Viewport, Renderer, UI, MonsterSetManager, DiceRoller, AvatarStore, Bestiary5e, AutosaveManager, CharForge };")
+        "UVTTImporter, FoundryImporter, Viewport, Renderer, UI, MonsterSetManager, DiceRoller, AvatarStore, Bestiary5e, AutosaveManager, CharForge, CoDm: typeof CoDm !== \"undefined\" ? CoDm : null };")
 anchor = "\n      init();\n    })();"
 assert s.count(anchor) == 1, "init() anchor not found exactly once: update build.sh"
 out = s.replace(anchor, "\n" + hook + anchor)

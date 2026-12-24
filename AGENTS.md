@@ -75,6 +75,7 @@ Everything lives inside one IIFE in `index.html`. Each module is a `const Name =
 | `Viewport`, `Renderer` | 16631 / 16710 | Canvas render loop, `drawMapProps` (clipped per pixel to the vision masks in player POV), video loop |
 | `TapPath` | 19432 | Touch tap-to-move |
 | `UI` | 21771 | Every DOM panel, inspector, toolbar wiring and keyboard shortcut |
+| `CoDm` | before `OnlineRoom` | Co-DM roles (see "Co-DM" below): player numbers, grants, the DM-side checks of every Co-DM action, the player-side quick bar controls |
 | `CharForge` | ~14100 | The CharForge link (see "CharForge link" below): linked hero tokens, the `cf_table_*` calls, the queue of unsent HP changes, the invite panel in the Online Room window, placing joined heroes |
 
 ### Views and routes
@@ -93,9 +94,20 @@ Everything lives inside one IIFE in `index.html`. Each module is a `const Name =
 - **Joining:** a hero who joins gets one token on the LIVE scene near the middle of its view, away from walls, even while the DM preps another scene, and only after a scene switch finishes. A token the DM deleted is not placed again until "Place token". A hero who leaves keeps an ordinary token. Guests by link get no token.
 - **Room code:** remembered per table; `cf_table_room` after hosting; `cf_table_close_room` on Stop Hosting and Stop Sharing only, never on tab close.
 
+### Co-DM
+- The DM can make an Online Room player a **Co-DM** from the Online Room window ("Players in the room": Make Co-DM / Remove Co-DM). More than one is allowed; the Player TV never is one. Both changes are announced in chat.
+- **Numbers:** each room player gets "Player n" (their own status pill shows it first, and the DM's panel lists it). It follows a random device id (`arcanetable_room_device_v1`, sent in `player-hello` as `device`) and gives no rights.
+- **The role:** granting sends that one connection a 256-bit secret (`codm-grant`, from `crypto.getRandomValues`). The device keeps it (`arcanetable_codm_secret_v1`, with the room code) and presents it on every new connection (`codm-auth`). The DM's page stores only its SHA-256 hash (`arcanetable_codm_v1`, with the room code, numbers and grants) and binds the role to that connection. Nothing else (senderId, number, device id, a flag the page sets) gives the role. Removing it drops the grant at once, also on an open connection.
+- **Ends** on Remove Co-DM, Stop Hosting, Stop Sharing, or hosting under another code. It survives the Co-DM's reload or lost connection and the DM's reload into the same code (the Host window offers that code again while Co-DMs are waiting for it).
+- **What a Co-DM can do** (`player-action` kinds `codm-hp` {amount 1–999, dir damage|heal}, `codm-status` {status, on}, `codm-delete`, plus `move-token` for monsters): damage, heal, change conditions and move heroes; the same plus delete for monsters the party can see right now (`FogEngine.getTokenVisibility` on the live scene). Never hidden tokens, hero deletion, hide, walls, fog, scenes or roles. Deltas, not values, so the DM's and a Co-DM's changes both count. Delete uses `TokenManager.deleteToken` (undo works; the initiative entry stays, as with the DM's own delete).
+- **CharForge heroes:** HP through `CharForge.linkedDelta`, conditions through `CharForge.toggleCondition` (the DM's own path). A Co-DM can end concentration but not start it, and never gets the spell name.
+- **Prep:** while the DM prepares another scene, monster moves and monster changes are refused with the prep notice (visibility can't be checked there); hero HP and conditions apply to the live scene.
+- **Chat:** the public lines are exactly those of the same change by the DM; the DM also gets a DM-only line, e.g. "Co-DM (Player 2): 8 damage to Gob".
+- **Data:** a Co-DM receives exactly what other players do. The player's page keeps a Co-DM's selected token across the DM's updates (ordinary players' selection still clears on each update, as before).
+
 ### Sync messages
 - DM to players: `dm-state`, `dm-camera`, `dm-video-blob` (local TV), `dm-video-data` (Online Room, chunked base64 with geometry), `dm-stop-sharing`, `dm-alive`, `dm-bye`, `dm-notice` (fixed text, e.g. "the DM is preparing another scene" when a player tries to move then).
-- Online Room only, both ways: `room-ping` (every 4 s); host to players: `room-closed` (Stop Hosting).
+- Online Room only, both ways: `room-ping` (every 4 s); host to players: `room-closed` (Stop Hosting). To one player only: `room-you` {num, coDm}, `codm-grant` {secret}, `codm-revoked`; from a player: `codm-auth` {secret}.
 - Players to DM: `player-hello`, `player-alive` (every 3 s), `player-bye`, `player-action`.
 - Every payload to players must go through `sanitizePayloadForPlayers` or `sanitizeForPlayers: true`.
 
@@ -110,6 +122,7 @@ The keys below are the base names (DM-side, per browser):
 - `arcanetable_monster_sets_v1`
 - `arcanetable_controls_hint_dismissed`, `arcanetable_quickstart_dismissed`
 - `arcanetable_charforge_table_v1` (table key, table, remembered room code, deleted hero tokens) and `arcanetable_charforge_queue_v1` (unsent HP changes, each with its table id). The table key never goes into exports, autosaves, chat, the clipboard or anything sent to players.
+- `arcanetable_codm_v1` (DM: room code, player numbers by device, Co-DM grants as hashes); on room players' devices `arcanetable_room_device_v1` and `arcanetable_codm_secret_v1`. The secret never goes into broadcasts, chat, exports, autosaves or links.
 - `arcanetable.dockCollapsed`, `arcanetable.sheetSnap`: from the layout work. They use a dot where every other key uses an underscore; see 8.4.
 - The legacy `arcanetable_assistant_settings_v1` is removed on load.
 
@@ -165,6 +178,7 @@ cd qa/harness && ./run-all.sh
   - `cfdead` CF-D1–D3: after CharForge deletes the table, linked tokens are ordinary straight away.
   - `cfjoint` CF-J1–J8: darkvision filled in once from a later read (also after a reload, also 0), quick bar ⧗ clears, panel success messages not red.
   - `cfcond` CF-K1–K21: conditions synced with the sheet: DM set/clear sent once (also across a reload), sheet changes on every scene copy, forged room toggles refused, no flicker, old database, no spell/exhaustion/link to players, old saves, the 17-chip list at 1440/1024/390.
+  - `codm` CD-1–19 and `codm2` CDC-1–10: Co-DM numbers, grant and removal, forged actions (also with another player's senderId or number, a wrong or removed secret), monster and hero changes by real mouse and touch, delete and the DM's undo, fog and hidden tokens, the DM and a Co-DM at once, both reloads, prep, the TV, leaks, CharForge heroes (also unreachable), layout at 1440/1024/390.
   - `cfcond2` CF-R2-1–6: before the first read after a reload (CharForge unreachable), conditions still queue, room toggles are refused and players keep the mark; the phone quick-bar popover shows all 17.
   - `cfoff` CF-O1–O3: the shipped build (switch as in `index.html`) has the link on, and with no table the DM, Player TV and Room player make no CharForge calls.
 - **Harness traps:**
@@ -183,6 +197,7 @@ cd qa/harness && ./run-all.sh
 
 ## 7. History of shipped work (newest first)
 
+- **Co-DM** (on preview): the DM can let Online Room players help run a fight; every action is checked on the DM's page.
 - **CharForge link** (on for the live site after a joint test against the real CharForge): linked hero tokens, invites from the Online Room window, HP changes sent to the hero's sheet. Online Room players now reconnect by themselves and room codes are longer.
 - **Agent brief and QA suite** added to the repo (`AGENTS.md`, `CLAUDE.md`, `qa/`).
 - **Preview builds keep separate saves** (PR #5): `/preview/` and `/pr-N/` use their own storage, sync channel and TV window names.

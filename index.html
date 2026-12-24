@@ -671,6 +671,35 @@
     .qbar-hp.mid { color: #f7ca78; }
     .qbar-hp.low { color: #f28b8b; }
 
+    /* Co-DM controls on a room player's quick bar (shown only once the DM made them a Co-DM) */
+    .codm-only { display: none !important; }
+    body.is-codm .codm-only { display: inline-flex !important; }
+    body.is-codm .token-quick-bar.codm-hero .codm-monster-only { display: none !important; }
+    .qbar-amt {
+      width: 54px;
+      height: 24px;
+      padding: 0 5px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: rgba(8, 11, 16, 0.85);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .qbar-codm-del { margin-left: 14px; }
+    body.is-codm .qbar-break { display: none !important; }
+    @media (pointer: coarse) {
+      .qbar-amt { height: 36px; width: 62px; font-size: 16px; }
+      /* Touch: Delete on its own row, well clear of Damage and Heal */
+      body.is-codm .qbar-break { display: block !important; flex-basis: 100%; height: 14px; }
+      .qbar-codm-del { margin-left: 0; }
+    }
+    .codm-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+    .codm-row:first-of-type { border-top: 0; }
+    .codm-row .codm-name { flex: 1 1 auto; font-weight: 600; }
+    .codm-pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(95, 168, 154, 0.2); color: var(--accent); border: 1px solid rgba(95, 168, 154, 0.5); }
+    .codm-off { color: var(--text-secondary); font-size: 12px; }
+
     .qbar-sep {
       width: 1px;
       height: 16px;
@@ -3493,6 +3522,10 @@
       <div class="token-quick-bar" id="token-quick-bar" role="toolbar" aria-label="Selected Token Quick Actions">
         <span class="qbar-name" id="qbar-name">Token</span>
         <span class="qbar-hp dm-only" id="qbar-hp">20/20</span>
+        <span class="qbar-hp codm-only" id="qbar-codm-hp"></span>
+        <input class="qbar-amt codm-only" id="qbar-codm-amt" type="number" inputmode="numeric" min="1" max="999" step="1" placeholder="Amt" aria-label="Amount of damage or healing" />
+        <button class="btn qbar-btn codm-only" id="qbar-codm-dmg" title="Deal this much damage">Damage</button>
+        <button class="btn qbar-btn codm-only" id="qbar-codm-heal" title="Heal this much">Heal</button>
         <div class="qbar-sep dm-only"></div>
         <button class="btn qbar-btn dm-only" data-qbar-hp="-5" title="Deal 5 damage">-5</button>
         <button class="btn qbar-btn dm-only" data-qbar-hp="-1" title="Deal 1 damage">-1</button>
@@ -3503,6 +3536,8 @@
         <button class="btn qbar-btn dm-only" id="qbar-toggle-hidden" title="Hide or Unhide token for players" aria-label="Toggle hidden for players">Hide</button>
         <button class="btn qbar-btn dm-only" id="qbar-add-init" title="Add to Initiative / Open Tracker" aria-label="Add to Initiative">Init</button>
         <button class="btn qbar-btn btn-danger dm-only" id="qbar-delete" title="Delete token (Del)" aria-label="Delete selected token">✕</button>
+        <span class="qbar-break codm-only codm-monster-only" aria-hidden="true"></span>
+        <button class="btn qbar-btn btn-danger codm-only codm-monster-only qbar-codm-del" id="qbar-codm-del" title="Delete this monster (asks first; the DM can undo it)">Delete</button>
       </div>
 
       <!-- Collapsible Shared Dice Roller Panel (DM & Players) -->
@@ -11188,6 +11223,8 @@
           State.map.foundryPendingMedia = pendingVideoName || null;
           State.map.pendingVideoRotation = pendingVideoRot || 0;
           State.drawingObstacle = null;
+          // A Co-DM keeps the token they picked across the DM's updates (their own hits included)
+          const coDmKeep = fromSync && CoDm.isCoDmClient() ? (SelectionManager.getIds("tokens") || []).slice(0, 1) : [];
           SelectionManager.clear();
           if (!fromSync && typeof UndoManager !== "undefined") UndoManager.clear();
           if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
@@ -11260,6 +11297,10 @@
                 ...heroFields(t)
               };
             });
+            if (coDmKeep.length) {
+              const kept = State.tokens.find(t => t.id === coDmKeep[0]);
+              if (kept && CoDm.picks(kept)) SelectionManager.setSelection("tokens", [kept.id]);
+            }
             State.tokens.forEach(t => { if (t.avatarDataUrl) TokenManager.getAvatarImage(t.avatarDataUrl); });
             if (fromSync && missingAvatarHashes.length > 0 && typeof SyncManager !== "undefined") {
               SyncManager.postEnvelope({ type: "request-avatars", hashes: missingAvatarHashes });
@@ -12678,6 +12719,354 @@
       /* =====================================================================
          4D-3. PHASE 8 — ONLINE ROOMS (WebRTC / PeerJS — GitHub Pages Ready!)
          ===================================================================== */
+      /* =====================================================================
+         Co-DM: the DM lets an Online Room player help run a fight.
+         The DM's page checks every action; the player's page is never trusted.
+         ===================================================================== */
+      const CoDm = {
+        KEY: "arcanetable_codm_v1",            // DM: room code, player numbers, grants (hashes only)
+        SECRET_KEY: "arcanetable_codm_secret_v1", // Player: the secret the DM gave this device
+        DEVICE_KEY: "arcanetable_room_device_v1", // Player: a random id so the number survives a reload
+        MAX_DEVICES: 200,
+        _loaded: false,
+        code: "",
+        next: 1,
+        devices: {},
+        grants: [],   // [{ id, num, hash }]
+        me: { num: 0, coDm: false },  // Player side: what the DM said about this device
+
+        randomHex(bytes) {
+          const a = new Uint8Array(bytes);
+          crypto.getRandomValues(a);
+          return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
+        },
+        async hash(secret) {
+          if (window.crypto && crypto.subtle && window.TextEncoder) {
+            const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("arcanetable-codm:" + secret));
+            return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+          }
+          return "raw:" + secret;
+        },
+        cleanDevice(d) { return typeof d === "string" && /^[0-9a-f]{32}$/.test(d) ? d : ""; },
+
+        // ---- DM side ----
+        ensure() {
+          if (this._loaded) return;
+          this._loaded = true;
+          try {
+            const r = JSON.parse(localStorage.getItem(this.KEY) || "null");
+            if (r && typeof r === "object" && typeof r.code === "string") {
+              this.code = r.code;
+              this.next = Number.isInteger(r.next) && r.next > 0 ? r.next : 1;
+              this.devices = {};
+              if (r.devices && typeof r.devices === "object") {
+                for (const [k, v] of Object.entries(r.devices)) if (this.cleanDevice(k) && Number.isInteger(v) && v > 0) this.devices[k] = v;
+              }
+              this.grants = Array.isArray(r.grants) ? r.grants.filter(g => g && typeof g.id === "string" && typeof g.hash === "string" && Number.isInteger(g.num) && g.num > 0) : [];
+            }
+          } catch (_) {}
+        },
+        save() {
+          try { localStorage.setItem(this.KEY, JSON.stringify({ code: this.code, next: this.next, devices: this.devices, grants: this.grants })); } catch (_) {}
+        },
+        reset(code) {
+          this.ensure();
+          this.code = code || "";
+          this.next = 1;
+          this.devices = {};
+          this.grants = [];
+          this.save();
+        },
+        // The room opened under this code: another code is another room (numbers and Co-DMs start again)
+        onHosted(code) {
+          this.ensure();
+          if (this.code !== code) this.reset(code);
+          OnlineRoom.connections.forEach(c => { c.__codm = null; });
+        },
+        // Stop Hosting / Stop Sharing: every Co-DM role ends
+        endRoom() {
+          this.ensure();
+          if (this.code || this.grants.length) this.reset("");
+        },
+        // After a DM reload: offer the same code again while Co-DMs are waiting for it
+        suggestCode() {
+          this.ensure();
+          return this.grants.length > 0 ? this.code : "";
+        },
+        sendTo(conn, msg) {
+          try { if (conn && conn.open) conn.send({ __raw: JSON.stringify(msg) }); } catch (_) {}
+        },
+        tell(conn) {
+          this.sendTo(conn, { type: "room-you", num: conn.__num || 0, coDm: Boolean(this.grantFor(conn)) });
+        },
+        // A player's device said hello: give it its number (the same one as before on this device)
+        noteHello(conn, device) {
+          if (OnlineRoom.role !== "host" || !conn) return;
+          this.ensure();
+          const dev = this.cleanDevice(device);
+          if (conn.__num && conn.__device === dev) { this.tell(conn); return; }
+          let num = dev && this.devices[dev] ? this.devices[dev] : 0;
+          if (!num) {
+            num = this.next++;
+            if (dev) {
+              this.devices[dev] = num;
+              const keys = Object.keys(this.devices);
+              if (keys.length > this.MAX_DEVICES) delete this.devices[keys[0]];
+            }
+            this.save();
+          }
+          // The same device again (a reload): the same number. A stale connection keeps it until it times out.
+          conn.__device = dev;
+          conn.__num = num;
+          conn.__key = conn.__key || this.randomHex(6);
+          this.tell(conn);
+          SyncManager.updateSyncUI();
+          OnlineRoom.renderModal();
+        },
+        grantFor(conn) {
+          if (OnlineRoom.role !== "host" || !conn || !conn.__codm || !OnlineRoom.connections.includes(conn)) return null;
+          return this.grants.find(g => g.id === conn.__codm) || null;
+        },
+        label(g) { return `Co-DM (Player ${g.num})`; },
+        async grant(conn) {
+          if (OnlineRoom.role !== "host" || !conn || !conn.__num || !OnlineRoom.connections.includes(conn) || this.grantFor(conn)) return;
+          this.ensure();
+          const secret = this.randomHex(32);
+          const g = { id: "g_" + this.randomHex(8), num: conn.__num, hash: await this.hash(secret) };
+          if (!OnlineRoom.connections.includes(conn) || OnlineRoom.role !== "host") return;
+          // One role per number
+          const old = this.grants.filter(x => x.num === g.num).map(x => x.id);
+          this.grants = this.grants.filter(x => x.num !== g.num);
+          OnlineRoom.connections.forEach(c => { if (old.includes(c.__codm)) c.__codm = null; });
+          this.grants.push(g);
+          this.save();
+          conn.__codm = g.id;
+          // Only this connection ever gets the secret
+          this.sendTo(conn, { type: "codm-grant", secret, num: g.num });
+          this.tell(conn);
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`Player ${g.num} is now a Co-DM`, { category: "presence" });
+          OnlineRoom.renderModal();
+        },
+        revoke(gid) {
+          this.ensure();
+          const g = this.grants.find(x => x.id === gid);
+          if (!g) return;
+          this.grants = this.grants.filter(x => x.id !== gid);
+          this.save();
+          for (const c of OnlineRoom.connections) {
+            if (c.__codm === gid) { c.__codm = null; this.sendTo(c, { type: "codm-revoked" }); this.tell(c); }
+          }
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`Player ${g.num} is no longer a Co-DM`, { category: "presence" });
+          OnlineRoom.renderModal();
+        },
+        // A device shows the secret it was given (after a reload or a lost connection)
+        async auth(conn, secret) {
+          if (OnlineRoom.role !== "host" || !conn) return;
+          this.ensure();
+          const no = () => { if (conn.__codm) conn.__codm = null; this.sendTo(conn, { type: "codm-revoked" }); this.tell(conn); };
+          if (typeof secret !== "string" || !/^[0-9a-f]{64}$/.test(secret)) { no(); return; }
+          const h = await this.hash(secret);
+          const g = this.grants.find(x => x.hash === h);
+          if (!g || !OnlineRoom.connections.includes(conn)) { no(); return; }
+          for (const c of OnlineRoom.connections) if (c !== conn && c.__codm === g.id) c.__codm = null;
+          conn.__codm = g.id;
+          conn.__num = g.num;
+          if (conn.__device) { this.devices[conn.__device] = g.num; this.save(); }
+          this.tell(conn);
+          OnlineRoom.renderModal();
+        },
+        notice(conn, text) { SyncManager.postEnvelope({ type: "dm-notice", text }, null, conn); },
+        // A monster the party can see right now, on the live scene the DM is viewing
+        monsterVisible(tok) {
+          if (!SceneManager.isViewingLiveScene()) return false;
+          if (State.lighting.enabled && FogEngine.dirty && State.map.image) FogEngine.recompute();
+          return FogEngine.getTokenVisibility(tok) !== "hidden";
+        },
+        mayMoveMonster(tok, conn) {
+          return Boolean(tok && tok.type === "monster" && !tok.hidden && this.grantFor(conn) && this.monsterVisible(tok));
+        },
+        logBy(g, text) {
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${this.label(g)}: ${text}`, { category: "world", secret: true });
+        },
+        // Damage, heal, conditions and delete from a Co-DM (moves go through move-token)
+        handleAction(act, conn) {
+          const g = this.grantFor(conn);
+          if (!g || State.viewMode !== "dm") return;
+          const live = SceneManager.isViewingLiveScene();
+          const liveScene = live ? null : SceneManager.getLiveScene();
+          const pool = live ? State.tokens : ((liveScene && liveScene.snapshot && liveScene.snapshot.tokens) || []);
+          const tok = typeof act.tokenId === "string" ? pool.find(t => t && t.id === act.tokenId) : null;
+          if (!tok || tok.hidden || (tok.type !== "player" && tok.type !== "monster")) return;
+          if (tok.type === "monster") {
+            // Monsters are checked against what the party sees on the live scene, so not while the DM prepares another
+            if (!live) { SyncManager.sendPrepNotice(null, conn); return; }
+            if (!this.monsterVisible(tok)) return;
+          }
+          const done = () => {
+            State.hasUnsavedChanges = true;
+            if (live) {
+              if (State.activeLayer === "tokens") UI.renderInspector();
+              if (typeof InitiativeTracker !== "undefined" && InitiativeTracker.isOpen) InitiativeTracker.render();
+              UI.updateTokenQuickBar();
+              Renderer.requestRender();
+            }
+            SyncManager.broadcastNow({ includeMap: false, includeFog: false });
+          };
+          if (act.kind === "codm-hp") {
+            const amt = act.amount;
+            if (!Number.isInteger(amt) || amt < 1 || amt > 999 || (act.dir !== "damage" && act.dir !== "heal")) return;
+            const delta = act.dir === "damage" ? -amt : amt;
+            this.logBy(g, `${act.dir === "damage" ? `${amt} damage to` : `healed ${amt} on`} ${tok.name}`);
+            // A CharForge hero: the same path as the DM's own change (queued, sent once)
+            if (CharForge.linkedDelta(tok, delta)) { done(); return; }
+            const prev = Number(tok.hp) || 0;
+            const max = Math.max(0, Number(tok.maxHp) || 0);
+            tok.hp = Math.max(0, Math.min(max, prev + delta));
+            const diff = tok.hp - prev;
+            if (diff !== 0 && typeof TableChat !== "undefined") TableChat.logHpDelta(tok, diff);
+            done();
+          } else if (act.kind === "codm-status") {
+            const st = String(act.status || "");
+            if (!TokenManager.STATUS_LIST.includes(st) || typeof act.on !== "boolean") return;
+            if (!Array.isArray(tok.statuses)) tok.statuses = [];
+            const has = tok.statuses.includes(st);
+            if (has === act.on) return;
+            if (CharForge.condSyncedTok(tok) && CharForge.isSheetCondition(st)) {
+              if (st === "Concentrating" && act.on) { this.notice(conn, `${tok.name}: concentration starts on the CharForge sheet`); return; }
+              this.logBy(g, `${tok.name} ${act.on ? "gained" : "lost"} ${st}`);
+              CharForge.toggleCondition(tok, st);
+              done();
+              return;
+            }
+            if (act.on) tok.statuses.push(st);
+            else tok.statuses.splice(tok.statuses.indexOf(st), 1);
+            this.logBy(g, `${tok.name} ${act.on ? "gained" : "lost"} ${st}`);
+            // The same line the DM's own change makes
+            if (typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name} ${act.on ? "gained" : "lost"} ${st}`, { category: "status" });
+            done();
+          } else if (act.kind === "codm-delete") {
+            if (tok.type !== "monster") return;
+            this.logBy(g, `deleted ${tok.name}`);
+            TokenManager.deleteToken(tok.id);
+            if (SelectionManager.isSelected("tokens", tok.id)) SelectionManager.clear("tokens");
+            done();
+          }
+        },
+        panelHtml() {
+          this.ensure();
+          const rows = [];
+          const live = new Set();
+          const conns = OnlineRoom.connections.filter(c => c && c.open).slice().sort((a, b) => (a.__num || 1e9) - (b.__num || 1e9));
+          for (const c of conns) {
+            if (!c.__num) { rows.push(`<div class="codm-row"><span class="codm-name">Joining…</span></div>`); continue; }
+            const g = this.grantFor(c);
+            if (g) live.add(g.id);
+            rows.push(`<div class="codm-row"><span class="codm-name">Player ${c.__num}</span>${g ? `<span class="codm-pill">Co-DM</span><button class="btn btn-xs" data-codm-remove="${g.id}">Remove Co-DM</button>` : `<button class="btn btn-xs" data-codm-make="${c.__key}">Make Co-DM</button>`}</div>`);
+          }
+          for (const g of this.grants) {
+            if (live.has(g.id)) continue;
+            rows.push(`<div class="codm-row"><span class="codm-name">Player ${g.num} <span class="codm-off">(not connected)</span></span><span class="codm-pill">Co-DM</span><button class="btn btn-xs" data-codm-remove="${g.id}">Remove Co-DM</button></div>`);
+          }
+          return `
+            <div id="codm-panel">
+              <label class="field-label">Players in the room</label>
+              ${rows.length ? rows.join("") : `<div class="codm-off">No players connected yet. Each player's screen shows their number.</div>`}
+              <div class="codm-off" style="margin-top:4px;">A Co-DM can damage, heal, change conditions and move heroes and the monsters players can see, and delete those monsters. They see only what players see.</div>
+            </div>`;
+        },
+        bindPanel(root) {
+          root.querySelectorAll("[data-codm-make]").forEach(btn => btn.addEventListener("click", () => {
+            const c = OnlineRoom.connections.find(x => x.__key === btn.dataset.codmMake);
+            if (c) this.grant(c);
+          }));
+          root.querySelectorAll("[data-codm-remove]").forEach(btn => btn.addEventListener("click", () => this.revoke(btn.dataset.codmRemove)));
+        },
+
+        // ---- Player side ----
+        deviceId() {
+          let d = "";
+          try { d = localStorage.getItem(this.DEVICE_KEY) || ""; } catch (_) {}
+          if (!this.cleanDevice(d)) {
+            d = this.randomHex(16);
+            try { localStorage.setItem(this.DEVICE_KEY, d); } catch (_) {}
+          }
+          return d;
+        },
+        storedSecret(code) {
+          try {
+            const r = JSON.parse(localStorage.getItem(this.SECRET_KEY) || "null");
+            return r && r.code === code && typeof r.secret === "string" ? r.secret : "";
+          } catch (_) { return ""; }
+        },
+        keepSecret(code, secret) { try { localStorage.setItem(this.SECRET_KEY, JSON.stringify({ code, secret })); } catch (_) {} },
+        dropSecret() { try { localStorage.removeItem(this.SECRET_KEY); } catch (_) {} },
+        onClientOpen(conn, code) {
+          const s = this.storedSecret(code);
+          if (s) this.sendTo(conn, { type: "codm-auth", secret: s });
+        },
+        // Messages from the DM about this device only
+        onClientMessage(msg) {
+          if (msg.type === "room-you") {
+            const num = Number.isInteger(msg.num) && msg.num > 0 ? msg.num : 0;
+            this.setMe(num, msg.coDm === true);
+          } else if (msg.type === "codm-grant") {
+            if (typeof msg.secret !== "string" || !/^[0-9a-f]{64}$/.test(msg.secret)) return;
+            this.keepSecret(OnlineRoom.roomCode, msg.secret);
+            UI.showToast("The DM made you a Co-DM: you can damage, heal, change conditions and move heroes and the monsters you can see.");
+          } else if (msg.type === "codm-revoked") {
+            const was = this.me.coDm || Boolean(this.storedSecret(OnlineRoom.roomCode));
+            this.dropSecret();
+            this.setMe(this.me.num, false);
+            if (was) UI.showToast("You're no longer a Co-DM.");
+          }
+        },
+        setMe(num, coDm) {
+          const changed = this.me.num !== num || this.me.coDm !== coDm;
+          this.me = { num, coDm };
+          document.body.classList.toggle("is-codm", this.isCoDmClient());
+          if (!changed) return;
+          SyncManager.updateSyncUI();
+          UI.updateTokenQuickBar();
+          Renderer.requestRender();
+        },
+        isCoDmClient() { return State.viewMode === "player" && OnlineRoom.role === "client" && OnlineRoom.status === "connected" && this.me.coDm === true; },
+        // A Co-DM's page may pick this monster (the DM's page checks again)
+        canPick(tok) {
+          return Boolean(tok && tok.type === "monster" && !tok.hidden && this.isCoDmClient() && FogEngine.getTokenVisibility(tok) !== "hidden");
+        },
+        picks(tok) { return Boolean(tok && (tok.type === "player" || this.canPick(tok))); },
+        sendHp(dir) {
+          const tok = TokenManager.getSelected();
+          if (!tok || !this.picks(tok) || !this.isCoDmClient()) return;
+          const inp = document.getElementById("qbar-codm-amt");
+          const raw = String(inp ? inp.value : "").trim();
+          const amt = /^\d{1,3}$/.test(raw) ? parseInt(raw, 10) : NaN;
+          if (!Number.isInteger(amt) || amt < 1 || amt > 999) { UI.showToast("Enter a whole number from 1 to 999"); inp?.focus(); return; }
+          SyncManager.sendPlayerAction({ kind: "codm-hp", tokenId: tok.id, amount: amt, dir });
+          if (inp) inp.value = "";
+        },
+        sendStatus(tok, st) {
+          const on = !(tok.statuses || []).includes(st);
+          if (on && st === "Concentrating" && tok.sheetConds) { UI.showToast(`${tok.name}: concentration starts on the CharForge sheet`); return false; }
+          SyncManager.sendPlayerAction({ kind: "codm-status", tokenId: tok.id, status: st, on });
+          if (!Array.isArray(tok.statuses)) tok.statuses = [];
+          if (on) tok.statuses.push(st); else tok.statuses.splice(tok.statuses.indexOf(st), 1);
+          return true;
+        },
+        askDelete() {
+          const tok = TokenManager.getSelected();
+          if (!tok || tok.type !== "monster" || !this.canPick(tok)) return;
+          const id = tok.id;
+          UI.openPromptModal({
+            title: `Delete ${tok.name}?`,
+            label: "This removes the monster for everyone. The DM can undo it.",
+            hideInput: true,
+            confirmText: "Delete",
+            onConfirm: () => { if (this.isCoDmClient()) SyncManager.sendPlayerAction({ kind: "codm-delete", tokenId: id }); }
+          });
+        }
+      };
+
       const OnlineRoom = {
         PEER_PREFIX: "arcanetable-vtt-",
         CHUNK_SIZE: 46000,
@@ -12784,7 +13173,8 @@
 
         statusLabel() {
           if (this.role !== "client") return "";
-          if (this.status === "connected") return `Online Room: ${this.roomCode}`;
+          // The player's number first: on a phone the end of this label is cut off
+          if (this.status === "connected") return `${CoDm.me.num ? `Player ${CoDm.me.num}${CoDm.isCoDmClient() ? " · Co-DM" : ""} · ` : ""}Online Room: ${this.roomCode}`;
           if (this.status === "closed") return "Room closed by the DM";
           const long = this._lostAt && Date.now() - this._lostAt > 30000;
           return long ? `Reconnecting to ${this.roomCode}… (new room? use the DM's new link)` : "Reconnecting…";
@@ -12868,8 +13258,21 @@
             try {
               const msg = JSON.parse(pkt.__raw);
               if (msg && msg.type === "room-ping") { if (conn) conn.__pinging = true; return; }
-              if (msg && msg.type === "room-closed") { if (this.role === "client" && conn === this.hostConn) this.lostConnection("closed"); return; }
+              if (msg && msg.type === "room-closed") {
+                if (this.role === "client" && conn === this.hostConn) { CoDm.dropSecret(); CoDm.setMe(0, false); this.lostConnection("closed"); }
+                return;
+              }
+              // About this device only: its number and Co-DM role
+              if (msg && (msg.type === "room-you" || msg.type === "codm-grant" || msg.type === "codm-revoked")) {
+                if (this.role === "client" && conn === this.hostConn) CoDm.onClientMessage(msg);
+                return;
+              }
+              if (msg && msg.type === "codm-auth") {
+                if (this.role === "host" && this.connections.includes(conn)) CoDm.auth(conn, msg.secret);
+                return;
+              }
               this.notePlayerId(msg, conn);
+              if (msg && msg.type === "player-hello" && this.role === "host") CoDm.noteHello(conn, msg.device);
               SyncManager.handleIncoming(msg, null, conn);
             } catch (_) {}
             return;
@@ -12932,6 +13335,7 @@
               this.renderModal();
               SyncManager.updateSyncUI();
               UI.showToast(`Online Room LIVE: ${code}`);
+              CoDm.onHosted(code);
               CharForge.onHosted(code);
             });
 
@@ -13063,7 +13467,8 @@
               conn.__seenAt = Date.now();
               this.closeModal();
               SyncManager.updateSyncUI();
-              this.sendChunked(conn, { type: "player-hello", __vttSync: true, senderId: SyncManager.tabId });
+              this.sendChunked(conn, { type: "player-hello", __vttSync: true, senderId: SyncManager.tabId, device: CoDm.deviceId() });
+              CoDm.onClientOpen(conn, code);
               UI.showToast(rejoined ? `Reconnected to Online Room: ${code}` : `Connected to Online Room: ${code}`);
             });
             conn.on("data", (data) => this.handleRawData(data, conn));
@@ -13088,6 +13493,7 @@
           // Stop Hosting: tell players the room is closed (not just lost)
           if (this.role === "host") {
             if (closeCharForge) CharForge.closeRoom();
+            if (!silent) CoDm.endRoom();
             const bye = { __raw: JSON.stringify({ type: "room-closed" }) };
             this.connections.forEach(c => { try { if (c.open) c.send(bye); } catch (_) {} });
           }
@@ -13174,6 +13580,8 @@
                   </div>
                 `}
 
+                ${CoDm.panelHtml()}
+
                 <div class="btn-row">
                   <button class="btn" id="btn-modal-resync">Force Resync All Players</button>
                   <button class="btn btn-danger" id="btn-stop-host">Stop Hosting</button>
@@ -13195,9 +13603,10 @@
                 UI.showToast("Resynced LIVE scene to all connected players");
               });
               document.getElementById("btn-stop-host").addEventListener("click", () => this.disconnect());
+              CoDm.bindPanel(bodyEl);
               CharForge.mountPanel(bodyEl);
             } else {
-              const suggested = CharForge.suggestRoomCode() || this.roomCode || this.generateCode();
+              const suggested = CharForge.suggestRoomCode() || this.roomCode || CoDm.suggestCode() || this.generateCode();
               bodyEl.innerHTML = `
                 <div>
                   Host a peer-to-peer WebRTC room directly from your browser—zero backend server needed, works on <strong>GitHub Pages</strong> free hosting!
@@ -13425,7 +13834,7 @@
             this.localPlayerSeen.clear();
             this.connectedPeerCount = 0;
             this.lastHeartbeatAt = 0;
-            if (OnlineRoom.role === "host") setTimeout(() => OnlineRoom.disconnect({ silent: true }), 400);
+            if (OnlineRoom.role === "host") { CoDm.endRoom(); setTimeout(() => OnlineRoom.disconnect({ silent: true }), 400); }
             this.updateSyncUI();
             UI.showToast("Stopped sharing — Player TV closed" + (roomCount || OnlineRoom.role === "host" ? " and Online Room ended" : ""));
           };
@@ -13809,7 +14218,11 @@
 
           if (msg.type === "player-action" && State.viewMode === "dm") {
             const act = msg.action;
-            if (!act) return;
+            if (!act || typeof act !== "object") return;
+            if (typeof act.kind === "string" && act.kind.startsWith("codm-")) {
+              CoDm.handleAction(act, sourcePeerConn);
+              return;
+            }
             // The DM is preparing another scene: players' moves can't be checked against the live one
             if (!SceneManager.isViewingLiveScene() && (act.kind === "move-token" || act.kind === "toggle-portal")) {
               this.sendPrepNotice(sourceWin, sourcePeerConn);
@@ -13820,7 +14233,8 @@
                 const tok = TokenManager.getById(act.tokenId);
                 const reqX = Number(act.x);
                 const reqY = Number(act.y);
-                if (tok && tok.type === "player" && !tok.hidden && Number.isFinite(reqX) && Number.isFinite(reqY)) {
+                if (tok && (tok.type === "player" || CoDm.mayMoveMonster(tok, sourcePeerConn)) && !tok.hidden && Number.isFinite(reqX) && Number.isFinite(reqY)) {
+                  const coDmGrant = CoDm.grantFor(sourcePeerConn);
                   const rawPts = (Array.isArray(act.path) && act.path.length >= 2)
                     ? act.path.filter(p => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))).map(p => ({ x: Number(p.x), y: Number(p.y) }))
                     : [{ x: tok.x, y: tok.y }, { x: reqX, y: reqY }];
@@ -13838,8 +14252,10 @@
                   if (resolved.validPoints && resolved.validPoints.length >= 2) {
                     FogEngine.stampCommittedPath(tok, resolved.validPoints);
                   }
+                  const movedFar = Math.hypot(clampedX - tok.x, clampedY - tok.y) > 1;
                   tok.x = clampedX;
                   tok.y = clampedY;
+                  if (coDmGrant && movedFar) CoDm.logBy(coDmGrant, `moved ${tok.name}`);
                   FogEngine.markDirty(true);
                   FogEngine.recompute();
                   UI.renderInspector();
@@ -14210,6 +14626,7 @@
           const plTxt = document.getElementById("player-sync-text");
           const isRoomClient = OnlineRoom.role === "client";
           const isOnlineClient = isRoomClient && OnlineRoom.status === "connected";
+          document.body.classList.toggle("is-codm", CoDm.isCoDmClient());
           // A room player is green only while its DM connection is open
           const isSyncedPlayer = isRoomClient ? isOnlineClient : (this.connectedPeerCount > 0 || (window.opener && !window.opener.closed));
           if (plDot) {
@@ -20740,7 +21157,7 @@
         getToken() {
           if (!State.tapPath.tokenId) return null;
           const tok = TokenManager.getById(State.tapPath.tokenId);
-          if (!tok || (State.viewMode === "player" && tok.type !== "player")) {
+          if (!tok || (State.viewMode === "player" && !CoDm.picks(tok))) {
             State.tapPath.tokenId = null;
             State.tapPath.points = [];
             return null;
@@ -20750,7 +21167,7 @@
 
         selectToken(tok, { silent = false } = {}) {
           if (!tok) return;
-          if (State.viewMode === "player" && tok.type !== "player") return;
+          if (State.viewMode === "player" && !CoDm.picks(tok)) return;
           State.tapPath.tokenId = tok.id;
           State.tapPath.points = [{ x: tok.x, y: tok.y }];
           SelectionManager.setSelection("tokens", [tok.id]);
@@ -20821,8 +21238,8 @@
           // 2. Check if player tapped a controllable token to select/switch it
           const hit = TokenManager.hitTest(w.x, w.y);
           if (hit) {
-            if (!isDM && hit.type !== "player") {
-              // Tapped a monster in Player View: ignore rather than selecting it
+            if (!isDM && !CoDm.picks(hit)) {
+              // Tapped a monster in Player View: ignore rather than selecting it (a Co-DM may pick one players can see)
               return;
             }
             if (hit.id !== State.tapPath.tokenId) {
@@ -21817,8 +22234,8 @@
 
             const hit = TokenManager.hitTest(w.x, w.y);
             if (hit) {
-              // In Player View, players can ONLY select & move Player (PC) tokens, never Monsters!
-              if (!isDM && hit.type !== "player") {
+              // In Player View, players can ONLY select & move Player (PC) tokens, never Monsters (a Co-DM: also monsters players can see)
+              if (!isDM && !CoDm.picks(hit)) {
                 return;
               }
               if (isDM && e.shiftKey) {
@@ -24184,6 +24601,16 @@
               const st = btn.dataset.qbarStatus;
               const curTok = TokenManager.getSelected();
               if (!curTok) return;
+              if (State.viewMode === "player" && !CoDm.picks(curTok)) return;
+              // A Co-DM: the DM's page makes the change (synced sheet conditions too)
+              if (CoDm.isCoDmClient()) {
+                if (CoDm.sendStatus(curTok, st)) {
+                  this.renderStatusQuickPopover(curTok);
+                  this.updateTokenQuickBar();
+                  Renderer.requestRender();
+                }
+                return;
+              }
               if (State.viewMode === "player" && curTok.type !== "player") return;
               // Players (and the DM's own Player View preview) change a sheet hero's conditions on the sheet
               if (State.viewMode === "player" && (curTok.sheetConds || CharForge.condSyncedTok(curTok)) && CharForge.isSheetCondition(st)) {
@@ -24236,7 +24663,7 @@
             && !State.multiSelect.marquee.active
             && SelectionManager.count("tokens") === 1;
           const rawTok = canShow ? TokenManager.getSelected() : null;
-          const tok = rawTok && (!isPlayer || rawTok.type === "player") ? rawTok : null;
+          const tok = rawTok && (!isPlayer || CoDm.picks(rawTok)) ? rawTok : null;
           if (!tok || Viewport.width <= 0 || Viewport.height <= 0) {
             bar.classList.remove("visible");
             pop?.classList.remove("open");
@@ -24261,6 +24688,22 @@
           const hidBtn = document.getElementById("qbar-toggle-hidden");
           const initBtn = document.getElementById("qbar-add-init");
           if (nameEl) nameEl.textContent = tok.name;
+          bar.classList.toggle("codm-hero", tok.type !== "monster");
+          const coHp = document.getElementById("qbar-codm-hp");
+          if (coHp && isPlayer) {
+            // What players see: a hero's HP; a monster's health state, never its numbers
+            if (tok.type === "monster") {
+              const pct = Number(tok.hp) || 0;
+              coHp.textContent = pct <= 0 ? "Down" : pct <= 50 ? "Bloodied" : "Healthy";
+              coHp.classList.toggle("mid", pct > 0 && pct <= 50);
+              coHp.classList.toggle("low", pct <= 0);
+            } else {
+              coHp.textContent = `${tok.hp}/${tok.maxHp}`;
+              const pct = tok.maxHp > 0 ? tok.hp / tok.maxHp : 0;
+              coHp.classList.toggle("mid", pct <= 0.5 && pct > 0.25);
+              coHp.classList.toggle("low", pct <= 0.25);
+            }
+          }
           if (hpEl) {
             const nWait = CharForge.isLinked(tok) ? CharForge.waitingFor(tok.cfHero) : 0;
             hpEl.textContent = `${nWait > 0 ? "⧗ " : ""}${tok.hp}/${tok.maxHp}`;
@@ -27694,6 +28137,9 @@
             const tok = TokenManager.getSelected();
             if (tok) TokenManager.deleteToken(tok.id);
           });
+          document.getElementById("qbar-codm-dmg")?.addEventListener("click", () => CoDm.sendHp("damage"));
+          document.getElementById("qbar-codm-heal")?.addEventListener("click", () => CoDm.sendHp("heal"));
+          document.getElementById("qbar-codm-del")?.addEventListener("click", () => CoDm.askDelete());
           document.getElementById("qbar-status-btn")?.addEventListener("click", (e) => {
             e.stopPropagation();
             const tok = TokenManager.getSelected();
