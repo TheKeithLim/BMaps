@@ -1,6 +1,6 @@
 # ArcaneTable (BMaps): brief for agents that manage tasks and features
 
-Written 2026-12-24 at commit `992101c` (main). Read this before planning or changing anything, and keep it up to date when a change makes part of it wrong.
+Written 2026-12-24 at commit `c65d28b` (main). Read this before planning or changing anything, and keep it up to date when a change makes part of it wrong.
 
 ## 1. What the product is
 
@@ -19,7 +19,7 @@ The app's main job is to show players exactly what their characters can see and 
 |---|---|
 | Repo | `TheKeithLim/BMaps` (GitHub) |
 | App | `index.html`: all HTML, CSS and JS, about 26,800 lines and 2.8 MB |
-| Other files | `AGENTS.md` (this file); `qa/QA_PROMPT.md` and `qa/harness/` (test suite); `README.md`; `.github/workflows/pages.yml`; `builds/` (old snapshots from 2026-12-08, now stale) |
+| Other files | `AGENTS.md` (this file); `qa/QA_PROMPT.md` and `qa/harness/` (browser test suite); `tests/storage-scope.test.js` (dependency-free node test); `README.md`; `.github/workflows/pages.yml`; `builds/` (old snapshots from 2026-12-08, now stale) |
 | Live | https://thekeithlim.github.io/BMaps/ (built from `main`) |
 | Preview | https://thekeithlim.github.io/BMaps/preview/ (built from `preview`) |
 | PR builds | https://thekeithlim.github.io/BMaps/pr-N/ for open same-repo PRs |
@@ -29,6 +29,7 @@ The `Deploy Live & Preview Pages` workflow runs on every push to `main` or `prev
 `claude/nice-feynman-bea8aq` is an old development branch, 25 commits behind main. Its only unique commit adds `QA_PROMPT.md`, which now lives at `qa/QA_PROMPT.md`. Don't build on it.
 
 ### Release workflow (agreed with the owner)
+0. Other sessions also push to this repo (for example PR #5, merged from a separate branch). Fetch and merge `origin/main` into `preview` before starting, and re-read anything you depend on.
 1. Work on `preview`, then commit and push.
 2. Tell the owner the preview URL and what to check.
 3. **Merge `preview` into `main` only when the owner says so** (they say "Merge preview to main"). Approval for one batch does not carry over to the next.
@@ -87,7 +88,9 @@ Everything lives inside one IIFE in `index.html`. Each module is a `const Name =
 
 ### Browser storage
 
-All keys are DM-side and per browser:
+**Storage scope (PR #5):** the live site, `/preview/` and `/pr-N/` share one browser origin. `StorageScope` (top of the IIFE, between `@storage-scope:start` and `:end`) adds a suffix (`__preview` or `__pr-N`) to every localStorage key, the IndexedDB names, the BroadcastChannel name and the Player TV window name when the page is served from those folders. The live site keeps its original names. Inside the IIFE, `localStorage` is a scoped wrapper that shadows the global, so always call `localStorage`, never `window.localStorage`, and pass new IndexedDB, channel or window names through `StorageScope.name()`. `tests/storage-scope.test.js` guards this: the live names must never change.
+
+The keys below are the base names (DM-side, per browser):
 - `arcanetable_chat_log_v1`, `arcanetable_chat_display_name`
 - `arcanetable_inspector_w`, `arcanetable_inspector_order_v1`, `arcanetable_inspector_collapsed_v1`
 - `arcanetable_token_clipboard_v1`
@@ -112,7 +115,8 @@ All keys are DM-side and per browser:
 5. **Canvas taint:** never draw a non-CORS image into a canvas that is read back. Load web-URL maps with `crossOrigin="anonymous"`, retrying without it on failure. The player compositor uses its own `composeCanvas`.
 6. **Video maps:** always send their geometry (width, height and rotation) with the video. The TV must size the map from the scene, not from the raw video.
 7. **Only the DM changes HP.** Players roll; the DM applies the result.
-8. **No network** except the PeerJS CDNs. The old AI Map Assistant was removed, so there are no OpenAI or Gemini calls, and none should be added without the owner's say-so.
+8. **Preview builds never touch live saves.** Anything new that persists or syncs goes through `StorageScope`.
+9. **No network** except the PeerJS CDNs. The old AI Map Assistant was removed, so there are no OpenAI or Gemini calls, and none should be added without the owner's say-so.
 
 ## 6. Testing
 
@@ -152,6 +156,8 @@ cd qa/harness && ./run-all.sh
 
 ## 7. History of shipped work (newest first)
 
+- **Agent brief and QA suite** added to the repo (`AGENTS.md`, `CLAUDE.md`, `qa/`).
+- **Preview builds keep separate saves** (PR #5): `/preview/` and `/pr-N/` use their own storage, sync channel and TV window names.
 - **Layout redesign:**
   - One-row top bar and a foldable map dock.
   - Live/prep edge on the map; Send to players is now the red button.
@@ -181,7 +187,7 @@ cd qa/harness && ./run-all.sh
 Ordered by priority. None of these is committed work; propose them to the owner before starting.
 
 1. **Real Online Room not verified** since the video-map and share changes. Ask the owner for a two-device test.
-2. **Inconsistent storage key names:** `arcanetable.dockCollapsed` and `arcanetable.sheetSnap` should be `arcanetable_dock_collapsed_v1` and `arcanetable_sheet_snap_v1`. Rename with a one-time migration so nobody loses their setting.
+2. **Inconsistent storage key names:** `arcanetable.dockCollapsed` and `arcanetable.sheetSnap` should be `arcanetable_dock_collapsed_v1` and `arcanetable_sheet_snap_v1`. Rename with a one-time migration so nobody loses their setting, and keep going through the scoped `localStorage` wrapper.
 3. **Partial colour sweep:** about 800 hard-coded hex colours remain in inline styles and JS-built HTML. Some panels still show the old amber or blue accents.
 4. **Phone sheet peek** shows only the inspector header, not a quick HP row. The token quick bar on the map covers HP for now.
 5. **Doors and props from old saves** count as seen. The owner can reset a door by switching it Wall → Door.
@@ -194,7 +200,7 @@ Ordered by priority. None of these is committed work; propose them to the owner 
 
 - Reproduce the bug, or build a mockup of the feature, first.
 - Fix it on `preview`, with a test in `qa/harness/` that fails before the fix and passes after (add it to `run-all.sh`).
-- The full suite passes with no new Fail.
+- The full suite passes with no new Fail, and `node --test tests/storage-scope.test.js` passes.
 - If the change touches what players receive, check the leak path through both the TV and the Room.
 - Send screenshots at desktop (1440), tablet (1024) and phone (390) for any UI change.
 - Push to `preview`, give the owner the preview URL, and wait for "Merge preview to main".
