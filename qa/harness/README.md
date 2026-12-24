@@ -1,0 +1,24 @@
+# ArcaneTable QA harness
+
+Playwright scripts for the full QA sweep (see ../QA_PROMPT.md and ../../AGENTS.md) plus targeted
+regression tests.
+
+```bash
+cd qa/harness && ./run-all.sh
+```
+
+`run-all.sh` builds `app.html` (the repo's index.html plus a `window.__T` test hook), serves this
+folder on http://127.0.0.1:8765, runs every script, and writes the logs to `runs/`. Each log line
+starts with Pass, Fail, Unknown or Blocked. To test a single script, run `./build.sh` and start
+`python3 -m http.server 8765 --bind 127.0.0.1` here, then run `node doors.js`.
+
+- Requires Node, the `playwright` package with Chromium, and python3. Nothing is installed by the repo.
+- `fx/` holds made-up fixtures only. Never add real campaign or session files.
+- `lib.js` fakes PeerJS, so Online Room tests run offline. A real two-device room still needs a
+  manual check.
+- `APP=other.html` points the scripts at a different build, such as an older commit's file with the
+  same hook, so you can confirm a test fails before a fix.
+- `REPO=/path` overrides the checkout used by build.sh, pass6 and pass8.
+- Accepted non-passes at commit 992101c: Unknown P1-PopOut-mapimg, P1-Room-mapimg, P2-21 and P7-05;
+  Blocked P8-D1 (needs the deployed site to be reachable).
+- Generated files (app.html, runs/, shots/, results-*.json) are git-ignored.

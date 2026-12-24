@@ -1,0 +1,28 @@
+const L = require('./lib.js');
+(async () => {
+  const b = await L.chromium.launch();
+  const ctx = await L.newContext(b);
+  const dm = await L.open(ctx, '', 'DM');
+  await dm.setInputFiles('#map-file-input', 'fx/red.png');
+  await dm.waitForFunction(() => window.__T.State.map.width === 2100); await dm.waitForTimeout(800);
+  await dm.evaluate(() => window.__T.SceneManager.setLiveScene());
+  const [tv] = await Promise.all([ctx.waitForEvent('page'), dm.evaluate(() => window.__T.SyncManager.openPlayerWindow())]);
+  await tv.waitForFunction(() => window.__T && window.__T.State && window.__T.State.map.width === 2100, null, { timeout: 15000 }).catch(()=>{});
+  await tv.waitForTimeout(1500);
+  const st = (pg) => pg.evaluate(() => { const m = window.__T.State.map; return [m.name, m.isVideo, m.width, m.height]; });
+  console.log('TV scene1', JSON.stringify(await st(tv)));
+  await dm.evaluate(() => window.__T.SceneManager.createNewScene()); await dm.waitForTimeout(1000);
+  await dm.setInputFiles('#map-file-input', 'fx/green.webm');
+  await dm.waitForFunction(() => window.__T.State.map.isVideo === true, null, { timeout: 15000 }); await dm.waitForTimeout(1000);
+  console.log('TV while prepping', JSON.stringify(await st(tv)));
+  await dm.click('#btn-send-scene-live'); await dm.waitForTimeout(3000);
+  console.log('DM', JSON.stringify(await st(dm)));
+  console.log('TV after send video scene', JSON.stringify(await st(tv)));
+  await dm.evaluate(async () => { const S = window.__T.SceneManager; await S.switchToScene(S.scenes[0].id); }); await dm.waitForTimeout(1500);
+  await dm.click('#btn-send-scene-live'); await dm.waitForTimeout(3000);
+  console.log('TV back to scene1', JSON.stringify(await st(tv)));
+  await dm.evaluate(async () => { const S = window.__T.SceneManager; await S.switchToScene(S.scenes[1].id); }); await dm.waitForTimeout(2000);
+  await dm.click('#btn-send-scene-live'); await dm.waitForTimeout(3000);
+  console.log('TV video again', JSON.stringify(await st(tv)));
+  await b.close();
+})();

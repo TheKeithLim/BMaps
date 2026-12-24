@@ -1,0 +1,1 @@
+{"app":"ArcaneTable VTT","map":{"width":"wide","height":-5},"tokens":[{"x":"abc","y":null,"hp":"lots","size":99,"statuses":"poisoned"}],"obstacles":[{"type":"wall","x1":"a"},{"type":"lava","x1":0,"y1":0,"x2":70,"y2":0}],"grid":{"cellSize":0},"annotations":[{"text":12345,"linkType":"url","linkTarget":"javascript:alert(1)"}]}
