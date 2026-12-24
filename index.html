@@ -1041,6 +1041,22 @@
     .cf-hero-info { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; font-size:11px; color:var(--text-secondary); padding:6px 8px; border:1px solid var(--border); border-radius:6px; background:rgba(95,168,154,0.07); }
     .cf-hero-info b { color:var(--text-primary); font-family:var(--font-mono); font-weight:600; }
     .cf-hero-info.cf-unlinked { background:rgba(255,255,255,0.03); }
+    .cf-panel { display:flex; flex-direction:column; gap:8px; margin-top:6px; padding:10px; border:1px solid var(--border); border-radius:8px; background:rgba(95,168,154,0.05); }
+    .cf-panel-head { display:flex; align-items:center; gap:8px; font-size:13px; }
+    .cf-row { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--text-secondary); }
+    .cf-row b { color:var(--text-primary); }
+    .cf-note { font-size:12px; color:var(--text-secondary); line-height:1.4; }
+    .cf-note.cf-bad, .cf-msg { color:var(--signal); }
+    .cf-sub { font-size:11px; color:var(--text-muted); margin-top:2px; }
+    .cf-list { display:flex; flex-direction:column; gap:2px; max-height:180px; overflow:auto; }
+    .cf-pick, .cf-item { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:32px; padding:3px 6px; border-radius:6px; font-size:12px; background:rgba(255,255,255,0.03); }
+    .cf-pick { justify-content:flex-start; cursor:pointer; }
+    .cf-pick input { width:18px; height:18px; flex:0 0 auto; }
+    .cf-dim { color:var(--text-muted); font-weight:400; }
+    .cf-acts { display:flex; gap:4px; flex:0 0 auto; }
+    .cf-status { font-size:10px; padding:1px 7px; border-radius:9px; background:rgba(255,255,255,0.08); color:var(--text-secondary); }
+    .cf-status.cf-joined { background:rgba(95,168,154,0.2); color:var(--accent); }
+    .cf-status.cf-declined, .cf-status.cf-expired { color:var(--text-muted); }
     .cf-wait { display:inline-block; margin-right:6px; font-size:10px; color:var(--accent); font-family:var(--font-mono); }
     .cf-pill { display:inline-flex; align-items:center; height:18px; padding:0 7px; border-radius:9px; font-size:10px; font-weight:600; background:rgba(255,255,255,0.08); color:var(--text-secondary); }
     .cf-pill.cf-linked { background:rgba(95,168,154,0.2); color:var(--accent); }
@@ -6131,6 +6147,14 @@
         },
 
         createToken(opts = {}) {
+          const token = this.makeTokenObject(opts);
+          State.tokens.push(token);
+          FogEngine.markDirty();
+          return token;
+        },
+
+        // The token object createToken() makes, without adding it to the current scene
+        makeTokenObject(opts = {}) {
           const type = opts.type === "monster" ? "monster" : "player";
           const name = opts.name || (type === "player" ? `Hero ${State.tokens.filter(t => t.type === "player").length + 1}` : `Monster ${State.tokens.filter(t => t.type === "monster").length + 1}`);
           const size = Math.max(1, Math.min(4, Number(opts.size) || 1));
@@ -6160,8 +6184,6 @@
             isSample: Boolean(opts.isSample),
             ...heroFields(opts)
           };
-          State.tokens.push(token);
-          FogEngine.markDirty();
           return token;
         },
 
@@ -11931,6 +11953,16 @@
 
         async switchToScene(id) {
           if (id === this.activeSceneId) return;
+          this._switching = (this._switching || 0) + 1;
+          try {
+            return await this._switchToScene(id);
+          } finally {
+            this._switching--;
+            if (!this._switching && typeof CharForge !== "undefined") CharForge.afterSwitch();
+          }
+        },
+
+        async _switchToScene(id) {
           const target = this.scenes.find(s => s.id === id);
           if (!target) return;
 
@@ -12725,9 +12757,14 @@
 
         generateCode() {
           const words = ["DRAGON", "ARCANE", "DUNGEON", "GOBLIN", "TAVERN", "CRYPT", "WYVERN", "MIMIC", "TORCH", "LICH"];
-          const w = words[Math.floor(Math.random() * words.length)];
-          const num = Math.floor(1000 + Math.random() * 9000);
-          return `${w}-${num}`;
+          const r = new Uint32Array(6);
+          crypto.getRandomValues(r);
+          const w = words[r[0] % words.length];
+          const num = 1000 + (r[1] % 9000);
+          // Four more characters from a secure source make the code hard to guess (no 0/O, 1/I/L)
+          const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+          const tail = [r[2], r[3], r[4], r[5]].map(n => abc[n % abc.length]).join("");
+          return `${w}-${num}-${tail}`;
         },
 
         sanitizeCode(raw) {
@@ -12828,8 +12865,8 @@
           }
         },
 
-        async hostRoom(customCode) {
-          this.disconnect({ silent: true });
+        async hostRoom(customCode, { _retried = false } = {}) {
+          this.disconnect({ silent: true, closeCharForge: false });
           const code = this.sanitizeCode(customCode) || this.generateCode();
           this.roomCode = code;
           this.role = "host";
@@ -12860,6 +12897,7 @@
               this.renderModal();
               SyncManager.updateSyncUI();
               UI.showToast(`Online Room LIVE: ${code}`);
+              CharForge.onHosted(code);
             });
 
             peer.on("connection", (conn) => {
@@ -12901,6 +12939,13 @@
             });
 
             peer.on("error", (err) => {
+              // The table's remembered code is still held after a reload: open a new one, invites follow it
+              if (err?.type === "unavailable-id" && !_retried && CharForge.hasKey() && CharForge.room && CharForge.room.code === code) {
+                const fresh = this.generateCode();
+                UI.showToast(`Room code ${code} is still in use. Opening ${fresh}; CharForge invites follow it.`);
+                this.hostRoom(fresh, { _retried: true });
+                return;
+              }
               this.status = "error";
               this.errorMsg = err?.type === "unavailable-id"
                 ? `Room code "${code}" is already in use. Try another code.`
@@ -13004,9 +13049,10 @@
           });
         },
 
-        disconnect({ silent = false } = {}) {
+        disconnect({ silent = false, closeCharForge = true } = {}) {
           // Stop Hosting: tell players the room is closed (not just lost)
           if (this.role === "host") {
+            if (closeCharForge) CharForge.closeRoom();
             const bye = { __raw: JSON.stringify({ type: "room-closed" }) };
             this.connections.forEach(c => { try { if (c.open) c.send(bye); } catch (_) {} });
           }
@@ -13114,8 +13160,9 @@
                 UI.showToast("Resynced LIVE scene to all connected players");
               });
               document.getElementById("btn-stop-host").addEventListener("click", () => this.disconnect());
+              CharForge.mountPanel(bodyEl);
             } else {
-              const suggested = this.roomCode || this.generateCode();
+              const suggested = CharForge.suggestRoomCode() || this.roomCode || this.generateCode();
               bodyEl.innerHTML = `
                 <div>
                   Host a peer-to-peer WebRTC room directly from your browser—zero backend server needed, works on <strong>GitHub Pages</strong> free hosting!
@@ -13135,6 +13182,7 @@
                 const code = document.getElementById("inp-host-code").value;
                 this.hostRoom(code);
               });
+              CharForge.mountPanel(bodyEl);
             }
           } else {
             // Player Join Room Modal
@@ -13414,6 +13462,11 @@
           return true;
         },
 
+        sendPrepNotice(sourceWin, sourcePeerConn) {
+          // Fixed text only: nothing about the scene being prepared
+          this.postEnvelope({ type: "dm-notice", text: "The DM is preparing another scene. You can move again when they're back on this one." }, sourceWin || null, sourcePeerConn || null);
+        },
+
         announcePlayerHello() {
           this.postEnvelope({ type: "player-hello" });
         },
@@ -13527,6 +13580,15 @@
             return;
           }
 
+          if (msg.type === "dm-notice" && State.viewMode === "player") {
+            const now = Date.now();
+            if (now - (this._lastNoticeAt || 0) > 4000) {
+              this._lastNoticeAt = now;
+              UI.showToast(String(msg.text || "").slice(0, 200));
+            }
+            return;
+          }
+
           if (msg.type === "dm-stop-sharing" && State.viewMode === "player") {
             this.sharingStopped = true; // go quiet so the DM's Share status stays off
             this.postEnvelope({ type: "player-bye" });
@@ -13559,6 +13621,7 @@
             this.updateSyncUI();
             const fullPayload = SceneManager.getLiveScenePayload({ includeMap: true, includeFog: true, includeAvatars: true, forceManualFog: true, sanitizeForPlayers: true });
             this.postEnvelope({ type: "dm-state", payload: fullPayload }, sourceWin || null, sourcePeerConn || null);
+            if (!SceneManager.isViewingLiveScene()) this.sendPrepNotice(sourceWin, sourcePeerConn);
             if (typeof TableChat !== "undefined") {
               this.broadcastChatHistory(TableChat.serialize({ forPlayers: true }), sourceWin || null, sourcePeerConn || null);
             }
@@ -13712,6 +13775,10 @@
           if (msg.type === "player-action" && State.viewMode === "dm") {
             const act = msg.action;
             if (!act) return;
+            // The DM is preparing another scene: players' moves can't be checked against the live one
+            if (!SceneManager.isViewingLiveScene() && (act.kind === "move-token" || act.kind === "toggle-portal")) {
+              this.sendPrepNotice(sourceWin, sourcePeerConn);
+            }
 
             if (SceneManager.isViewingLiveScene()) {
               if (act.kind === "move-token") {
@@ -14445,6 +14512,369 @@
           }
           if (typeof this.afterRead === "function") this.afterRead();
           this.emit();
+        },
+
+        /* ---------- room code, invites, party ---------- */
+        channel() { return StorageScope.ns === "preview" ? "preview" : "live"; },
+        suggestRoomCode() { return this.hasKey() && this.room && this.room.code ? this.room.code : ""; },
+        async onHosted(code) {
+          if (!this.hasKey() || !this.canConnect()) return;
+          this.room = { code, channel: this.channel() };
+          this.saveStored();
+          try { await this.rpc("cf_table_room", { p_key: this.key, p_room: code, p_channel: this.room.channel }); }
+          catch (e) { this.panelMsg(`Couldn't tell CharForge the room code (${e.code || e.message}). Invites may point to an old code.`); }
+          this.kick();
+          this.emit();
+        },
+        // Stop Hosting / Stop Sharing only: never on tab close (a reload keeps the invites)
+        async closeRoom() {
+          if (!this.hasKey() || !this.canConnect()) return;
+          try { await this.rpc("cf_table_close_room", { p_key: this.key }); } catch (_) {}
+          this.kick();
+        },
+        async search(q) {
+          const query = String(q || "").trim().slice(0, 60);
+          if (query.length < 3) return { heroes: [], parties: [] };
+          const r = await this.rpc("cf_table_search", { p_key: this.key, p_query: query });
+          const str = (v, n = 80) => String(v ?? "").slice(0, n);
+          const idOk = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
+          return {
+            heroes: (Array.isArray(r && r.heroes) ? r.heroes : []).filter(h => h && idOk(h.id)).slice(0, 30)
+              .map(h => ({ id: h.id, name: str(h.name), class: str(h.class, 40), level: Number.isFinite(Number(h.level)) ? Number(h.level) : null, player: str(h.player, 60) })),
+            parties: (Array.isArray(r && r.parties) ? r.parties : []).filter(x => x && idOk(x.id)).slice(0, 20)
+              .map(x => ({ id: x.id, name: str(x.name), size: Number.isFinite(Number(x.size)) ? Number(x.size) : null }))
+          };
+        },
+        async invite(heroIds, partyIds) {
+          if (OnlineRoom.role !== "host" || OnlineRoom.status !== "hosting") throw Object.assign(new Error("Start hosting the Online Room first"), { code: "local:no-room" });
+          const r = await this.rpc("cf_table_invite", { p_key: this.key, p_room: OnlineRoom.roomCode, p_channel: this.channel(), p_heroes: heroIds, p_parties: partyIds });
+          this.room = { code: OnlineRoom.roomCode, channel: this.channel() };
+          this.saveStored();
+          this.kick();
+          return r;
+        },
+        async removeHero(heroId) {
+          await this.rpc("cf_table_remove", { p_key: this.key, p_hero: heroId });
+          this.kick();
+        },
+        async createParty(name) {
+          const r = await this.rpc("cf_table_party", { p_key: this.key, p_name: String(name || "").trim().slice(0, 40) });
+          this.kick();
+          return r;
+        },
+        async replaceKey() {
+          const r = await this.rpc("cf_table_new_key", { p_key: this.key });
+          if (!r || typeof r.key !== "string" || r.key.length < 8) throw Object.assign(new Error("bad reply"), { code: "local:bad-read" });
+          this.key = r.key;
+          this.saveStored();
+          this.kick();
+        },
+
+        /* ---------- hero tokens on the live scene ---------- */
+        liveSceneTokens() {
+          if (SceneManager.isViewingLiveScene()) return State.tokens;
+          const live = SceneManager.getLiveScene();
+          return live && live.snapshot && Array.isArray(live.snapshot.tokens) ? live.snapshot.tokens : null;
+        },
+        liveId() { return SceneManager.liveSceneId || SceneManager.activeSceneId || ""; },
+        deletedKey(heroId) { return `${this.liveId()}:${heroId}`; },
+        isDeleted(heroId) { return (this.deleted || []).includes(this.deletedKey(heroId)); },
+        afterSwitch() { if (this._placePending) { this._placePending = false; this.afterRead(); } },
+
+        afterRead() {
+          if (!this.last) return;
+          const joined = new Map(this.last.heroes.map(h => [h.id, h]));
+          // A hero who left: its tokens become ordinary, keeping their last values
+          let unlinked = false;
+          const leftNames = new Set();
+          for (const id of this.allLinkedHeroIds()) {
+            if (joined.has(id)) continue;
+            this.eachHeroToken(id, (t) => { leftNames.add(t.name); Object.assign(t, { cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null }); unlinked = true; });
+          }
+          if (unlinked) {
+            UI.showToast(`${[...leftNames].join(", ")} left the CharForge table: now an ordinary token`);
+            if (State.activeLayer === "tokens") UI.renderInspector();
+            Renderer.requestRender();
+          }
+          this.trackDeleted(joined);
+          if (SceneManager._switching) { this._placePending = true; } else { this.placeJoined(joined); }
+          this.fetchPortraits();
+        },
+        allLinkedHeroIds() {
+          const ids = new Set();
+          for (const t of State.tokens) if (t.cfHero) ids.add(t.cfHero);
+          for (const sc of SceneManager.scenes || []) for (const t of (sc.snapshot && sc.snapshot.tokens) || []) if (t && t.cfHero) ids.add(t.cfHero);
+          return ids;
+        },
+        // A hero whose token was on the live scene and is now gone was deleted by the DM
+        trackDeleted(joined) {
+          const toks = this.liveSceneTokens();
+          if (!toks || SceneManager._switching) return;
+          const liveId = this.liveId();
+          this._seenOnLive = this._seenOnLive || {};
+          const seen = this._seenOnLive[liveId] = this._seenOnLive[liveId] || new Set();
+          const present = new Set(toks.filter(t => t && t.cfHero).map(t => t.cfHero));
+          let changed = false;
+          for (const id of seen) {
+            if (!present.has(id) && joined.has(id) && !this.isDeleted(id)) { this.deleted = [...(this.deleted || []), this.deletedKey(id)].slice(-200); changed = true; }
+          }
+          for (const id of present) seen.add(id);
+          if (changed) this.saveStored();
+        },
+        placeJoined(joined) {
+          const toks = this.liveSceneTokens();
+          if (!toks) return;
+          const present = new Set(toks.filter(t => t && t.cfHero).map(t => t.cfHero));
+          let placed = 0;
+          for (const [id, h] of joined) {
+            if (present.has(id) || this.isDeleted(id)) continue;
+            // Reuse an unlinked token of the same name already on the live scene? No: only
+            // tokens that carry this hero's link are reused, so the DM's own tokens stay theirs.
+            if (this.placeHero(h, toks)) placed++;
+          }
+          if (placed > 0) {
+            State.hasUnsavedChanges = true;
+            FogEngine.markDirty(true);
+            Renderer.requestRender();
+            if (State.activeLayer === "tokens") UI.renderInspector();
+            SyncManager.broadcastNow({ includeMap: false, includeFog: true });
+          }
+        },
+        // Ask again for a token the DM deleted
+        placeAgain(heroId) {
+          const key = this.deletedKey(heroId);
+          this.deleted = (this.deleted || []).filter(k => k !== key);
+          if (this._seenOnLive) for (const k of Object.keys(this._seenOnLive)) this._seenOnLive[k].delete(heroId);
+          this.saveStored();
+          if (this.last) this.placeJoined(new Map(this.last.heroes.filter(h => h.id === heroId).map(h => [h.id, h])));
+          this.emit();
+        },
+        liveGeometry() {
+          const viewing = SceneManager.isViewingLiveScene();
+          const live = SceneManager.getLiveScene();
+          const snap = live && live.snapshot;
+          const map = viewing ? State.map : (snap && snap.map) || {};
+          const cell = Number(viewing ? State.grid.cellSize : snap && snap.grid && snap.grid.cellSize) || 70;
+          const obstacles = (viewing ? State.obstacles : (snap && snap.obstacles)) || [];
+          const cam = viewing ? State.camera : (live && live.camera);
+          const W = Number(map.width) || 1680, H = Number(map.height) || 1120;
+          let cx = W / 2, cy = H / 2;
+          if (cam && cam.zoom) {
+            cx = (Viewport.width / 2 - cam.x) / cam.zoom;
+            cy = (Viewport.height / 2 - cam.y) / cam.zoom;
+          }
+          return { W, H, cell, obstacles, cx, cy, viewing };
+        },
+        // Near the middle of the live scene's view, inside the map, on a free square away from walls
+        findSpot(g, toks) {
+          const wallsNear = (x, y, r) => g.obstacles.some(o => {
+            if (!o || o.open) return false;
+            const dx = o.x2 - o.x1, dy = o.y2 - o.y1; const L2 = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((x - o.x1) * dx + (y - o.y1) * dy) / L2));
+            return Math.hypot(x - (o.x1 + t * dx), y - (o.y1 + t * dy)) < r;
+          });
+          const c = g.cell;
+          const sx = Math.max(c / 2, Math.min(g.W - c / 2, g.cx)), sy = Math.max(c / 2, Math.min(g.H - c / 2, g.cy));
+          const col0 = Math.floor(sx / c), row0 = Math.floor(sy / c);
+          for (let ring = 0; ring < 30; ring++) {
+            for (let dc = -ring; dc <= ring; dc++) for (let dr = -ring; dr <= ring; dr++) {
+              if (Math.max(Math.abs(dc), Math.abs(dr)) !== ring) continue;
+              const x = (col0 + dc + 0.5) * c, y = (row0 + dr + 0.5) * c;
+              if (x < c / 2 || y < c / 2 || x > g.W - c / 2 || y > g.H - c / 2) continue;
+              if (toks.some(t => Math.hypot(t.x - x, t.y - y) < c * 0.6)) continue;
+              if (wallsNear(x, y, c * 0.55)) continue;
+              return { x, y };
+            }
+          }
+          return { x: sx, y: sy };
+        },
+        placeHero(h, toks) {
+          const g = this.liveGeometry();
+          const spot = this.findSpot(g, toks);
+          const v = this.heroValues(h);
+          const dv = Number(h.darkvision);
+          const tok = TokenManager.makeTokenObject({
+            type: "player", name: (v.name || "Hero").trim().slice(0, 80) || "Hero",
+            maxHp: v.maxHp || Math.max(1, v.hp || 1), hp: v.hp,
+            // Darkvision is set once here; the DM can change it afterwards
+            darkvisionFt: Number.isFinite(dv) && dv >= 0 ? Math.min(300, Math.round(dv)) : 0,
+            cfHero: h.id, tempHp: v.tempHp, ward: v.ward, ac: v.ac, speed: v.speed
+          });
+          tok.x = spot.x; tok.y = spot.y; // exact square centre of the live map (its grid may differ)
+          if (this.portraits && h.portrait && this.portraits[h.portrait]) tok.avatarDataUrl = this.portraits[h.portrait];
+          toks.push(tok);
+          if (tok.avatarDataUrl) TokenManager.getAvatarImage(tok.avatarDataUrl);
+          (this._seenOnLive = this._seenOnLive || {});
+          const liveId = this.liveId();
+          (this._seenOnLive[liveId] = this._seenOnLive[liveId] || new Set()).add(h.id);
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name} joined from CharForge`, { category: "presence", broadcast: false });
+          return true;
+        },
+
+        /* ---------- portraits: PNG, JPEG or WebP data URLs only, shrunk to 256 px ---------- */
+        async fetchPortraits() {
+          if (!this.last || this._portraitBusy) return;
+          this.portraits = this.portraits || {};
+          this._portraitTried = this._portraitTried || new Set();
+          const want = [...new Set(this.last.heroes.map(h => h.portrait).filter(p => typeof p === "string" && /^[A-Za-z0-9_:.-]{4,128}$/.test(p) && !this.portraits[p] && !this._portraitTried.has(p)))].slice(0, 12);
+          if (!want.length) return;
+          this._portraitBusy = true;
+          want.forEach(p => this._portraitTried.add(p));
+          try {
+            const r = await this.rpc("cf_table_portraits", { p_key: this.key, p_hashes: want });
+            for (const hsh of want) {
+              const url = r && typeof r[hsh] === "string" ? r[hsh] : null;
+              if (!url || url.length > 4000000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(url)) continue;
+              const small = await this.shrinkPortrait(url);
+              if (small) this.portraits[hsh] = small;
+            }
+            for (const h of this.last.heroes) {
+              const url = h.portrait && this.portraits[h.portrait];
+              if (!url) continue;
+              this.eachHeroToken(h.id, (t) => { if (t.avatarDataUrl !== url) { t.avatarDataUrl = url; delete t.avatarHash; } });
+              TokenManager.getAvatarImage(url);
+            }
+            Renderer.requestRender();
+            SyncManager.broadcastNow({ includeMap: false, includeFog: false, includeAvatars: true });
+          } catch (_) {
+            want.forEach(p => this._portraitTried.delete(p)); // try again on a later read
+          } finally { this._portraitBusy = false; }
+        },
+        shrinkPortrait(url) {
+          return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              try {
+                const s = Math.min(1, 256 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+                const w = Math.max(1, Math.round(img.naturalWidth * s)), h = Math.max(1, Math.round(img.naturalHeight * s));
+                const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+                cv.getContext("2d").drawImage(img, 0, 0, w, h);
+                const out = cv.toDataURL("image/webp", 0.85);
+                resolve(/^data:image\/webp/.test(out) ? out : cv.toDataURL("image/png"));
+              } catch (_) { resolve(null); }
+            };
+            img.onerror = () => resolve(null);
+            img.src = url;
+          });
+        },
+
+        /* ---------- the panel in the Online Room window ---------- */
+        ui: { query: "", results: null, picked: new Set(), msg: "", busy: false },
+        panelMsg(m) { this.ui.msg = String(m || ""); this.renderPanel(); },
+        mountPanel(bodyEl) {
+          if (!this.enabled || !this.dmRoute || State.viewMode !== "dm" || !bodyEl) return;
+          let box = document.getElementById("cf-room-panel");
+          if (!box) { box = document.createElement("div"); box.id = "cf-room-panel"; box.className = "cf-panel"; }
+          bodyEl.appendChild(box);
+          if (!this._panelBound) { this._panelBound = true; this.onChange(() => this.renderPanel()); }
+          // Opening the panel with a table already set up starts the link
+          if (this.key && !this.running && this.status !== "stopped") this.start();
+          this.renderPanel();
+        },
+        renderPanel() {
+          const box = document.getElementById("cf-room-panel");
+          if (!box || !box.isConnected) return;
+          const focusId = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : null;
+          const caret = focusId && document.activeElement.selectionStart;
+          const e = escapeHtml;
+          const u = this.ui;
+          const hosting = OnlineRoom.role === "host" && OnlineRoom.status === "hosting";
+          const st = this.status === "ok" ? "" : this.statusMsg || (this.status === "connecting" ? "Connecting…" : "");
+          let html = `<div class="cf-panel-head"><span class="cf-pill cf-linked">CharForge</span><b>Invite from CharForge</b></div>`;
+          if (!this.key) {
+            html += `<div class="cf-note">Make a table to invite CharForge heroes. Their HP changes then go to their sheets. This browser keeps the table's key; it's never exported or sent to players.</div>
+              <div class="control-inline"><input type="text" class="text-input" id="cf-table-name" maxlength="60" placeholder="Table name, e.g. Thursday group" value="${e(u.tableName || "")}" />
+              <button class="btn btn-primary" id="cf-create-table" ${u.busy ? "disabled" : ""}>Make table</button></div>`;
+          } else {
+            const L = this.last || { invites: [], heroes: [], party: null };
+            html += `<div class="cf-row"><span>Table <b>${e((this.table && this.table.name) || "")}</b></span><span>Party <b>${L.party ? e(L.party.name) : "none"}</b></span></div>`;
+            if (st) html += `<div class="cf-note ${this.status === "stopped" ? "cf-bad" : ""}">${e(st)}</div>`;
+            html += `<input type="search" class="text-input" id="cf-search" maxlength="60" placeholder="Search heroes or parties (3+ letters)" value="${e(u.query)}" autocomplete="off" />`;
+            if (u.results) {
+              const rows = [
+                ...u.results.parties.map(p => `<label class="cf-pick"><input type="checkbox" data-cf-pick="p:${e(p.id)}" ${u.picked.has("p:" + p.id) ? "checked" : ""} /><span><b>${e(p.name)}</b> <span class="cf-dim">party${p.size != null ? " · " + e(p.size) : ""}</span></span></label>`),
+                ...u.results.heroes.map(h => `<label class="cf-pick"><input type="checkbox" data-cf-pick="h:${e(h.id)}" ${u.picked.has("h:" + h.id) ? "checked" : ""} /><span><b>${e(h.name)}</b> <span class="cf-dim">${e(h.class)}${h.level != null ? " " + e(h.level) : ""}${h.player ? " · " + e(h.player) : ""}</span></span></label>`)
+              ];
+              html += rows.length ? `<div class="cf-list">${rows.join("")}</div>` : `<div class="cf-note">No heroes or parties found.</div>`;
+            }
+            html += `<div class="btn-row"><button class="btn btn-primary" id="cf-send-invites" ${!hosting || !u.picked.size || u.busy ? "disabled" : ""}>Send ${u.picked.size || ""} invite${u.picked.size === 1 ? "" : "s"}</button></div>`;
+            if (!hosting) html += `<div class="cf-note">Start hosting first: invites open this room.</div>`;
+            if (L.invites.length) {
+              html += `<div class="cf-sub">Invites</div><div class="cf-list">${L.invites.slice(-30).map(i => `<div class="cf-item"><span>${e(i.name || "")}</span><span class="cf-status cf-${e(i.status)}">${e(i.status)}</span></div>`).join("")}</div>`;
+            }
+            if (L.heroes.length) {
+              html += `<div class="cf-sub">At the table</div><div class="cf-list">${L.heroes.map(h => {
+                const v = this.heroValues(h);
+                return `<div class="cf-item"><span><b>${e(h.name)}</b> <span class="cf-dim">${e(v.hp)}${v.maxHp ? "/" + e(v.maxHp) : ""} HP</span></span><span class="cf-acts">${this.isDeleted(h.id) ? `<button class="btn btn-xs" data-cf-place="${e(h.id)}">Place token</button>` : ""}<button class="btn btn-xs" data-cf-remove="${e(h.id)}">Remove</button></span></div>`;
+              }).join("")}</div>`;
+              if (!L.party) html += `<div class="control-inline"><input type="text" class="text-input" id="cf-party-name" maxlength="40" placeholder="New party name" value="${e(u.partyName || "")}" /><button class="btn btn-xs" id="cf-make-party" ${u.busy ? "disabled" : ""}>Make party</button></div>`;
+            }
+            html += `<div class="btn-row"><button class="btn btn-xs" id="cf-new-key">Replace key</button></div>`;
+          }
+          if (u.msg) html += `<div class="cf-note cf-msg">${e(u.msg)}</div>`;
+          box.innerHTML = html;
+          this.bindPanel(box);
+          if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); try { if (caret != null) el.setSelectionRange(caret, caret); } catch (_) {} } }
+        },
+        bindPanel(box) {
+          const u = this.ui;
+          const run = async (fn) => {
+            u.busy = true; u.msg = ""; this.renderPanel();
+            try { await fn(); } catch (err) { u.msg = this.errorText(err); }
+            u.busy = false; this.renderPanel();
+          };
+          const byId = (id) => box.querySelector("#" + id);
+          byId("cf-table-name")?.addEventListener("input", (ev) => { u.tableName = ev.target.value; });
+          byId("cf-create-table")?.addEventListener("click", () => run(async () => { await this.createTable(u.tableName || ""); u.tableName = ""; u.msg = "Table made. Search for heroes or a party to invite."; }));
+          const search = byId("cf-search");
+          if (search) {
+            search.addEventListener("input", (ev) => {
+              u.query = ev.target.value;
+              clearTimeout(this._searchTimer);
+              const q = u.query.trim();
+              if (q.length < 3) { if (u.results) { u.results = null; this.renderPanel(); } return; }
+              this._searchTimer = setTimeout(async () => {
+                try { const res = await this.search(q); if (u.query.trim() === q) { u.results = res; u.msg = ""; } }
+                catch (err) { u.msg = this.errorText(err); }
+                this.renderPanel();
+              }, 350);
+            });
+          }
+          box.querySelectorAll("[data-cf-pick]").forEach(cb => cb.addEventListener("change", () => {
+            if (cb.checked) u.picked.add(cb.dataset.cfPick); else u.picked.delete(cb.dataset.cfPick);
+            this.renderPanel();
+          }));
+          byId("cf-send-invites")?.addEventListener("click", () => run(async () => {
+            const ids = [...u.picked];
+            const r = await this.invite(ids.filter(x => x.startsWith("h:")).map(x => x.slice(2)), ids.filter(x => x.startsWith("p:")).map(x => x.slice(2)));
+            u.picked.clear();
+            const skipped = Array.isArray(r && r.skipped) ? r.skipped.length : 0;
+            u.msg = `Sent ${Number(r && r.invited) || 0} invite${Number(r && r.invited) === 1 ? "" : "s"}${skipped ? `, ${skipped} skipped` : ""}.`;
+          }));
+          box.querySelectorAll("[data-cf-remove]").forEach(b => b.addEventListener("click", () => {
+            const id = b.dataset.cfRemove; const h = this.heroFromRead(id);
+            UI.openPromptModal({ title: "Remove hero?", label: `${h ? h.name : "This hero"} leaves the table. Their token stays as an ordinary token.`, hideInput: true, confirmText: "Remove", onConfirm: () => run(() => this.removeHero(id)) });
+          }));
+          box.querySelectorAll("[data-cf-place]").forEach(b => b.addEventListener("click", () => this.placeAgain(b.dataset.cfPlace)));
+          byId("cf-party-name")?.addEventListener("input", (ev) => { u.partyName = ev.target.value; });
+          byId("cf-make-party")?.addEventListener("click", () => run(async () => { const r = await this.createParty(u.partyName || ""); u.partyName = ""; u.msg = `Party "${(r && r.party && r.party.name) || ""}" made.`; }));
+          byId("cf-new-key")?.addEventListener("click", () => {
+            UI.openPromptModal({ title: "Replace the table key?", label: "Use this if the key may have been seen by someone else. Any other browser using the old key stops working.", hideInput: true, confirmText: "Replace key", onConfirm: () => run(async () => { await this.replaceKey(); u.msg = "Key replaced."; }) });
+          });
+        },
+        errorText(err) {
+          const c = String(err && (err.code || err.message) || "");
+          const M = {
+            "local:offline": "Can't reach CharForge. Check the connection and try again.",
+            "local:no-room": "Start hosting the Online Room first.",
+            "local:name": "Give the table a name.",
+            "cf:rate": "Too many requests. Wait a moment and try again.",
+            "cf:full": "This table is full.",
+            "cf:not-joined": "A party needs at least one hero who has joined.",
+            "cf:bad-payload": "CharForge refused that request.",
+            "cf:bad-table": "This CharForge table no longer exists."
+          };
+          return M[c] || `CharForge error: ${c}`;
         },
 
         // A linked token's HP buttons and box only queue the raw change; the sheet works it out.
