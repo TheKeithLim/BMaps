@@ -82,7 +82,8 @@ const RPC = {
   },
   cf_table_hp(a, t) {
     const key = String(a.p_event_key || '');
-    if (!/^[A-Za-z0-9_-]{8,64}$/.test(key) || !['damage', 'heal'].includes(a.p_kind) || !Number.isInteger(a.p_amount) || a.p_amount < 1 || a.p_amount > 999) return err('cf:bad-payload');
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) return err('cf:bad-key');
+    if (!['damage', 'heal'].includes(a.p_kind) || !Number.isInteger(a.p_amount) || a.p_amount < 1 || a.p_amount > 999) return err('cf:bad-payload');
     if (!t.joined.includes(a.p_hero)) return err('cf:not-joined');
     const prev = S.events[key];
     if (prev) return { id: prev.id, status: prev.status };
@@ -106,7 +107,7 @@ const CTL = {
   reset() { reset(); return { ok: true }; },
   state() { return { tables: Object.values(S.tables).map(t => ({ ...t, key: t.key })), heroes: S.heroes, events: S.events }; },
   log() { return S.log; },
-  fail(b) { S.fail[b.name] = { mode: b.mode, code: b.code, retry_after: b.retry_after, times: b.times ?? 1 }; return { ok: true }; },
+  fail(b) { S.fail[b.name] = { mode: b.mode, code: b.code, retry_after: b.retry_after, ms: b.ms, times: b.times ?? 1 }; return { ok: true }; },
   join(b) { const t = S.tables[b.table] || Object.values(S.tables)[0]; if (!t.joined.includes(b.hero)) t.joined.push(b.hero); S.heroes[b.hero].joined_at = now(); t.invites.forEach(i => { if (i.hero === b.hero) i.status = 'joined'; }); return { ok: true }; },
   decline(b) { const t = Object.values(S.tables)[0]; t.invites.forEach(i => { if (i.hero === b.hero) i.status = 'declined'; }); return { ok: true }; },
   leave(b) { const t = Object.values(S.tables)[0]; t.joined = t.joined.filter(h => h !== b.hero); return { ok: true }; },
@@ -135,12 +136,17 @@ http.createServer((req, res) => {
     if (active) {
       f.times--;
       if (f.mode === 'down') { req.socket.destroy(); return; }
+      if (f.mode === 'http500') return send(500, { message: 'internal error' });
+      if (f.mode === 'delay') { const d = f.ms || 2000; f.times++; f.times--; return setTimeout(() => handle(), d); }
       if (f.mode === 'error') return send(f.code === 'cf:rate' ? 429 : 400, err(f.code, f.retry_after ? { retry_after: f.retry_after } : {}));
     }
+    handle();
+    function handle() {
     let out;
     if (name === 'cf_table_create') out = RPC[name](args);
     else { const t = tableByKey(args.p_key); out = t ? RPC[name](args, t) : err('cf:bad-table'); }
     if (active && f.mode === 'drop-reply') { req.socket.destroy(); return; } // applied, but the reply is lost
     send(out && out.error ? 400 : 200, out);
+    }
   });
 }).listen(PORT, '127.0.0.1', () => console.log('cf-standin on ' + PORT));

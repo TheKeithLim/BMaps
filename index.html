@@ -14136,7 +14136,8 @@
         table: null,        // { id, name }
         last: null,         // the last cf_table_read result
         lastReadAt: 0,
-        queue: [],          // unsent HP changes: { hero, kind, amount, key, at }
+        queue: [],          // unsent HP changes: { hero, kind, amount, key, at, table }
+        accepted: [],       // sent and accepted, but not yet in a read that started after: { ev, at }
         status: "off",      // off | connecting | ok | retrying | stopped
         statusMsg: "",
         running: false,
@@ -14165,6 +14166,20 @@
             this.queue = Array.isArray(q) ? q.filter(e => e && typeof e.hero === "string" && (e.kind === "damage" || e.kind === "heal")
               && Number.isInteger(e.amount) && e.amount >= 1 && e.amount <= 999 && /^[A-Za-z0-9_-]{8,64}$/.test(String(e.key || ""))).slice(0, 500) : [];
           } catch (_) { this.queue = []; }
+          this.pruneQueue();
+        },
+        // Unsent changes belong to one table: never send them to another
+        pruneQueue() {
+          const tid = this.table && this.table.id;
+          const before = this.queue.length;
+          this.queue = this.queue.filter(e => tid && e.table === tid);
+          const dropped = before - this.queue.length;
+          this.accepted = this.accepted.filter(a => tid && a.ev.table === tid);
+          if (dropped > 0) {
+            this.saveQueue();
+            UI.showToast(`${dropped} unsent HP change${dropped === 1 ? "" : "s"} from an earlier CharForge table discarded (not sent)`);
+          }
+          return dropped;
         },
         saveStored() {
           try {
@@ -14243,11 +14258,20 @@
           this._busy = true; this._kickAfter = false;
           let next = document.hidden ? 15000 : 3000;
           try {
-            await this.flush();
+            const sendErr = await this.flush();
+            const readStart = Date.now();
             const r = await this.rpc("cf_table_read", { p_key: this.key });
+            // Accepted events are in "now" once a read that started after them has landed
+            this.accepted = this.accepted.filter(a => a.at >= readStart);
             this.onRead(r);
-            this._failures = 0;
-            if (this.status !== "ok") this.setStatus("ok");
+            if (sendErr) {
+              // The read worked; retry the refused change with the usual backoff
+              next = this.handleError(sendErr, next);
+              this.setStatus("retrying", `An HP change couldn't be sent (${sendErr.code || "error"}). Retrying…`);
+            } else {
+              this._failures = 0;
+              if (this.status !== "ok") this.setStatus("ok");
+            }
           } catch (e) {
             next = this.handleError(e, next);
           } finally {
@@ -14259,10 +14283,8 @@
 
         handleError(e, next) {
           const code = String(e && e.code || "");
-          if (code === "cf:bad-table" || code === "cf:bad-key") {
-            this.stop("stopped", code === "cf:bad-key"
-              ? "This browser's CharForge table key no longer works (it was replaced or removed). Linked tokens work as ordinary tokens."
-              : "This CharForge table no longer exists. Linked tokens work as ordinary tokens.");
+          if (code === "cf:bad-table") {
+            this.stop("stopped", "This CharForge table no longer exists, or this browser's key for it was replaced. Linked tokens work as ordinary tokens.");
             UI.showToast("CharForge link stopped: " + this.statusMsg);
             return next;
           }
@@ -14273,27 +14295,32 @@
           return Math.max(next, wait);
         },
 
-        // Send every unsent change, oldest first, with its own key (resending is safe)
+        // Send every unsent change, oldest first, with its own key (resending is safe).
+        // Returns an error that should not stop the read, or throws one that should.
         async flush() {
+          this.pruneQueue();
           while (this.running && this.queue.length > 0) {
             const ev = this.queue[0];
             try {
               await this.rpc("cf_table_hp", { p_key: this.key, p_hero: ev.hero, p_kind: ev.kind, p_amount: ev.amount, p_event_key: ev.key });
             } catch (e) {
               const code = String(e && e.code || "");
-              if (code === "cf:bad-payload" || code === "cf:not-joined") {
+              if (code === "local:offline" || code === "cf:rate" || code === "cf:bad-table") throw e;
+              if (code === "cf:bad-payload" || code === "cf:bad-key" || code === "cf:not-joined") {
                 // This change can never be accepted: drop it and say so
                 this.queue.shift(); this.saveQueue();
                 const tok = State.tokens.find(t => t.cfHero === ev.hero);
                 UI.showToast(`${tok ? tok.name : "Hero"}: change of ${ev.kind === "damage" ? "-" : "+"}${ev.amount} HP not sent (${code === "cf:not-joined" ? "the hero has left the table" : "refused"})`);
                 continue;
               }
-              throw e;
+              return e; // e.g. HTTP 500: keep it queued, still read
             }
             // Accepted (or already accepted earlier under the same key)
             if (this.queue[0] === ev) this.queue.shift(); else this.queue = this.queue.filter(x => x !== ev);
+            this.accepted.push({ ev, at: Date.now() });
             this.saveQueue();
           }
+          return null;
         },
 
         async createTable(name) {
@@ -14304,7 +14331,9 @@
           this.key = r.key;
           this.table = { id: String(r.table.id || ""), name: String(r.table.name || nm) };
           this.deleted = [];
+          this.last = null;
           this.saveStored();
+          this.pruneQueue();
           this.start();
           this.emit();
           return this.table;
@@ -14320,7 +14349,8 @@
         queueHp(heroId, kind, amount) {
           const amt = Math.round(Number(amount));
           if (!heroId || (kind !== "damage" && kind !== "heal") || !Number.isFinite(amt) || amt < 1) return null;
-          const ev = { hero: heroId, kind, amount: Math.min(999, amt), key: this.makeEventKey(), at: Date.now() };
+          if (!this.table || !this.table.id) return null;
+          const ev = { hero: heroId, kind, amount: Math.min(999, amt), key: this.makeEventKey(), at: Date.now(), table: this.table.id };
           this.queue.push(ev);
           this.saveQueue();
           this.refreshHero(heroId);
@@ -14331,7 +14361,9 @@
         // Changes of ours not yet included in the last read ("now" already holds waiting ones)
         pendingFor(heroId) {
           const inWaiting = new Set(((this.last && this.last.waiting) || []).map(w => w && w.key).filter(Boolean));
-          return this.queue.filter(e => e.hero === heroId && !inWaiting.has(e.key));
+          const tid = this.table && this.table.id;
+          return [...this.accepted.map(a => a.ev), ...this.queue]
+            .filter(e => e.hero === heroId && e.table === tid && !inWaiting.has(e.key));
         },
         waitingFor(heroId) {
           const w = ((this.last && this.last.waiting) || []).filter(x => x && x.hero === heroId).length;
