@@ -14827,7 +14827,12 @@
             hp: v.hpUnknown ? (v.maxHp || 1) : v.hp,
             // Darkvision is set once here; the DM can change it afterwards
             darkvisionFt: Number.isFinite(dv) && dv >= 0 ? Math.min(300, Math.round(dv)) : 0,
-            cfHero: h.id, tempHp: v.tempHp, ward: v.ward, ac: v.ac, speed: v.speed
+            cfHero: h.id, tempHp: v.tempHp, ward: v.ward, ac: v.ac, speed: v.speed,
+            // The sheet's conditions from the start (none until CharForge sends them)
+            ...(Array.isArray(v.conditions) ? {
+              statuses: TokenManager.STATUS_LIST.filter(st => v.conditions.includes(CF_CONDITION_ID[st]) || (st === "Concentrating" && v.spell)),
+              cfSpell: v.spell || null, cfExhaustion: v.exhaustion || 0
+            } : {})
           });
           tok.x = spot.x; tok.y = spot.y; // exact square centre of the live map (its grid may differ)
           if (!(Number.isFinite(dv) && h.darkvision !== null && h.darkvision !== undefined)) {

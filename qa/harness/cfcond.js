@@ -30,7 +30,8 @@ const settle = (p) => p.waitForTimeout(3800);
   await dm.evaluate(() => window.__T.CharForge.createTable('Conditions'));
   // C11a: a hero joins with sheet conditions: the token has them; Blessed and Dead are local only
   await ctl('hero', { id: 'h_brin', set: { conditions: ['prone'], exhaustion: 2, concentration: null } });
-  await ctl('join', { hero: 'h_brin' }); await settle(dm);
+  await ctl('join', { hero: 'h_brin' });
+  await dm.waitForFunction(() => window.__T.State.tokens.some(t => t.cfHero === 'h_brin'), null, { timeout: 15000 });
   const j = await statuses(dm, 'h_brin');
   L.check('CF-K1', 'Join', 'A joining hero gets the sheet\'s conditions', j === 'Prone', 'Prone', j);
   // C1: the DM sets and clears a condition from the inspector: one event each, logged once
@@ -137,6 +138,14 @@ const settle = (p) => p.waitForTimeout(3800);
   const bad = (s) => ['Secret Spell', 'cfSpell', 'cfExhaustion', 'cfHero', 'h_brin', 'exhaustion'].filter(x => s.includes(x));
   const roomTok = await room.evaluate((id) => { const t = window.__T.TokenManager.getById(id); return t ? { sheet: t.sheetConds, conc: t.statuses.includes('Concentrating') } : null; }, ids2.hero);
   L.check('CF-K13', 'Leak', 'Room and TV data: Concentrating and a sheet mark only; no spell, exhaustion or link', bad(rx).length === 0 && bad(payload).length === 0 && roomTok && roomTok.sheet === true && roomTok.conc, 'clean', `room=${bad(rx)} payload=${bad(payload)} tok=${JSON.stringify(roomTok)}`);
+  // K22: the DM's own Player View preview can't change a sheet condition either
+  await dm.click('#btn-view-player'); await dm.waitForTimeout(400);
+  const n22 = (await condCalls()).length; const st22 = await statuses(dm, 'h_brin');
+  await dm.evaluate((id) => { const T = window.__T; T.SelectionManager.setSelection('tokens', [id]); T.State.selectedTokenId = id; T.UI.renderStatusQuickPopover(T.TokenManager.getById(id)); document.getElementById('status-quick-popover').classList.add('open'); }, ids2.hero);
+  await dm.click('[data-qbar-status="Petrified"]'); await dm.waitForTimeout(1200);
+  const st22b = await statuses(dm, 'h_brin');
+  await dm.click('#btn-view-dm'); await dm.waitForTimeout(400);
+  L.check('CF-K22', 'Preview', 'DM in Player View: a sheet condition can\'t be changed there; nothing sent', st22b === st22 && (await condCalls()).length === n22, 'unchanged, 0 calls', `${st22} → ${st22b}`);
   // C6: old database: nothing changes and nothing is sent
   await ctl('oldDb', { on: true }); await settle(dm);
   const before6 = await statuses(dm, 'h_brin');

@@ -84,7 +84,7 @@ const heroTok = (p, id) => p.evaluate((id) => { const T = window.__T; const t = 
   const stillGone = !(await heroTok(dm, 'h_brin'));
   await dm.evaluate(() => window.__T.OnlineRoom.openModal('host')); await dm.waitForTimeout(300);
   const placeBtn = await dm.$('[data-cf-place="h_brin"]');
-  if (placeBtn) await placeBtn.click();
+  if (placeBtn) await dm.click('[data-cf-place="h_brin"]'); // the panel redraws after each read: find it again
   await dm.waitForTimeout(300);
   const back = await heroTok(dm, 'h_brin');
   L.check('CF-R6', 'Placement', 'A deleted hero token stays deleted until the DM presses Place token', gone && stillGone && !!placeBtn && !!back, 'gone, stays gone, back on request', `gone=${gone} still=${stillGone} btn=${!!placeBtn} back=${!!back}`);
