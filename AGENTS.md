@@ -87,7 +87,7 @@ Everything lives inside one IIFE in `index.html`. Each module is a `const Name =
 - **Switch:** `CHARFORGE_ON_LIVE` near the top of the IIFE, `false`. `/preview/` always has the link; `/pr-N/` builds never do. Flip the constant only when the owner says so.
 - **Who calls:** only the DM's own page (`CharForge.dmRoute`: not `#player`, not `#room=`), and only once the DM has made a table or opens the panel with one. URL and publishable key in `CHARFORGE_CFG` (from CharForgeII's `cloud-config.js`).
 - **Calls:** `POST {url}/rest/v1/rpc/cf_table_*`: create, search, invite, room, close_room, new_key, party, remove, portraits, hp, read. Errors arrive as `{error:"cf:..."}` or a non-2xx `{message:"cf:..."}`. `cf:bad-table` stops the link; `cf:bad-payload`, `cf:bad-key` (malformed event key) and `cf:not-joined` drop that one change; `cf:rate` waits `retry_after`; `cf:full` keeps the change queued.
-- **Reads:** every 3 s visible, 15 s hidden, and right after a send; backs off to 60 s on errors. Shown HP = the read's `now` + our own unsent or just-accepted changes not yet in `waiting` (matched by event key). Damage uses ward, then temp, then HP.
+- **Reads:** every 3 s visible, 15 s hidden, and right after a send; backs off to 60 s on errors. Shown HP = the read's `now` + our own unsent or just-accepted changes not yet in `waiting` (matched by event key). Damage uses ward, then temp, then HP. HP null from the sheet means full when max is known, otherwise "not known yet": the token shows 1/1 with a note, never 0. A table CharForge deleted (`cf:bad-table`) can be replaced from the panel ("Make a new table").
 - **Token fields:** `cfHero`, `tempHp`, `ward`, `ac`, `speed` (`heroFields()` validates them on create and import). One HP per hero in every scene: `CharForge.applyHero()` writes onto `State.tokens` and every scene snapshot, then `broadcastNow`. Copies (duplicate, copy, paste, clipboard) drop the link. On a linked token, name and max HP are read-only and the HP controls only queue raw changes (`linkedDelta`). Without the table key a token shows "Not linked" and works as an ordinary one.
 - **Joining:** a hero who joins gets one token on the LIVE scene near the middle of its view, away from walls, even while the DM preps another scene, and only after a scene switch finishes. A token the DM deleted is not placed again until "Place token". A hero who leaves keeps an ordinary token. Guests by link get no token.
 - **Room code:** remembered per table; `cf_table_room` after hosting; `cf_table_close_room` on Stop Hosting and Stop Sharing only, never on tab close.
@@ -160,6 +160,7 @@ cd qa/harness && ./run-all.sh
   - `cffix` CF-F1–F7: event-level errors, accepted events, one stuck event, table ids, daily cap.
   - `cfhp` CF-H1–H10: HP box, buttons, Full, overkill, waiting mark, chat, phone tap.
   - `cfroom` CF-R1–R14: room code, invite panel, placing joined heroes, deleted tokens, escaping, portraits.
+  - `cffix2` CF-N1–N9: HP not known yet (null), darkvision note, dead table replaced, Replace key mid-read, skipped-invite reasons.
 - **Harness traps:**
   - `page.evaluate()` counts as a user gesture.
   - On the fog layer, lights win clicks.

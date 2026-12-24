@@ -25,7 +25,9 @@ const now = () => new Date().toISOString();
 const err = (code, extra = {}) => ({ error: code, ...extra });
 const tableByKey = (k) => Object.values(S.tables).find(t => t.key === k) || null;
 function projected(t, h) {
-  let hp = h.hp, temp = h.temp, ward = h.ward;
+  // CharForge saves full HP as null: with a max that's max; without one it's unknown (null)
+  if (h.hp == null && h.max == null) return { hp: null, temp: h.temp, ward: h.ward };
+  let hp = h.hp == null ? h.max : h.hp, temp = h.temp, ward = h.ward;
   for (const e of t.waiting.filter(w => w.hero === h.id)) {
     if (e.kind === 'damage') { let a = e.amount; const w = Math.min(ward, a); ward -= w; a -= w; const tt = Math.min(temp, a); temp -= tt; a -= tt; hp = Math.max(0, hp - a); }
     else hp = h.max != null ? Math.min(h.max, hp + e.amount) : hp + e.amount;
@@ -36,6 +38,7 @@ const RPC = {
   cf_table_create({ p_name }) {
     const name = String(p_name || '').trim();
     if (!name || name.length > 60) return err('cf:bad-payload');
+    if (S.tablesFull) return err('cf:full');
     const id = 't_' + crypto.randomBytes(5).toString('hex');
     const key = 'tk_' + crypto.randomBytes(18).toString('base64url');
     S.tables[id] = { id, name, key, room: null, channel: null, party: null, invites: [], joined: [], waiting: [] };
@@ -57,6 +60,8 @@ const RPC = {
     for (const id of a.p_heroes || []) {
       if (!S.heroes[id]) { skipped.push({ id, why: 'not-found' }); continue; }
       if (t.joined.includes(id)) { skipped.push({ id, why: 'joined' }); continue; }
+      if (S.heroes[id].invitesOff) { skipped.push({ id, why: 'invites-off' }); continue; }
+      if (S.heroes[id].invitesFull) { skipped.push({ id, why: 'invites-full' }); continue; }
       t.invites = t.invites.filter(i => i.hero !== id);
       t.invites.push({ id: 'i_' + crypto.randomBytes(4).toString('hex'), hero: id, party: null, name: S.heroes[id].name, status: 'waiting', expires_at: exp }); invited++;
     }
@@ -70,7 +75,7 @@ const RPC = {
   cf_table_close_room(a, t) { t.room = null; t.invites.forEach(i => { if (i.status === 'waiting') i.status = 'expired'; }); return { ok: true }; },
   cf_table_new_key(a, t) { t.key = 'tk_' + crypto.randomBytes(18).toString('base64url'); return { key: t.key }; },
   cf_table_party(a, t) {
-    if (!t.joined.length) return err('cf:not-joined');
+    if (!t.joined.length || t.joined.every(h => Object.values(S.parties).some(p => p.heroes.includes(h)))) return err('cf:not-joined');
     const id = 'p_' + crypto.randomBytes(4).toString('hex'); S.parties[id] = { id, name: String(a.p_name || '').slice(0, 40), heroes: [...t.joined] };
     t.party = id; return { party: { id, name: S.parties[id].name } };
   },
@@ -102,7 +107,7 @@ const RPC = {
       table: { id: t.id, name: t.name, room: t.room, channel: t.channel },
       party: t.party ? { id: t.party, name: S.parties[t.party].name } : null,
       invites: t.invites.map(i => ({ ...i })),
-      heroes: t.joined.map(id => { const h = S.heroes[id]; return { id: h.id, name: h.name, portrait: h.portrait, joined_at: h.joined_at || now(), updated_at: h.updated_at, hp: h.hp, temp: h.temp, ward: h.ward, max: h.max, ac: h.ac, speed: h.speed, darkvision: h.darkvision, now: projected(t, h) }; }),
+      heroes: t.joined.map(id => { const h = S.heroes[id]; return { id: h.id, name: h.name, portrait: h.portrait, joined_at: h.joined_at || now(), updated_at: h.updated_at, hp: h.hp == null ? (h.max == null ? null : h.max) : h.hp, temp: h.temp, ward: h.ward, max: h.max, ac: h.ac, speed: h.speed, darkvision: h.darkvision, now: projected(t, h) }; }),
       waiting: t.waiting.map(w => ({ id: w.id, hero: w.hero, kind: w.kind, amount: w.amount, from: w.from, key: w.key, created_at: w.created_at })),
     };
   },
@@ -111,15 +116,19 @@ const RPC = {
 const CTL = {
   reset() { reset(); return { ok: true }; },
   cap(b) { S.dailyCap = b.n; return { ok: true }; },
+  tablesFull(b) { S.tablesFull = Boolean(b.on); return { ok: true }; },
+  // CharForge deletes a table nobody has read for 30 days
+  dropTable(b) { const t = Object.values(S.tables).find(x => x.name === b.name) || Object.values(S.tables)[0]; delete S.tables[t.id]; return { ok: true }; },
+  addHero(b) { S.heroes[b.id] = { id: b.id, name: b.name, class: 'Cleric', level: 1, player: 'Test Player', hp: null, temp: 0, ward: 0, max: null, ac: null, speed: null, darkvision: null, portrait: null, updated_at: now(), ...(b.set || {}) }; return { ok: true }; },
   state() { return { tables: Object.values(S.tables).map(t => ({ ...t, key: t.key })), heroes: S.heroes, events: S.events }; },
   log() { return S.log; },
   fail(b) { S.fail[b.name] = { mode: b.mode, code: b.code, retry_after: b.retry_after, ms: b.ms, times: b.times ?? 1 }; return { ok: true }; },
-  join(b) { const t = S.tables[b.table] || Object.values(S.tables)[0]; if (!t.joined.includes(b.hero)) t.joined.push(b.hero); S.heroes[b.hero].joined_at = now(); t.invites.forEach(i => { if (i.hero === b.hero) i.status = 'joined'; }); return { ok: true }; },
-  decline(b) { const t = Object.values(S.tables)[0]; t.invites.forEach(i => { if (i.hero === b.hero) i.status = 'declined'; }); return { ok: true }; },
-  leave(b) { const t = Object.values(S.tables)[0]; t.joined = t.joined.filter(h => h !== b.hero); return { ok: true }; },
-  player(b) { const t = Object.values(S.tables)[0]; const ev = { id: 'e_' + crypto.randomBytes(4).toString('hex'), hero: b.hero, kind: b.kind, amount: b.amount, from: 'player', key: 'pl_' + crypto.randomBytes(6).toString('hex'), created_at: now(), status: 'waiting' }; t.waiting.push(ev); return { ok: true }; },
+  join(b) { const t = S.tables[b.table] || Object.values(S.tables).slice(-1)[0]; if (!t.joined.includes(b.hero)) t.joined.push(b.hero); S.heroes[b.hero].joined_at = now(); t.invites.forEach(i => { if (i.hero === b.hero) i.status = 'joined'; }); return { ok: true }; },
+  decline(b) { const t = Object.values(S.tables).slice(-1)[0]; t.invites.forEach(i => { if (i.hero === b.hero) i.status = 'declined'; }); return { ok: true }; },
+  leave(b) { const t = Object.values(S.tables).slice(-1)[0]; t.joined = t.joined.filter(h => h !== b.hero); return { ok: true }; },
+  player(b) { const t = Object.values(S.tables).slice(-1)[0]; const ev = { id: 'e_' + crypto.randomBytes(4).toString('hex'), hero: b.hero, kind: b.kind, amount: b.amount, from: 'player', key: 'pl_' + crypto.randomBytes(6).toString('hex'), created_at: now(), status: 'waiting' }; t.waiting.push(ev); return { ok: true }; },
   // The sheet applies everything waiting into its saved values
-  apply() { for (const t of Object.values(S.tables)) { for (const id of t.joined) { const h = S.heroes[id]; Object.assign(h, projected(t, h)); h.updated_at = now(); } t.waiting.forEach(w => { w.status = 'applied'; }); t.waiting = []; } return { ok: true }; },
+  apply() { for (const t of Object.values(S.tables)) { for (const id of t.joined) { const h = S.heroes[id]; const p = projected(t, h); if (p.hp == null) delete p.hp; Object.assign(h, p); h.updated_at = now(); } t.waiting.forEach(w => { w.status = 'applied'; }); t.waiting = []; } return { ok: true }; },
   hero(b) { Object.assign(S.heroes[b.id], b.set || {}); return { ok: true }; },
   portrait(b) { S.portraitData = S.portraitData || {}; S.portraitData[b.hash] = b.data; S.heroes[b.hero].portrait = b.hash; return { ok: true }; },
 };
@@ -132,8 +141,8 @@ http.createServer((req, res) => {
     let args = {}; try { args = body ? JSON.parse(body) : {}; } catch (_) {}
     const send = (code, obj, extra = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...cors, ...extra }); res.end(JSON.stringify(obj)); };
     const m = req.url.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
-    const c = req.url.match(/^\/__ctl\/([a-z]+)$/);
-    if (c && CTL[c[1]]) return send(200, CTL[c[1]](args));
+    const c = req.url.match(/^\/__ctl\/([A-Za-z]+)$/);
+    if (c && CTL[c[1]]) { try { return send(200, CTL[c[1]](args)); } catch (e) { return send(500, { message: String(e && e.message) }); } }
     if (!m || !RPC[m[1]]) return send(404, { message: 'not found' });
     const name = m[1];
     S.log.push({ name, args, at: Date.now(), origin: req.headers.origin || '', apikey: req.headers.apikey || '' });

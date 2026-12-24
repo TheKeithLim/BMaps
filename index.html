@@ -1057,6 +1057,7 @@
     .cf-status { font-size:10px; padding:1px 7px; border-radius:9px; background:rgba(255,255,255,0.08); color:var(--text-secondary); }
     .cf-status.cf-joined { background:rgba(95,168,154,0.2); color:var(--accent); }
     .cf-status.cf-declined, .cf-status.cf-expired { color:var(--text-muted); }
+    .cf-info-note { flex-basis:100%; color:var(--text-muted); }
     .cf-wait { display:inline-block; margin-right:6px; font-size:10px; color:var(--accent); font-family:var(--font-mono); }
     .cf-pill { display:inline-flex; align-items:center; height:18px; padding:0 7px; border-radius:9px; font-size:10px; font-weight:600; background:rgba(255,255,255,0.08); color:var(--text-secondary); }
     .cf-pill.cf-linked { background:rgba(95,168,154,0.2); color:var(--accent); }
@@ -14296,7 +14297,7 @@
             : null;
           if (code || !r.ok) {
             const ra = Number(j && j.retry_after) || Number(r.headers.get("Retry-After")) || 0;
-            throw Object.assign(new Error(code || `HTTP ${r.status}`), { code: code || `http:${r.status}`, retryAfter: ra > 0 ? Math.min(600, ra) : 0 });
+            throw Object.assign(new Error(code || `HTTP ${r.status}`), { code: code || `http:${r.status}`, retryAfter: ra > 0 ? Math.min(600, ra) : 0, usedKey: args.p_key });
           }
           return j;
         },
@@ -14353,7 +14354,10 @@
 
         handleError(e, next) {
           const code = String(e && e.code || "");
+          // A reply to a call made with a key that has since been replaced: not about this table
+          if (code === "cf:bad-table" && e.usedKey && e.usedKey !== this.key) return Math.min(next, 500);
           if (code === "cf:bad-table") {
+            this.dead = true;
             this.stop("stopped", "This CharForge table no longer exists, or this browser's key for it was replaced. Linked tokens work as ordinary tokens.");
             UI.showToast("CharForge link stopped: " + this.statusMsg);
             return next;
@@ -14398,9 +14402,13 @@
           if (!nm) throw Object.assign(new Error("Give the table a name"), { code: "local:name" });
           const r = await this.rpc("cf_table_create", { p_name: nm });
           if (!r || typeof r.key !== "string" || !r.table) throw Object.assign(new Error("bad reply"), { code: "local:bad-read" });
+          // A new table replaces the old one: its key, room code and deleted list are forgotten
           this.key = r.key;
           this.table = { id: String(r.table.id || ""), name: String(r.table.name || nm) };
           this.deleted = [];
+          this.room = null;
+          this.dead = false;
+          this._seenOnLive = {};
           this.last = null;
           this.saveStored();
           this.pruneQueue();
@@ -14463,11 +14471,20 @@
         },
         // The values a hero's tokens should show: the last read plus our unsent changes
         heroValues(h) {
-          const max = Number.isFinite(Number(h.max)) && h.max !== null ? Math.max(1, Math.round(Number(h.max))) : null;
-          const now = h.now && typeof h.now === "object" ? h.now : { hp: h.hp, temp: h.temp, ward: h.ward };
-          const p = this.project(now, max, this.pendingFor(h.id));
-          const optNum = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
-          return { name: typeof h.name === "string" ? h.name : undefined, hp: p.hp, tempHp: p.temp, ward: p.ward, maxHp: max, ac: optNum(h.ac), speed: optNum(h.speed) };
+          const isNum = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+          const max = isNum(h.max) ? Math.max(1, Math.round(Number(h.max))) : null;
+          const now = h.now && typeof h.now === "object" ? { ...h.now } : { hp: h.hp, temp: h.temp, ward: h.ward };
+          // CharForge saves full HP as null: with a max that means full; without one, not known yet
+          if (!isNum(now.hp)) now.hp = isNum(h.hp) ? h.hp : max;
+          const hpUnknown = !isNum(now.hp);
+          const p = this.project(hpUnknown ? { ...now, hp: 0 } : now, max, this.pendingFor(h.id));
+          const optNum = (v) => (isNum(v) ? Number(v) : null);
+          return { name: typeof h.name === "string" ? h.name : undefined, hp: hpUnknown ? undefined : p.hp, hpUnknown, tempHp: p.temp, ward: p.ward, maxHp: max, ac: optNum(h.ac), speed: optNum(h.speed) };
+        },
+        hpUnknown(tok) {
+          if (!tok || !tok.cfHero) return false;
+          const h = this.heroFromRead(tok.cfHero);
+          return Boolean(h && this.heroValues(h).hpUnknown);
         },
         refreshHero(heroId) {
           const h = this.heroFromRead(heroId);
@@ -14695,12 +14712,18 @@
           const dv = Number(h.darkvision);
           const tok = TokenManager.makeTokenObject({
             type: "player", name: (v.name || "Hero").trim().slice(0, 80) || "Hero",
-            maxHp: v.maxHp || Math.max(1, v.hp || 1), hp: v.hp,
+            // HP not known yet: 1/1 with a note, never 0 (it would look down)
+            maxHp: v.hpUnknown ? (v.maxHp || 1) : (v.maxHp || Math.max(1, v.hp || 1)),
+            hp: v.hpUnknown ? (v.maxHp || 1) : v.hp,
             // Darkvision is set once here; the DM can change it afterwards
             darkvisionFt: Number.isFinite(dv) && dv >= 0 ? Math.min(300, Math.round(dv)) : 0,
             cfHero: h.id, tempHp: v.tempHp, ward: v.ward, ac: v.ac, speed: v.speed
           });
           tok.x = spot.x; tok.y = spot.y; // exact square centre of the live map (its grid may differ)
+          if (!(Number.isFinite(dv) && h.darkvision !== null && h.darkvision !== undefined)) {
+            (this._dvUnknown = this._dvUnknown || new Set()).add(h.id);
+            UI.showToast(`${tok.name}: darkvision isn't on the CharForge sheet, so it's 0. Set it by hand if they have it.`);
+          }
           if (this.portraits && h.portrait && this.portraits[h.portrait]) tok.avatarDataUrl = this.portraits[h.portrait];
           toks.push(tok);
           if (tok.avatarDataUrl) TokenManager.getAvatarImage(tok.avatarDataUrl);
@@ -14781,10 +14804,13 @@
           const hosting = OnlineRoom.role === "host" && OnlineRoom.status === "hosting";
           const st = this.status === "ok" ? "" : this.statusMsg || (this.status === "connecting" ? "Connecting…" : "");
           let html = `<div class="cf-panel-head"><span class="cf-pill cf-linked">CharForge</span><b>Invite from CharForge</b></div>`;
-          if (!this.key) {
-            html += `<div class="cf-note">Make a table to invite CharForge heroes. Their HP changes then go to their sheets. This browser keeps the table's key; it's never exported or sent to players.</div>
+          if (!this.key || this.dead) {
+            html += this.dead
+              ? `<div class="cf-note cf-bad">${e(this.statusMsg || "This CharForge table no longer exists.")}</div><div class="cf-note">Make a new table to go on. The old table's key, room code and unsent changes are then forgotten, and its heroes' tokens stay as ordinary tokens.</div>`
+              : "";
+            html += `<div class="cf-note" ${this.dead ? 'style="display:none"' : ""}>Make a table to invite CharForge heroes. Their HP changes then go to their sheets. This browser keeps the table's key; it's never exported or sent to players.</div>
               <div class="control-inline"><input type="text" class="text-input" id="cf-table-name" maxlength="60" placeholder="Table name, e.g. Thursday group" value="${e(u.tableName || "")}" />
-              <button class="btn btn-primary" id="cf-create-table" ${u.busy ? "disabled" : ""}>Make table</button></div>`;
+              <button class="btn btn-primary" id="cf-create-table" ${u.busy ? "disabled" : ""}>${this.dead ? "Make a new table" : "Make table"}</button></div>`;
           } else {
             const L = this.last || { invites: [], heroes: [], party: null };
             html += `<div class="cf-row"><span>Table <b>${e((this.table && this.table.name) || "")}</b></span><span>Party <b>${L.party ? e(L.party.name) : "none"}</b></span></div>`;
@@ -14805,7 +14831,7 @@
             if (L.heroes.length) {
               html += `<div class="cf-sub">At the table</div><div class="cf-list">${L.heroes.map(h => {
                 const v = this.heroValues(h);
-                return `<div class="cf-item"><span><b>${e(h.name)}</b> <span class="cf-dim">${e(v.hp)}${v.maxHp ? "/" + e(v.maxHp) : ""} HP</span></span><span class="cf-acts">${this.isDeleted(h.id) ? `<button class="btn btn-xs" data-cf-place="${e(h.id)}">Place token</button>` : ""}<button class="btn btn-xs" data-cf-remove="${e(h.id)}">Remove</button></span></div>`;
+                return `<div class="cf-item"><span><b>${e(h.name)}</b> <span class="cf-dim">${v.hpUnknown ? "HP waiting for the sheet" : `${e(v.hp)}${v.maxHp ? "/" + e(v.maxHp) : ""} HP`}</span></span><span class="cf-acts">${this.isDeleted(h.id) ? `<button class="btn btn-xs" data-cf-place="${e(h.id)}">Place token</button>` : ""}<button class="btn btn-xs" data-cf-remove="${e(h.id)}">Remove</button></span></div>`;
               }).join("")}</div>`;
               if (!L.party) html += `<div class="control-inline"><input type="text" class="text-input" id="cf-party-name" maxlength="40" placeholder="New party name" value="${e(u.partyName || "")}" /><button class="btn btn-xs" id="cf-make-party" ${u.busy ? "disabled" : ""}>Make party</button></div>`;
             }
@@ -14818,14 +14844,14 @@
         },
         bindPanel(box) {
           const u = this.ui;
-          const run = async (fn) => {
+          const run = async (fn, ctx = "") => {
             u.busy = true; u.msg = ""; this.renderPanel();
-            try { await fn(); } catch (err) { u.msg = this.errorText(err); }
+            try { await fn(); } catch (err) { u.msg = this.errorText(err, ctx); }
             u.busy = false; this.renderPanel();
           };
           const byId = (id) => box.querySelector("#" + id);
           byId("cf-table-name")?.addEventListener("input", (ev) => { u.tableName = ev.target.value; });
-          byId("cf-create-table")?.addEventListener("click", () => run(async () => { await this.createTable(u.tableName || ""); u.tableName = ""; u.msg = "Table made. Search for heroes or a party to invite."; }));
+          byId("cf-create-table")?.addEventListener("click", () => run(async () => { await this.createTable(u.tableName || ""); u.tableName = ""; u.msg = "Table made. Search for heroes or a party to invite."; }, "table"));
           const search = byId("cf-search");
           if (search) {
             search.addEventListener("input", (ev) => {
@@ -14848,8 +14874,9 @@
             const ids = [...u.picked];
             const r = await this.invite(ids.filter(x => x.startsWith("h:")).map(x => x.slice(2)), ids.filter(x => x.startsWith("p:")).map(x => x.slice(2)));
             u.picked.clear();
-            const skipped = Array.isArray(r && r.skipped) ? r.skipped.length : 0;
-            u.msg = `Sent ${Number(r && r.invited) || 0} invite${Number(r && r.invited) === 1 ? "" : "s"}${skipped ? `, ${skipped} skipped` : ""}.`;
+            const n = Number(r && r.invited) || 0;
+            const skipped = Array.isArray(r && r.skipped) ? r.skipped.filter(x => x && typeof x === "object").slice(0, 20) : [];
+            u.msg = `Sent ${n} invite${n === 1 ? "" : "s"}.` + (skipped.length ? " Not sent: " + skipped.map(x => `${this.heroName(x.id)} (${this.skipReason(x.why)})`).join("; ") + "." : "");
           }));
           box.querySelectorAll("[data-cf-remove]").forEach(b => b.addEventListener("click", () => {
             const id = b.dataset.cfRemove; const h = this.heroFromRead(id);
@@ -14857,13 +14884,29 @@
           }));
           box.querySelectorAll("[data-cf-place]").forEach(b => b.addEventListener("click", () => this.placeAgain(b.dataset.cfPlace)));
           byId("cf-party-name")?.addEventListener("input", (ev) => { u.partyName = ev.target.value; });
-          byId("cf-make-party")?.addEventListener("click", () => run(async () => { const r = await this.createParty(u.partyName || ""); u.partyName = ""; u.msg = `Party "${(r && r.party && r.party.name) || ""}" made.`; }));
+          byId("cf-make-party")?.addEventListener("click", () => run(async () => { const r = await this.createParty(u.partyName || ""); u.partyName = ""; u.msg = `Party "${(r && r.party && r.party.name) || ""}" made.`; }, "party"));
           byId("cf-new-key")?.addEventListener("click", () => {
             UI.openPromptModal({ title: "Replace the table key?", label: "Use this if the key may have been seen by someone else. Any other browser using the old key stops working.", hideInput: true, confirmText: "Replace key", onConfirm: () => run(async () => { await this.replaceKey(); u.msg = "Key replaced."; }) });
           });
         },
-        errorText(err) {
+        // The id in a skipped invite is a hero's, also for members of an invited party
+        heroName(id) {
+          const u = this.ui, L = this.last || {};
+          const h = (u.results && u.results.heroes || []).find(x => x.id === id) || (L.heroes || []).find(x => x.id === id) || (L.invites || []).find(x => x.hero === id);
+          return h && h.name ? String(h.name).slice(0, 80) : "a hero";
+        },
+        skipReason(why) {
+          return ({
+            "not-found": "not found on CharForge",
+            "joined": "already at the table",
+            "invites-off": "not taking invites",
+            "invites-full": "has too many invites waiting"
+          })[String(why || "")] || String(why || "skipped").slice(0, 40);
+        },
+        errorText(err, ctx = "") {
           const c = String(err && (err.code || err.message) || "");
+          if (ctx === "party" && c === "cf:not-joined") return "No hero can go in a new party: nobody has joined yet, or every hero at the table is already in a party.";
+          if (ctx === "table" && c === "cf:full") return "CharForge has no room for more tables right now. Try again later.";
           const M = {
             "local:offline": "Can't reach CharForge. Check the connection and try again.",
             "local:no-room": "Start hosting the Online Room first.",
@@ -14902,10 +14945,14 @@
             return `<div class="cf-hero-info cf-unlinked" id="tok-cf-info"><span class="cf-pill">Not linked</span><span>Works as an ordinary token until this browser has the CharForge table.</span></div>`;
           }
           const v = (n) => (n === null || n === undefined ? "—" : escapeHtml(String(n)));
+          const notes = [];
+          if (this.hpUnknown(tok)) notes.push("HP is waiting for the sheet: it updates when the hero is next saved.");
+          if (this._dvUnknown && this._dvUnknown.has(tok.cfHero) && !tok.darkvisionFt) notes.push("Darkvision isn't on the sheet, so it's 0: set it by hand below.");
           return `<div class="cf-hero-info" id="tok-cf-info">
               <span class="cf-pill cf-linked">CharForge</span>
               <span>AC <b>${v(tok.ac)}</b></span><span>Speed <b>${v(tok.speed)}</b></span>
               <span>Temp <b>${v(tok.tempHp)}</b></span>${tok.ward ? `<span>Ward <b>${v(tok.ward)}</b></span>` : ""}
+              ${notes.map(n => `<span class="cf-info-note">${escapeHtml(n)}</span>`).join("")}
             </div>`;
         },
 
@@ -25400,7 +25447,11 @@
               });
               document.getElementById("btn-hp-full").addEventListener("click", () => {
                 // Linked: heal the gap between max and what is shown
-                if (CharForge.isLinked(sel)) { if (sel.maxHp - sel.hp > 0) CharForge.linkedDelta(sel, sel.maxHp - sel.hp); this.renderInspector(); return; }
+                if (CharForge.isLinked(sel)) {
+                  if (CharForge.hpUnknown(sel)) { UI.showToast(`${sel.name}: HP isn't known yet (waiting for the sheet), so Full sends nothing`); return; }
+                  if (sel.maxHp - sel.hp > 0) CharForge.linkedDelta(sel, sel.maxHp - sel.hp);
+                  this.renderInspector(); return;
+                }
                 updateHp(sel.maxHp, sel.maxHp);
               });
 
