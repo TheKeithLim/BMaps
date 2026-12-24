@@ -161,6 +161,7 @@ cd qa/harness && ./run-all.sh
   - `cfhp` CF-H1–H10: HP box, buttons, Full, overkill, waiting mark, chat, phone tap.
   - `cfroom` CF-R1–R14: room code, invite panel, placing joined heroes, deleted tokens, escaping, portraits.
   - `cffix2` CF-N1–N9: HP not known yet (null), darkvision note, dead table replaced, Replace key mid-read, skipped-invite reasons.
+  - `cfdead` CF-D1–D3: after CharForge deletes the table, linked tokens are ordinary straight away.
 - **Harness traps:**
   - `page.evaluate()` counts as a user gesture.
   - On the fog layer, lights win clicks.

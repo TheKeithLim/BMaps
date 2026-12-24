@@ -14215,7 +14215,8 @@
         _failures: 0,
         _listeners: [],
 
-        hasKey() { return Boolean(this.enabled && this.key); },
+        // A table CharForge deleted counts as no table: its tokens are ordinary until a new one
+        hasKey() { return Boolean(this.enabled && this.key && !this.dead); },
         isLinked(tok) { return Boolean(tok && tok.cfHero && this.hasKey()); },
         canConnect() { return Boolean(this.enabled && this.dmRoute); },
 
@@ -14359,6 +14360,10 @@
           if (code === "cf:bad-table") {
             this.dead = true;
             this.stop("stopped", "This CharForge table no longer exists, or this browser's key for it was replaced. Linked tokens work as ordinary tokens.");
+            // An open token changes straight away
+            if (State.activeLayer === "tokens") UI.renderInspector();
+            UI.updateTokenQuickBar();
+            Renderer.requestRender();
             UI.showToast("CharForge link stopped: " + this.statusMsg);
             return next;
           }
@@ -14942,7 +14947,8 @@
         heroInfoHtml(tok) {
           if (!this.enabled || !tok || !tok.cfHero) return "";
           if (!this.hasKey()) {
-            return `<div class="cf-hero-info cf-unlinked" id="tok-cf-info"><span class="cf-pill">Not linked</span><span>Works as an ordinary token until this browser has the CharForge table.</span></div>`;
+            const why = this.dead ? "The CharForge table is gone: this works as an ordinary token. Make a new table in the Online Room window to link heroes again." : "Works as an ordinary token until this browser has the CharForge table.";
+            return `<div class="cf-hero-info cf-unlinked" id="tok-cf-info"><span class="cf-pill">Not linked</span><span>${why}</span></div>`;
           }
           const v = (n) => (n === null || n === undefined ? "—" : escapeHtml(String(n)));
           const notes = [];
