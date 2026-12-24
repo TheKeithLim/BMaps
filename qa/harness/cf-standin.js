@@ -23,6 +23,16 @@ function reset() {
 reset();
 const now = () => new Date().toISOString();
 const err = (code, extra = {}) => ({ error: code, ...extra });
+const COND_IDS = ['prone', 'poisoned', 'grappled', 'frightened', 'restrained', 'blinded', 'charmed', 'deafened', 'invisible', 'incapacitated', 'stunned', 'paralyzed', 'petrified', 'unconscious'];
+// Saved conditions with this table's waiting condition changes applied, oldest first; the last change wins
+function projectedConds(t, h) {
+  const set = new Set(h.conditions || []); let conc = h.concentration ?? null;
+  for (const e of (t.waitingC || []).filter(w => w.hero === h.id)) {
+    if (e.condition === 'concentrating') { if (conc === e.spell) conc = null; }
+    else if (e.on) set.add(e.condition); else set.delete(e.condition);
+  }
+  return { conditions: COND_IDS.filter(c => set.has(c)), concentration: conc };
+}
 const tableByKey = (k) => Object.values(S.tables).find(t => t.key === k) || null;
 function projected(t, h) {
   // CharForge saves full HP as null: with a max that's max; without one it's unknown (null)
@@ -41,7 +51,7 @@ const RPC = {
     if (S.tablesFull) return err('cf:full');
     const id = 't_' + crypto.randomBytes(5).toString('hex');
     const key = 'tk_' + crypto.randomBytes(18).toString('base64url');
-    S.tables[id] = { id, name, key, room: null, channel: null, party: null, invites: [], joined: [], waiting: [] };
+    S.tables[id] = { id, name, key, room: null, channel: null, party: null, invites: [], joined: [], waiting: [], waitingC: [] };
     return { table: { id, name }, key };
   },
   cf_table_search(a, t) {
@@ -101,14 +111,45 @@ const RPC = {
     S.events[key] = ev; t.waiting.push(ev);
     return { id: ev.id, status: ev.status };
   },
+  cf_table_condition(a, t) {
+    if (S.oldDb) return { __status: 404, message: 'Could not find the function' };
+    const key = String(a.p_event_key || '');
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) return err('cf:bad-key');
+    const c = a.p_condition, on = a.p_on, spell = a.p_spell;
+    const ok = (COND_IDS.includes(c) && typeof on === 'boolean' && (spell === null || spell === undefined))
+      || (c === 'concentrating' && on === false && typeof spell === 'string' && spell.length >= 1 && spell.length <= 120);
+    if (!ok) return err('cf:bad-payload');
+    if (!t.joined.includes(a.p_hero)) return err('cf:not-joined');
+    const prev = S.events[key];
+    if (prev) {
+      if (prev.hero !== a.p_hero || prev.condition !== c || prev.on !== on || (prev.spell ?? null) !== (spell ?? null)) return err('cf:bad-payload');
+      return { id: prev.id, status: prev.status };
+    }
+    t.today = (t.today || 0) + 1;
+    if (t.today > (S.dailyCap ?? 500)) return err('cf:full');
+    const ev = { id: 'c_' + crypto.randomBytes(4).toString('hex'), hero: a.p_hero, condition: c, on, spell: spell ?? null, key, created_at: now(), status: 'waiting' };
+    S.events[key] = ev; (t.waitingC = t.waitingC || []).push(ev);
+    return { id: ev.id, status: ev.status };
+  },
   cf_table_read(a, t) {
-    return {
+    if (S.oldDb) return {
       v: 1,
       table: { id: t.id, name: t.name, room: t.room, channel: t.channel },
       party: t.party ? { id: t.party, name: S.parties[t.party].name } : null,
       invites: t.invites.map(i => ({ ...i })),
       heroes: t.joined.map(id => { const h = S.heroes[id]; return { id: h.id, name: h.name, portrait: h.portrait, joined_at: h.joined_at || now(), updated_at: h.updated_at, hp: h.hp == null ? (h.max == null ? null : h.max) : h.hp, temp: h.temp, ward: h.ward, max: h.max, ac: h.ac, speed: h.speed, darkvision: h.darkvision, now: projected(t, h) }; }),
       waiting: t.waiting.map(w => ({ id: w.id, hero: w.hero, kind: w.kind, amount: w.amount, from: w.from, key: w.key, created_at: w.created_at })),
+    };
+    return {
+      v: 1,
+      table: { id: t.id, name: t.name, room: t.room, channel: t.channel },
+      party: t.party ? { id: t.party, name: S.parties[t.party].name } : null,
+      invites: t.invites.map(i => ({ ...i })),
+      heroes: t.joined.map(id => { const h = S.heroes[id]; return { id: h.id, name: h.name, portrait: h.portrait, joined_at: h.joined_at || now(), updated_at: h.updated_at, hp: h.hp == null ? (h.max == null ? null : h.max) : h.hp, temp: h.temp, ward: h.ward, max: h.max, ac: h.ac, speed: h.speed, darkvision: h.darkvision,
+        conditions: COND_IDS.filter(c => (h.conditions || []).includes(c)), exhaustion: h.exhaustion || 0, concentration: h.concentration ?? null,
+        now: { ...projected(t, h), ...projectedConds(t, h) } }; }),
+      waiting: t.waiting.map(w => ({ id: w.id, hero: w.hero, kind: w.kind, amount: w.amount, from: w.from, key: w.key, created_at: w.created_at })),
+      waiting_conditions: (t.waitingC || []).map(w => ({ id: w.id, hero: w.hero, condition: w.condition, on: w.on, key: w.key, created_at: w.created_at })),
     };
   },
 };
@@ -128,7 +169,11 @@ const CTL = {
   leave(b) { const t = Object.values(S.tables).slice(-1)[0]; t.joined = t.joined.filter(h => h !== b.hero); return { ok: true }; },
   player(b) { const t = Object.values(S.tables).slice(-1)[0]; const ev = { id: 'e_' + crypto.randomBytes(4).toString('hex'), hero: b.hero, kind: b.kind, amount: b.amount, from: 'player', key: 'pl_' + crypto.randomBytes(6).toString('hex'), created_at: now(), status: 'waiting' }; t.waiting.push(ev); return { ok: true }; },
   // The sheet applies everything waiting into its saved values
-  apply() { for (const t of Object.values(S.tables)) { for (const id of t.joined) { const h = S.heroes[id]; const p = projected(t, h); if (p.hp == null) delete p.hp; Object.assign(h, p); h.updated_at = now(); } t.waiting.forEach(w => { w.status = 'applied'; }); t.waiting = []; } return { ok: true }; },
+  apply() { for (const t of Object.values(S.tables)) { for (const id of t.joined) { const h = S.heroes[id]; const p = projected(t, h); if (p.hp == null) delete p.hp; Object.assign(h, p); h.updated_at = now(); } t.waiting.forEach(w => { w.status = 'applied'; }); t.waiting = [];
+    for (const id of t.joined) { const h = S.heroes[id]; const c = projectedConds(t, h); h.conditions = c.conditions; h.concentration = c.concentration; }
+    (t.waitingC || []).forEach(w => { w.status = 'applied'; }); t.waitingC = []; } return { ok: true }; },
+  // A database without the condition columns (read has no conditions; cf_table_condition missing)
+  oldDb(b) { S.oldDb = Boolean(b.on); return { ok: true }; },
   hero(b) { Object.assign(S.heroes[b.id], b.set || {}); return { ok: true }; },
   portrait(b) { S.portraitData = S.portraitData || {}; S.portraitData[b.hash] = b.data; S.heroes[b.hero].portrait = b.hash; return { ok: true }; },
 };
@@ -161,6 +206,7 @@ http.createServer((req, res) => {
     if (name === 'cf_table_create') out = RPC[name](args);
     else { const t = tableByKey(args.p_key); out = t ? RPC[name](args, t) : err('cf:bad-table'); }
     if (active && f.mode === 'drop-reply') { req.socket.destroy(); return; } // applied, but the reply is lost
+    if (out && out.__status) { const st = out.__status; delete out.__status; return send(st, out); }
     send(out && out.error ? 400 : 200, out);
     }
   });

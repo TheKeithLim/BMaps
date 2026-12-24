@@ -3926,7 +3926,19 @@
       // Hero-link fields on a token. Validated on every create and import; stripped from
       // copies and from anything sent to players.
       // cfDvPending: darkvision was unknown when the hero was placed; the first value a read gives fills it in
-      const HERO_FIELDS = ["cfHero", "tempHp", "ward", "ac", "speed", "cfDvPending"];
+      // cfSpell (the sheet's concentration spell) and cfExhaustion are the DM's only, like temp HP
+      const HERO_FIELDS = ["cfHero", "tempHp", "ward", "ac", "speed", "cfDvPending", "cfSpell", "cfExhaustion"];
+      // Conditions synced with CharForge, by CharForge id. Concentrating starts on the sheet;
+      // Blessed and Dead stay on the map only.
+      const CF_CONDITIONS = {
+        prone: "Prone", poisoned: "Poisoned", grappled: "Grappled", frightened: "Frightened", restrained: "Restrained",
+        blinded: "Blinded", charmed: "Charmed", deafened: "Deafened", invisible: "Invisible", incapacitated: "Incapacitated",
+        stunned: "Stunned", paralyzed: "Paralyzed", petrified: "Petrified", unconscious: "Unconscious"
+      };
+      const CF_CONDITION_ID = Object.fromEntries(Object.entries(CF_CONDITIONS).map(([id, name]) => [name, id]));
+      // A spell name from the sheet: kept exactly (it is sent back to end concentration), at most
+      // 120 characters; it is untrusted text, so it is only ever shown escaped
+      const cleanSpell = (v) => (typeof v === "string" && v.length >= 1 && v.length <= 120 ? v : null);
       const heroFields = (src) => {
         const o = src || {};
         const id = typeof o.cfHero === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(o.cfHero) ? o.cfHero : null;
@@ -3938,10 +3950,12 @@
           ward: id ? (int(o.ward, 0, 9999) ?? 0) : 0,
           ac: id ? optInt(o.ac, 0, 99) : null,
           speed: id ? optInt(o.speed, 0, 999) : null,
-          cfDvPending: Boolean(id && o.cfDvPending === true)
+          cfDvPending: Boolean(id && o.cfDvPending === true),
+          cfSpell: id ? cleanSpell(o.cfSpell) : null,
+          cfExhaustion: id ? (int(o.cfExhaustion, 0, 6) ?? 0) : 0
         };
       };
-      const withoutHeroLink = (t) => ({ ...t, cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null, cfDvPending: false });
+      const withoutHeroLink = (t) => ({ ...t, cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null, cfDvPending: false, cfSpell: null, cfExhaustion: 0 });
 
       const escapeHtml = (str) => String(str ?? "")
         .replace(/&/g, "&amp;")
@@ -6088,6 +6102,11 @@
           Incapacitated: { color: "#f97316", bg: "#c2410c", soft: "rgba(249,115,22,0.24)" },
           Stunned:       { color: "#eab308", bg: "#a16207", soft: "rgba(234,179,8,0.24)" },
           Restrained:    { color: "#fb7185", bg: "#be123c", soft: "rgba(251,113,133,0.24)" },
+          Grappled:      { color: "#d6a35c", bg: "#8a5a1c", soft: "rgba(214,163,92,0.24)" },
+          Deafened:      { color: "#9aa6b8", bg: "#4b5565", soft: "rgba(154,166,184,0.24)" },
+          Paralyzed:     { color: "#2dd4bf", bg: "#0f766e", soft: "rgba(45,212,191,0.24)" },
+          Petrified:     { color: "#a8a29e", bg: "#57534e", soft: "rgba(168,162,158,0.26)" },
+          Unconscious:   { color: "#818cf8", bg: "#4338ca", soft: "rgba(129,140,248,0.24)" },
           Frightened:    { color: "#a855f7", bg: "#7e22ce", soft: "rgba(168,85,247,0.24)" },
           Charmed:       { color: "#ec4899", bg: "#be185d", soft: "rgba(236,72,153,0.24)" },
           Invisible:     { color: "#38bdf8", bg: "#0369a1", soft: "rgba(56,189,248,0.24)" },
@@ -6095,8 +6114,9 @@
           Dead:          { color: "#ef4444", bg: "#b91c1c", soft: "rgba(239,68,68,0.26)" }
         },
         STATUS_LIST: [
-          "Concentrating", "Prone", "Poisoned", "Blinded", "Incapacitated",
-          "Stunned", "Restrained", "Frightened", "Charmed", "Invisible", "Blessed", "Dead"
+          "Concentrating", "Prone", "Poisoned", "Grappled", "Restrained", "Blinded", "Deafened",
+          "Frightened", "Charmed", "Invisible", "Incapacitated", "Stunned", "Paralyzed",
+          "Petrified", "Unconscious", "Blessed", "Dead"
         ],
         getStatusMeta(st) {
           return this.STATUS_META[st] || { color: "#d99b38", bg: "#92400e", soft: "rgba(217,155,56,0.22)" };
@@ -6113,6 +6133,11 @@
             Frightened:    `<path d="M12 4.5v9.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="18.5" r="1.9" fill="currentColor"/>`,
             Charmed:       `<path d="M12 20.2s-7.4-4.7-7.4-10.1A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.4 2.9c0 5.4-7.4 10.1-7.4 10.1Z" fill="currentColor"/>`,
             Invisible:     `<circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2.2" stroke-dasharray="3.2 2.6" fill="none"/><circle cx="12" cy="12" r="2.2" fill="currentColor" opacity="0.65"/>`,
+            Grappled:      `<path d="M7 20v-7.5a2 2 0 0 1 4 0V9a2 2 0 0 1 4 0v1.2a2 2 0 0 1 4 0V15a5 5 0 0 1-5 5Z" fill="currentColor"/><path d="M3.5 9.5h4M3.5 13h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
+            Deafened:      `<path d="M8 15.5c0 2.5 1.6 4.5 4 4.5 1.9 0 3-1.4 3-3 0-2.4 3-3.2 3-7a6 6 0 0 0-12 0" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><line x1="4" y1="20" x2="20" y2="4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`,
+            Paralyzed:     `<rect x="5" y="5" width="14" height="14" rx="2.5" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M9.5 9v6M14.5 9v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`,
+            Petrified:     `<path d="M4 18.5L8.5 7l4 4.5L15 6l5 12.5Z" fill="currentColor"/><path d="M8.5 7l1.5 5.5M15 6l-1 6" stroke="#0e1118" stroke-width="1.3"/>`,
+            Unconscious:   `<path d="M5 6h5l-5 6h5M13 11h4l-4 5h4" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
             Blessed:       `<circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2M5.3 5.3l2.3 2.3M16.4 16.4l2.3 2.3M18.7 5.3l-2.3 2.3M7.6 16.4l-2.3 2.3" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
             Dead:          `<path d="M12 3.5c-4.4 0-7.5 3-7.5 6.8 0 2.4 1.2 4.4 3 5.5V19a1.5 1.5 0 0 0 1.5 1.5h6A1.5 1.5 0 0 0 16.5 19v-3.2c1.8-1.1 3-3.1 3-5.5 0-3.8-3.1-6.8-7.5-6.8Z" fill="currentColor"/><circle cx="9.2" cy="10.8" r="1.7" fill="#0e1118"/><circle cx="14.8" cy="10.8" r="1.7" fill="#0e1118"/><path d="M10.5 16.5v2.2M13.5 16.5v2.2" stroke="#0e1118" stroke-width="1.5" stroke-linecap="round"/>`
           };
@@ -11230,6 +11255,8 @@
                 seeInMagicalDarkness: Boolean(t.seeInMagicalDarkness),
                 hidden: Boolean(t.hidden),
                 isSample: Boolean(t.isSample),
+                // Players' pages only: this hero's conditions are changed on the CharForge sheet
+                ...(fromSync && State.viewMode === "player" && t.sheetConds === true ? { sheetConds: true } : {}),
                 ...heroFields(t)
               };
             });
@@ -11895,6 +11922,9 @@
                 // The hero link, temp HP, ward, AC and speed stay on the DM's side
                 const t = { ...t0 };
                 for (const f of HERO_FIELDS) delete t[f];
+                // One yes/no mark: this hero's conditions come from a sheet (nothing else about the link)
+                delete t.sheetConds;
+                if (t0.cfHero && CharForge.condSyncedTok(t0)) t.sheetConds = true;
                 if (t.type === "monster") {
                   // Preserve visual health bar ratio & dead state without leaking exact DM HP numbers
                   const maxHp = Math.max(1, Number(t.maxHp) || 1);
@@ -13829,7 +13859,8 @@
               } else if (act.kind === "toggle-status") {
                 const tok = TokenManager.getById(act.tokenId);
                 const st = String(act.status || "");
-                if (tok && tok.type === "player" && !tok.hidden && TokenManager.STATUS_LIST.includes(st)) {
+                // A synced hero's sheet conditions change on the sheet only (checked here: players' pages can't be trusted)
+                if (tok && tok.type === "player" && !tok.hidden && TokenManager.STATUS_LIST.includes(st) && CharForge.roomMayToggle(tok, st)) {
                   const idx = tok.statuses.indexOf(st);
                   if (idx === -1) tok.statuses.push(st);
                   else tok.statuses.splice(idx, 1);
@@ -14003,7 +14034,7 @@
                 } else if (act.kind === "toggle-status") {
                   const tok = (liveScene.snapshot.tokens || []).find(t => t.id === act.tokenId);
                   const st = String(act.status || "");
-                  if (tok && tok.type === "player" && !tok.hidden && TokenManager.STATUS_LIST.includes(st)) {
+                  if (tok && tok.type === "player" && !tok.hidden && TokenManager.STATUS_LIST.includes(st) && CharForge.roomMayToggle(tok, st)) {
                     if (!Array.isArray(tok.statuses)) tok.statuses = [];
                     const idx = tok.statuses.indexOf(st);
                     if (idx === -1) tok.statuses.push(st);
@@ -14237,8 +14268,11 @@
           } catch (_) {}
           try {
             const q = JSON.parse(localStorage.getItem(this.QUEUE_KEY) || "[]");
-            this.queue = Array.isArray(q) ? q.filter(e => e && typeof e.hero === "string" && (e.kind === "damage" || e.kind === "heal")
-              && Number.isInteger(e.amount) && e.amount >= 1 && e.amount <= 999 && /^[A-Za-z0-9_-]{8,64}$/.test(String(e.key || ""))).slice(0, 500) : [];
+            const okHp = (e) => (e.kind === "damage" || e.kind === "heal") && Number.isInteger(e.amount) && e.amount >= 1 && e.amount <= 999;
+            const okCond = (e) => e.kind === "condition" && typeof e.on === "boolean"
+              && ((CF_CONDITIONS[e.condition] && e.spell == null) || (e.condition === "concentrating" && e.on === false && cleanSpell(e.spell) !== null));
+            this.queue = Array.isArray(q) ? q.filter(e => e && typeof e.hero === "string" && (okHp(e) || okCond(e))
+              && /^[A-Za-z0-9_-]{8,64}$/.test(String(e.key || ""))).slice(0, 500) : [];
           } catch (_) { this.queue = []; }
           this.pruneQueue();
         },
@@ -14248,6 +14282,14 @@
           const before = this.queue.length;
           this.queue = this.queue.filter(e => tid && e.table === tid);
           const dropped = before - this.queue.length;
+          // CharForge drops condition changes over 24 hours old: don't send ours either
+          const tooOld = Date.now() - 24 * 3600 * 1000;
+          const n0 = this.queue.length;
+          this.queue = this.queue.filter(e => e.kind !== "condition" || Number(e.at) > tooOld);
+          if (this.queue.length < n0) {
+            this.saveQueue();
+            UI.showToast(`${n0 - this.queue.length} unsent condition change${n0 - this.queue.length === 1 ? "" : "s"} over a day old discarded (not sent)`);
+          }
           this.accepted = this.accepted.filter(a => tid && a.ev.table === tid);
           if (dropped > 0) {
             this.saveQueue();
@@ -14342,8 +14384,8 @@
               // The read worked; retry the refused change with the usual backoff
               next = this.handleError(sendErr, next);
               this.setStatus("retrying", sendErr.code === "cf:full"
-                ? "CharForge's daily limit of HP changes for this table is reached. Changes wait here and are retried."
-                : `An HP change couldn't be sent (${sendErr.code || "error"}). Retrying…`);
+                ? "CharForge's daily limit of changes for this table is reached. Changes wait here and are retried."
+                : `A change couldn't be sent to CharForge (${sendErr.code || "error"}). Retrying…`);
             } else {
               this._failures = 0;
               if (this.status !== "ok") this.setStatus("ok");
@@ -14385,7 +14427,11 @@
           while (this.running && this.queue.length > 0) {
             const ev = this.queue[0];
             try {
-              await this.rpc("cf_table_hp", { p_key: this.key, p_hero: ev.hero, p_kind: ev.kind, p_amount: ev.amount, p_event_key: ev.key });
+              if (ev.kind === "condition") {
+                await this.rpc("cf_table_condition", { p_key: this.key, p_hero: ev.hero, p_condition: ev.condition, p_on: ev.on, p_event_key: ev.key, p_spell: ev.condition === "concentrating" ? ev.spell : null });
+              } else {
+                await this.rpc("cf_table_hp", { p_key: this.key, p_hero: ev.hero, p_kind: ev.kind, p_amount: ev.amount, p_event_key: ev.key });
+              }
             } catch (e) {
               const code = String(e && e.code || "");
               if (code === "local:offline" || code === "cf:rate" || code === "cf:bad-table") throw e;
@@ -14393,7 +14439,11 @@
                 // This change can never be accepted: drop it and say so
                 this.queue.shift(); this.saveQueue();
                 const tok = State.tokens.find(t => t.cfHero === ev.hero);
-                UI.showToast(`${tok ? tok.name : "Hero"}: change of ${ev.kind === "damage" ? "-" : "+"}${ev.amount} HP not sent (${code === "cf:not-joined" ? "the hero has left the table" : "refused"})`);
+                const what = ev.kind === "condition"
+                  ? (ev.condition === "concentrating" ? "ending concentration" : `${ev.on ? "adding" : "removing"} ${CF_CONDITIONS[ev.condition] || "a condition"}`)
+                  : `change of ${ev.kind === "damage" ? "-" : "+"}${ev.amount} HP`;
+                UI.showToast(`${tok ? tok.name : "Hero"}: ${what} not sent (${code === "cf:not-joined" ? "the hero has left the table" : "refused"})`);
+                this.refreshHero(ev.hero);
                 continue;
               }
               return e; // e.g. HTTP 500: keep it queued, still read
@@ -14445,16 +14495,32 @@
           return ev;
         },
 
+        // Queue a condition change: a CharForge id on or off, or the end of concentration on a spell
+        queueCondition(heroId, condition, on, spell = null) {
+          if (!heroId || !this.table || !this.table.id) return null;
+          const conc = condition === "concentrating";
+          if (conc ? (on !== false || cleanSpell(spell) === null) : !CF_CONDITIONS[condition]) return null;
+          const ev = { hero: heroId, kind: "condition", condition, on: Boolean(on), spell: conc ? spell : null, key: this.makeEventKey(), at: Date.now(), table: this.table.id };
+          this.queue.push(ev);
+          this.saveQueue();
+          this.refreshHero(heroId);
+          this.kick();
+          return ev;
+        },
+
         // Changes of ours not yet included in the last read ("now" already holds waiting ones)
         pendingFor(heroId) {
-          const inWaiting = new Set(((this.last && this.last.waiting) || []).map(w => w && w.key).filter(Boolean));
+          const L = this.last || {};
+          const inWaiting = new Set([...(L.waiting || []), ...(L.waitingConditions || [])].map(w => w && w.key).filter(Boolean));
           const tid = this.table && this.table.id;
           return [...this.accepted.map(a => a.ev), ...this.queue]
             .filter(e => e.hero === heroId && e.table === tid && !inWaiting.has(e.key));
         },
+        hpPendingFor(heroId) { return this.pendingFor(heroId).filter(e => e.kind !== "condition"); },
+        // The ⧗ mark counts HP changes only
         waitingFor(heroId) {
           const w = ((this.last && this.last.waiting) || []).filter(x => x && x.hero === heroId).length;
-          return w + this.pendingFor(heroId).length;
+          return w + this.hpPendingFor(heroId).length;
         },
 
         // Damage uses ward, then temp, then HP; healing never goes past max
@@ -14486,9 +14552,24 @@
           // CharForge saves full HP as null: with a max that means full; without one, not known yet
           if (!isNum(now.hp)) now.hp = isNum(h.hp) ? h.hp : max;
           const hpUnknown = !isNum(now.hp);
-          const p = this.project(hpUnknown ? { ...now, hp: 0 } : now, max, this.pendingFor(h.id));
+          const p = this.project(hpUnknown ? { ...now, hp: 0 } : now, max, this.hpPendingFor(h.id));
           const optNum = (v) => (isNum(v) ? Number(v) : null);
-          return { name: typeof h.name === "string" ? h.name : undefined, hp: hpUnknown ? undefined : p.hp, hpUnknown, tempHp: p.temp, ward: p.ward, maxHp: max, ac: optNum(h.ac), speed: optNum(h.speed) };
+          const out = { name: typeof h.name === "string" ? h.name : undefined, hp: hpUnknown ? undefined : p.hp, hpUnknown, tempHp: p.temp, ward: p.ward, maxHp: max, ac: optNum(h.ac), speed: optNum(h.speed) };
+          // Conditions: only once CharForge sends them ("now.conditions"); before that, tokens keep today's behaviour
+          if (h.now && typeof h.now === "object" && Array.isArray(h.now.conditions)) {
+            const on = new Set(h.now.conditions.filter(c => typeof c === "string" && CF_CONDITIONS[c]));
+            let spell = cleanSpell(h.now.concentration);
+            for (const e of this.pendingFor(h.id)) {
+              if (e.kind !== "condition") continue;
+              if (e.condition === "concentrating") { if (spell === e.spell) spell = null; }
+              else if (e.on) on.add(e.condition); else on.delete(e.condition);
+            }
+            out.conditions = Object.keys(CF_CONDITIONS).filter(c => on.has(c));
+            out.spell = spell;
+            const ex = Math.round(Number(h.exhaustion));
+            out.exhaustion = Number.isFinite(ex) ? Math.max(0, Math.min(6, ex)) : 0;
+          }
+          return out;
         },
         hpUnknown(tok) {
           if (!tok || !tok.cfHero) return false;
@@ -14513,7 +14594,8 @@
             party: r.party && typeof r.party === "object" ? r.party : null,
             invites: Array.isArray(r.invites) ? r.invites.filter(x => x && typeof x === "object").slice(0, 200) : [],
             heroes: Array.isArray(r.heroes) ? r.heroes.filter(h => h && typeof h.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(h.id)).slice(0, 50) : [],
-            waiting: Array.isArray(r.waiting) ? r.waiting.filter(w => w && typeof w === "object").slice(0, 500) : []
+            waiting: Array.isArray(r.waiting) ? r.waiting.filter(w => w && typeof w === "object").slice(0, 500) : [],
+            waitingConditions: Array.isArray(r.waiting_conditions) ? r.waiting_conditions.filter(w => w && typeof w === "object").slice(0, 500) : []
           };
           this.lastReadAt = Date.now();
           if (this.last.table && this.last.table.name && this.table) this.table.name = String(this.last.table.name).slice(0, 80);
@@ -14634,7 +14716,7 @@
           const leftNames = new Set();
           for (const id of this.allLinkedHeroIds()) {
             if (joined.has(id)) continue;
-            this.eachHeroToken(id, (t) => { leftNames.add(t.name); Object.assign(t, { cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null, cfDvPending: false }); unlinked = true; });
+            this.eachHeroToken(id, (t) => { leftNames.add(t.name); Object.assign(t, { cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null, cfDvPending: false, cfSpell: null, cfExhaustion: 0 }); unlinked = true; });
           }
           if (unlinked) {
             UI.showToast(`${[...leftNames].join(", ")} left the CharForge table: now an ordinary token`);
@@ -14961,6 +15043,36 @@
           State.hasUnsavedChanges = true;
           return true;
         },
+        // Conditions on this token follow the CharForge sheet (the database sends them)
+        condSynced(heroId) {
+          const h = this.heroFromRead(heroId);
+          return Boolean(h && h.now && typeof h.now === "object" && Array.isArray(h.now.conditions));
+        },
+        condSyncedTok(tok) { return Boolean(tok && this.isLinked(tok) && this.condSynced(tok.cfHero)); },
+        // Only the hero's sheet (or the DM) changes these on a synced token
+        isSheetCondition(st) { return Boolean(CF_CONDITION_ID[st]) || st === "Concentrating"; },
+        // A room player's toggle-status: refused for sheet conditions on a synced hero
+        roomMayToggle(tok, st) { return !(this.condSyncedTok(tok) && this.isSheetCondition(st)); },
+        // The DM toggles a condition on a token. Returns true when handled here (synced hero).
+        toggleCondition(tok, st) {
+          if (!this.condSyncedTok(tok) || !this.isSheetCondition(st)) return false;
+          if (st === "Concentrating") {
+            if (!tok.cfSpell || !tok.statuses.includes("Concentrating")) {
+              UI.showToast(`${tok.name}: concentration starts on the CharForge sheet`);
+              return true;
+            }
+            if (!this.queueCondition(tok.cfHero, "concentrating", false, tok.cfSpell)) { UI.showToast("This CharForge table isn't ready yet: change not sent"); return true; }
+            if (typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name} lost Concentrating`, { category: "status", secret: Boolean(tok.hidden) });
+            State.hasUnsavedChanges = true;
+            return true;
+          }
+          const on = !tok.statuses.includes(st);
+          if (!this.queueCondition(tok.cfHero, CF_CONDITION_ID[st], on)) { UI.showToast("This CharForge table isn't ready yet: change not sent"); return true; }
+          // Logged once, when the DM makes it (changes made on the sheet are not logged)
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name} ${on ? "gained" : "lost"} ${st}`, { category: "status", secret: Boolean(tok.hidden) });
+          State.hasUnsavedChanges = true;
+          return true;
+        },
         waitingMarkHtml(tok) {
           if (!this.isLinked(tok)) return "";
           const n = this.waitingFor(tok.cfHero);
@@ -14977,10 +15089,14 @@
           const notes = [];
           if (this.hpUnknown(tok)) notes.push("HP is waiting for the sheet: it updates when the hero is next saved.");
           if (tok.cfDvPending) notes.push("Darkvision isn't on the sheet, so it's 0: set it by hand below.");
+          const synced = this.condSyncedTok(tok);
+          if (synced) notes.push("Conditions follow the sheet. Concentration starts there; you can end it here.");
           return `<div class="cf-hero-info" id="tok-cf-info">
               <span class="cf-pill cf-linked">CharForge</span>
               <span>AC <b>${v(tok.ac)}</b></span><span>Speed <b>${v(tok.speed)}</b></span>
               <span>Temp <b>${v(tok.tempHp)}</b></span>${tok.ward ? `<span>Ward <b>${v(tok.ward)}</b></span>` : ""}
+              ${synced && tok.cfExhaustion > 0 ? `<span>Exhaustion <b>${v(tok.cfExhaustion)}</b></span>` : ""}
+              ${synced && tok.cfSpell && tok.statuses.includes("Concentrating") ? `<span class="cf-info-note">Concentrating on <b>${escapeHtml(tok.cfSpell)}</b></span>` : ""}
               ${notes.map(n => `<span class="cf-info-note">${escapeHtml(n)}</span>`).join("")}
             </div>`;
         },
@@ -15021,6 +15137,17 @@
             if (vals.ward !== undefined && vals.ward !== null) set("ward", toInt(vals.ward, 0, 9999));
             if (vals.ac !== undefined) set("ac", vals.ac === null ? null : toInt(vals.ac, 0, 99));
             if (vals.speed !== undefined) set("speed", vals.speed === null ? null : toInt(vals.speed, 0, 999));
+            if (Array.isArray(vals.conditions)) {
+              // The sheet's conditions; Blessed, Dead and anything else stay as the DM set them
+              const keep = (t.statuses || []).filter(st => !CF_CONDITION_ID[st] && st !== "Concentrating");
+              const synced = vals.conditions.map(c => CF_CONDITIONS[c]).filter(Boolean);
+              if (vals.spell) synced.push("Concentrating");
+              const next = TokenManager.STATUS_LIST.filter(st => synced.includes(st) || keep.includes(st))
+                .concat(keep.filter(st => !TokenManager.STATUS_LIST.includes(st)));
+              if (next.join("|") !== (t.statuses || []).join("|")) { t.statuses = next; changed = true; }
+              set("cfSpell", vals.spell || null);
+              set("cfExhaustion", vals.exhaustion || 0);
+            }
           });
           if (!changed) return false;
           State.hasUnsavedChanges = true;
@@ -24036,6 +24163,18 @@
               const curTok = TokenManager.getSelected();
               if (!curTok) return;
               if (State.viewMode === "player" && curTok.type !== "player") return;
+              // Players (and the DM's own Player View preview) change a sheet hero's conditions on the sheet
+              if (State.viewMode === "player" && (curTok.sheetConds || CharForge.condSyncedTok(curTok)) && CharForge.isSheetCondition(st)) {
+                UI.showToast(`${st}: Change this on your sheet`);
+                return;
+              }
+              if (State.viewMode !== "player" && CharForge.toggleCondition(curTok, st)) {
+                if (State.activeLayer === "tokens") this.renderInspector();
+                this.renderStatusQuickPopover(curTok);
+                this.updateTokenQuickBar();
+                Renderer.requestRender();
+                return;
+              }
               const idx = curTok.statuses.indexOf(st);
               const added = idx === -1;
               if (added) curTok.statuses.push(st);
@@ -25487,6 +25626,12 @@
               document.querySelectorAll("[data-tok-status]").forEach((chip) => {
                 chip.addEventListener("click", () => {
                   const st = chip.dataset.tokStatus;
+                  if (CharForge.toggleCondition(sel, st)) {
+                    this.renderInspector();
+                    this.updateTokenQuickBar();
+                    Renderer.requestRender();
+                    return;
+                  }
                   const idx = sel.statuses.indexOf(st);
                   const added = idx === -1;
                   if (added) sel.statuses.push(st);
