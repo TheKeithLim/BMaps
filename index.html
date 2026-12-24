@@ -1046,7 +1046,8 @@
     .cf-row { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--text-secondary); }
     .cf-row b { color:var(--text-primary); }
     .cf-note { font-size:12px; color:var(--text-secondary); line-height:1.4; }
-    .cf-note.cf-bad, .cf-msg { color:var(--signal); }
+    .cf-note.cf-bad { color:var(--signal); }
+    .cf-msg:not(.cf-bad) { color:var(--accent); }
     .cf-sub { font-size:11px; color:var(--text-muted); margin-top:2px; }
     .cf-list { display:flex; flex-direction:column; gap:2px; max-height:180px; overflow:auto; }
     .cf-pick, .cf-item { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:32px; padding:3px 6px; border-radius:6px; font-size:12px; background:rgba(255,255,255,0.03); }
@@ -3923,7 +3924,8 @@
       const CHARFORGE_ENABLED = StorageScope.ns === "preview" || (StorageScope.ns === "" && CHARFORGE_ON_LIVE);
       // Hero-link fields on a token. Validated on every create and import; stripped from
       // copies and from anything sent to players.
-      const HERO_FIELDS = ["cfHero", "tempHp", "ward", "ac", "speed"];
+      // cfDvPending: darkvision was unknown when the hero was placed; the first value a read gives fills it in
+      const HERO_FIELDS = ["cfHero", "tempHp", "ward", "ac", "speed", "cfDvPending"];
       const heroFields = (src) => {
         const o = src || {};
         const id = typeof o.cfHero === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(o.cfHero) ? o.cfHero : null;
@@ -3934,10 +3936,11 @@
           tempHp: id ? (int(o.tempHp, 0, 9999) ?? 0) : 0,
           ward: id ? (int(o.ward, 0, 9999) ?? 0) : 0,
           ac: id ? optInt(o.ac, 0, 99) : null,
-          speed: id ? optInt(o.speed, 0, 999) : null
+          speed: id ? optInt(o.speed, 0, 999) : null,
+          cfDvPending: Boolean(id && o.cfDvPending === true)
         };
       };
-      const withoutHeroLink = (t) => ({ ...t, cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null });
+      const withoutHeroLink = (t) => ({ ...t, cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null, cfDvPending: false });
 
       const escapeHtml = (str) => String(str ?? "")
         .replace(/&/g, "&amp;")
@@ -14514,12 +14517,31 @@
           this.lastReadAt = Date.now();
           if (this.last.table && this.last.table.name && this.table) this.table.name = String(this.last.table.name).slice(0, 80);
           let any = false;
+          let dvFilled = false;
           for (const h of this.last.heroes) {
             if (this.applyHero(h.id, this.heroValues(h), { broadcast: false })) any = true;
+            // Darkvision unknown at placement: take the sheet's first value once (0 too); then it's the DM's
+            const dvRaw = h.darkvision;
+            const dv = dvRaw === null || dvRaw === undefined || dvRaw === "" ? NaN : Number(dvRaw);
+            if (Number.isFinite(dv) && dv >= 0) {
+              this.eachHeroToken(h.id, (t) => {
+                if (!t.cfDvPending) return;
+                t.darkvisionFt = Math.min(300, Math.round(dv));
+                t.cfDvPending = false;
+                dvFilled = true;
+              });
+            }
           }
+          if (dvFilled) { any = true; FogEngine.markDirty(); Renderer.requestRender(); }
           if (any) SyncManager.broadcastNow({ includeMap: false, includeFog: false });
           // The waiting mark can change without any HP change
+          UI.updateTokenQuickBar();
           const sel = TokenManager.getSelected();
+          if (dvFilled && sel && sel.cfHero && State.activeLayer === "tokens") {
+            const ae = document.activeElement;
+            const typing = ae && ae.closest && ae.closest(".rightbar") && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+            if (typing) this._inspectorStale = true; else UI.renderInspector();
+          }
           if (sel && this.isLinked(sel) && State.activeLayer === "tokens") {
             const want = this.waitingMarkHtml(sel) ? String(this.waitingFor(sel.cfHero)) : "";
             const el = document.getElementById("tok-cf-wait");
@@ -14611,7 +14633,7 @@
           const leftNames = new Set();
           for (const id of this.allLinkedHeroIds()) {
             if (joined.has(id)) continue;
-            this.eachHeroToken(id, (t) => { leftNames.add(t.name); Object.assign(t, { cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null }); unlinked = true; });
+            this.eachHeroToken(id, (t) => { leftNames.add(t.name); Object.assign(t, { cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null, cfDvPending: false }); unlinked = true; });
           }
           if (unlinked) {
             UI.showToast(`${[...leftNames].join(", ")} left the CharForge table: now an ordinary token`);
@@ -14726,7 +14748,7 @@
           });
           tok.x = spot.x; tok.y = spot.y; // exact square centre of the live map (its grid may differ)
           if (!(Number.isFinite(dv) && h.darkvision !== null && h.darkvision !== undefined)) {
-            (this._dvUnknown = this._dvUnknown || new Set()).add(h.id);
+            tok.cfDvPending = true;
             UI.showToast(`${tok.name}: darkvision isn't on the CharForge sheet, so it's 0. Set it by hand if they have it.`);
           }
           if (this.portraits && h.portrait && this.portraits[h.portrait]) tok.avatarDataUrl = this.portraits[h.portrait];
@@ -14842,7 +14864,7 @@
             }
             html += `<div class="btn-row"><button class="btn btn-xs" id="cf-new-key">Replace key</button></div>`;
           }
-          if (u.msg) html += `<div class="cf-note cf-msg">${e(u.msg)}</div>`;
+          if (u.msg) html += `<div class="cf-note cf-msg${u.msgBad ? " cf-bad" : ""}" id="cf-msg">${e(u.msg)}</div>`;
           box.innerHTML = html;
           this.bindPanel(box);
           if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); try { if (caret != null) el.setSelectionRange(caret, caret); } catch (_) {} } }
@@ -14850,8 +14872,8 @@
         bindPanel(box) {
           const u = this.ui;
           const run = async (fn, ctx = "") => {
-            u.busy = true; u.msg = ""; this.renderPanel();
-            try { await fn(); } catch (err) { u.msg = this.errorText(err, ctx); }
+            u.busy = true; u.msg = ""; u.msgBad = false; this.renderPanel();
+            try { await fn(); } catch (err) { u.msg = this.errorText(err, ctx); u.msgBad = true; }
             u.busy = false; this.renderPanel();
           };
           const byId = (id) => box.querySelector("#" + id);
@@ -14865,8 +14887,8 @@
               const q = u.query.trim();
               if (q.length < 3) { if (u.results) { u.results = null; this.renderPanel(); } return; }
               this._searchTimer = setTimeout(async () => {
-                try { const res = await this.search(q); if (u.query.trim() === q) { u.results = res; u.msg = ""; } }
-                catch (err) { u.msg = this.errorText(err); }
+                try { const res = await this.search(q); if (u.query.trim() === q) { u.results = res; u.msg = ""; u.msgBad = false; } }
+                catch (err) { u.msg = this.errorText(err); u.msgBad = true; }
                 this.renderPanel();
               }, 350);
             });
@@ -14953,7 +14975,7 @@
           const v = (n) => (n === null || n === undefined ? "—" : escapeHtml(String(n)));
           const notes = [];
           if (this.hpUnknown(tok)) notes.push("HP is waiting for the sheet: it updates when the hero is next saved.");
-          if (this._dvUnknown && this._dvUnknown.has(tok.cfHero) && !tok.darkvisionFt) notes.push("Darkvision isn't on the sheet, so it's 0: set it by hand below.");
+          if (tok.cfDvPending) notes.push("Darkvision isn't on the sheet, so it's 0: set it by hand below.");
           return `<div class="cf-hero-info" id="tok-cf-info">
               <span class="cf-pill cf-linked">CharForge</span>
               <span>AC <b>${v(tok.ac)}</b></span><span>Speed <b>${v(tok.speed)}</b></span>
@@ -25505,12 +25527,14 @@
 
               document.getElementById("tok-darkvision").addEventListener("change", (e) => {
                 sel.darkvisionFt = Math.max(0, Math.min(300, Number(e.target.value) || 0));
+                sel.cfDvPending = false;
                 FogEngine.markDirty();
                 Renderer.requestRender();
               });
               document.querySelectorAll("[data-dv-set]").forEach((btn) => {
                 btn.addEventListener("click", () => {
                   sel.darkvisionFt = Number(btn.dataset.dvSet);
+                  sel.cfDvPending = false;
                   FogEngine.markDirty();
                   this.renderInspector();
                   Renderer.requestRender();
