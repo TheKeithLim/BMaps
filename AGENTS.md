@@ -1,6 +1,6 @@
 # ArcaneTable (BMaps): brief for agents that manage tasks and features
 
-Written 2026-12-24 at commit `c65d28b` (main). Read this before planning or changing anything, and keep it up to date when a change makes part of it wrong.
+Written 2026-12-24 at commit `c65d28b` (main); CharForge link and room reconnect added on `preview`. Read this before planning or changing anything, and keep it up to date when a change makes part of it wrong.
 
 ## 1. What the product is
 
@@ -75,14 +75,26 @@ Everything lives inside one IIFE in `index.html`. Each module is a `const Name =
 | `Viewport`, `Renderer` | 16631 / 16710 | Canvas render loop, `drawMapProps` (clipped per pixel to the vision masks in player POV), video loop |
 | `TapPath` | 19432 | Touch tap-to-move |
 | `UI` | 21771 | Every DOM panel, inspector, toolbar wiring and keyboard shortcut |
+| `CharForge` | ~14100 | The CharForge link (see "CharForge link" below): linked hero tokens, the `cf_table_*` calls, the queue of unsent HP changes, the invite panel in the Online Room window, placing joined heroes |
 
 ### Views and routes
 - No hash: the **DM view**, which can toggle into a Player View preview.
 - `#player`: the **Player TV**. It pairs with one DM tab (`boundDmId`, `dm-alive`/`dm-bye`).
-- `#room=<code>`: an **Online Room** player client.
+- `#room=<code>`: an **Online Room** player client. It reconnects by itself: it keeps trying the same code (gaps up to 15 s, at once when visible or back online) until Leave Room. Both sides send `room-ping` every 4 s; a link silent for 12 s counts as lost. New room codes look like `DRAGON-4821-K7QM`; older typed codes still work.
+
+### CharForge link (preview only for now)
+- Links tokens to heroes on CharForge (the owner's character-sheet app). HP changes made at the table go to the hero's sheet, and the sheet's own changes come back.
+- **Switch:** `CHARFORGE_ON_LIVE` near the top of the IIFE, `false`. `/preview/` always has the link; `/pr-N/` builds never do. Flip the constant only when the owner says so.
+- **Who calls:** only the DM's own page (`CharForge.dmRoute`: not `#player`, not `#room=`), and only once the DM has made a table or opens the panel with one. URL and publishable key in `CHARFORGE_CFG` (from CharForgeII's `cloud-config.js`).
+- **Calls:** `POST {url}/rest/v1/rpc/cf_table_*`: create, search, invite, room, close_room, new_key, party, remove, portraits, hp, read. Errors arrive as `{error:"cf:..."}` or a non-2xx `{message:"cf:..."}`. `cf:bad-table` stops the link; `cf:bad-payload`, `cf:bad-key` (malformed event key) and `cf:not-joined` drop that one change; `cf:rate` waits `retry_after`; `cf:full` keeps the change queued.
+- **Reads:** every 3 s visible, 15 s hidden, and right after a send; backs off to 60 s on errors. Shown HP = the read's `now` + our own unsent or just-accepted changes not yet in `waiting` (matched by event key). Damage uses ward, then temp, then HP.
+- **Token fields:** `cfHero`, `tempHp`, `ward`, `ac`, `speed` (`heroFields()` validates them on create and import). One HP per hero in every scene: `CharForge.applyHero()` writes onto `State.tokens` and every scene snapshot, then `broadcastNow`. Copies (duplicate, copy, paste, clipboard) drop the link. On a linked token, name and max HP are read-only and the HP controls only queue raw changes (`linkedDelta`). Without the table key a token shows "Not linked" and works as an ordinary one.
+- **Joining:** a hero who joins gets one token on the LIVE scene near the middle of its view, away from walls, even while the DM preps another scene, and only after a scene switch finishes. A token the DM deleted is not placed again until "Place token". A hero who leaves keeps an ordinary token. Guests by link get no token.
+- **Room code:** remembered per table; `cf_table_room` after hosting; `cf_table_close_room` on Stop Hosting and Stop Sharing only, never on tab close.
 
 ### Sync messages
-- DM to players: `dm-state`, `dm-camera`, `dm-video-blob` (local TV), `dm-video-data` (Online Room, chunked base64 with geometry), `dm-stop-sharing`, `dm-alive`, `dm-bye`.
+- DM to players: `dm-state`, `dm-camera`, `dm-video-blob` (local TV), `dm-video-data` (Online Room, chunked base64 with geometry), `dm-stop-sharing`, `dm-alive`, `dm-bye`, `dm-notice` (fixed text, e.g. "the DM is preparing another scene" when a player tries to move then).
+- Online Room only, both ways: `room-ping` (every 4 s); host to players: `room-closed` (Stop Hosting).
 - Players to DM: `player-hello`, `player-alive` (every 3 s), `player-bye`, `player-action`.
 - Every payload to players must go through `sanitizePayloadForPlayers` or `sanitizeForPlayers: true`.
 
@@ -96,7 +108,8 @@ The keys below are the base names (DM-side, per browser):
 - `arcanetable_token_clipboard_v1`
 - `arcanetable_monster_sets_v1`
 - `arcanetable_controls_hint_dismissed`, `arcanetable_quickstart_dismissed`
-- `arcanetable.dockCollapsed`, `arcanetable.sheetSnap`: from the layout work. They use a dot where every other key uses an underscore; see 8.
+- `arcanetable_charforge_table_v1` (table key, table, remembered room code, deleted hero tokens) and `arcanetable_charforge_queue_v1` (unsent HP changes, each with its table id). The table key never goes into exports, autosaves, chat, the clipboard or anything sent to players.
+- `arcanetable.dockCollapsed`, `arcanetable.sheetSnap`: from the layout work. They use a dot where every other key uses an underscore; see 8.4.
 - The legacy `arcanetable_assistant_settings_v1` is removed on load.
 
 ### Layout (since 2026-12-18)
@@ -108,15 +121,15 @@ The keys below are the base names (DM-side, per browser):
 
 ## 5. Product rules (don't break these)
 
-1. **Players never get DM-only data.** That covers hidden tokens, exact monster HP (players get a health bar or Healthy/Bloodied/Down), secret or wall-covered doors, hidden effects and props, DM-only labels and links, DM-only chat, unrevealed fog, and prep scenes that aren't live. Check every sync path: the first snapshot, incremental updates, the Player TV and the Online Room.
+1. **Players never get DM-only data.** That covers the CharForge hero link, temp HP, ward, AC and speed (stripped in `sanitizePayloadForPlayers`), hidden tokens, exact monster HP (players get a health bar or Healthy/Bloodied/Down), secret or wall-covered doors, hidden effects and props, DM-only labels and links, DM-only chat, unrevealed fog, and prep scenes that aren't live. Check every sync path: the first snapshot, incremental updates, the Player TV and the Online Room.
 2. **Exports are DM-only files.** DM data inside an export is correct. No export or save control may be reachable from `#player` or `#room=`.
 3. **Memory of what was seen:** doors, windows and props carry `seen`. Ones created during play stay hidden until a PC actually sees them. Older saves without the flag count as seen.
 4. **Live vs. prep:** players only ever see the live scene. Editing a prep scene must never leak to the TV or the room. That includes uploading a video map into a prep scene.
 5. **Canvas taint:** never draw a non-CORS image into a canvas that is read back. Load web-URL maps with `crossOrigin="anonymous"`, retrying without it on failure. The player compositor uses its own `composeCanvas`.
 6. **Video maps:** always send their geometry (width, height and rotation) with the video. The TV must size the map from the scene, not from the raw video.
-7. **Only the DM changes HP.** Players roll; the DM applies the result.
+7. **BMaps players can't change HP.** Players roll; the DM applies the result. The one other source is a linked CharForge hero's own sheet, whose changes come back through the CharForge link.
 8. **Preview builds never touch live saves.** Anything new that persists or syncs goes through `StorageScope`.
-9. **No network** except the PeerJS CDNs. The old AI Map Assistant was removed, so there are no OpenAI or Gemini calls, and none should be added without the owner's say-so.
+9. **No network** except the PeerJS CDNs and one exception: the CharForge link, called only from the DM's own page (never `#player` or `#room=`), and only behind its switch. The old AI Map Assistant was removed, so there are no OpenAI or Gemini calls, and none should be added without the owner's say-so.
 
 ## 6. Testing
 
@@ -127,7 +140,8 @@ cd qa/harness && ./run-all.sh
 ```
 
 - **Requirements:** Node, the Playwright package with Chromium, python3.
-- **What `run-all.sh` does:** builds `app.html`, a copy of `index.html` with a `window.__T = { State, ... }` hook added before `init()`. It serves it on `127.0.0.1:8765` (use http, not file://, so BroadcastChannel works) and runs every script.
+- **What `run-all.sh` does:** builds `app.html`, a copy of `index.html` with a `window.__T = { State, ... }` hook added before `init()`, and `app-cf.html`, the same with the CharForge switch on and pointed at `cf-standin.js`. It serves them on `127.0.0.1:8765` (use http, not file://, so BroadcastChannel works), starts the stand-in on `127.0.0.1:8766`, and runs every script.
+- **CharForge tests never touch the real database.** `cf-standin.js` is an in-memory copy of the `cf_table_*` contract with test controls under `/__ctl/` (join, leave, player heal, sheet apply, failures).
 - **Online Room tests:** `lib.js` fakes PeerJS between browser contexts, so these run without the internet. A **real** two-device Online Room has never been tested from the agent environment; ask the owner to check one after any sync change.
 - **Expected result at `992101c`:** 0 failures. Accepted non-passes:
   - Unknown: P1-PopOut-mapimg, P1-Room-mapimg, P2-21, P7-05.
@@ -140,6 +154,12 @@ cd qa/harness && ./run-all.sh
   - `props` PR1–PR6: prop clipping.
   - `vscene`: video scene switching.
   - `layout` L1–L8 and M1–M4: dock, live edge, phone sheet.
+  - `reconnect` RC-1–RC-7 (desktop and phone): Online Room players reconnect by themselves.
+  - `cflink` CF-L1–L9: linked tokens through scenes, import, autosave, copies; no hero fields to players.
+  - `cfconn` CF-C1–C11: reads, backoff, retry_after, saved queue, no calls from `#player`/`#room=`.
+  - `cffix` CF-F1–F7: event-level errors, accepted events, one stuck event, table ids, daily cap.
+  - `cfhp` CF-H1–H10: HP box, buttons, Full, overkill, waiting mark, chat, phone tap.
+  - `cfroom` CF-R1–R14: room code, invite panel, placing joined heroes, deleted tokens, escaping, portraits.
 - **Harness traps:**
   - `page.evaluate()` counts as a user gesture.
   - On the fog layer, lights win clicks.
@@ -156,6 +176,7 @@ cd qa/harness && ./run-all.sh
 
 ## 7. History of shipped work (newest first)
 
+- **CharForge link** (on preview only, switched off on the live site): linked hero tokens, invites from the Online Room window, HP changes sent to the hero's sheet. Online Room players now reconnect by themselves and room codes are longer.
 - **Agent brief and QA suite** added to the repo (`AGENTS.md`, `CLAUDE.md`, `qa/`).
 - **Preview builds keep separate saves** (PR #5): `/preview/` and `/pr-N/` use their own storage, sync channel and TV window names.
 - **Layout redesign:**
@@ -186,15 +207,17 @@ cd qa/harness && ./run-all.sh
 
 Ordered by priority. None of these is committed work; propose them to the owner before starting.
 
-1. **Real Online Room not verified** since the video-map and share changes. Ask the owner for a two-device test.
-2. **Inconsistent storage key names:** `arcanetable.dockCollapsed` and `arcanetable.sheetSnap` should be `arcanetable_dock_collapsed_v1` and `arcanetable_sheet_snap_v1`. Rename with a one-time migration so nobody loses their setting, and keep going through the scoped `localStorage` wrapper.
-3. **Partial colour sweep:** about 800 hard-coded hex colours remain in inline styles and JS-built HTML. Some panels still show the old amber or blue accents.
-4. **Phone sheet peek** shows only the inspector header, not a quick HP row. The token quick bar on the map covers HP for now.
-5. **Doors and props from old saves** count as seen. The owner can reset a door by switching it Wall → Door.
-6. **A Player TV opened without a window handle** shows "stopped" after Stop Sharing, but comes back to life when sharing resumes. This is known and was accepted.
-7. **Mixed text case:** inspector strings are Title Case ("Hit Points & Status"). The style direction is sentence case, but changing it means a text sweep across many strings.
-8. **`builds/`** holds 2026-12-08 snapshots. Ask the owner whether to delete or refresh it.
-9. **`README.md`** still says "LIVE player ribbon" and doesn't mention the dock or phone layout. Update it with the next feature batch.
+1. **Real Online Room not verified** since the video-map and share changes. Ask the owner for a two-device test, including a DM reload and a phone that locks (reconnect).
+2. **Room players can move any visible hero token**, not only their own: the room doesn't know which hero a player is. The owner accepted this for now.
+3. **The CharForge link on the live site** waits for the owner to flip `CHARFORGE_ON_LIVE`.
+4. **Inconsistent storage key names:** `arcanetable.dockCollapsed` and `arcanetable.sheetSnap` should be `arcanetable_dock_collapsed_v1` and `arcanetable_sheet_snap_v1`. Rename with a one-time migration so nobody loses their setting, and keep going through the scoped `localStorage` wrapper.
+5. **Partial colour sweep:** about 800 hard-coded hex colours remain in inline styles and JS-built HTML. Some panels still show the old amber or blue accents.
+6. **Phone sheet peek** shows only the inspector header, not a quick HP row. The token quick bar on the map covers HP for now.
+7. **Doors and props from old saves** count as seen. The owner can reset a door by switching it Wall → Door.
+8. **A Player TV opened without a window handle** shows "stopped" after Stop Sharing, but comes back to life when sharing resumes. This is known and was accepted.
+9. **Mixed text case:** inspector strings are Title Case ("Hit Points & Status"). The style direction is sentence case, but changing it means a text sweep across many strings.
+10. **`builds/`** holds 2026-12-08 snapshots. Ask the owner whether to delete or refresh it.
+11. **`README.md`** still says "LIVE player ribbon" and doesn't mention the dock or phone layout. Update it with the next feature batch.
 
 ## 9. Definition of done for any change
 

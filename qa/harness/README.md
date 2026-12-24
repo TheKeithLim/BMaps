@@ -19,6 +19,12 @@ starts with Pass, Fail, Unknown or Blocked. To test a single script, run `./buil
 - `APP=other.html` points the scripts at a different build, such as an older commit's file with the
   same hook, so you can confirm a test fails before a fix.
 - `REPO=/path` overrides the checkout used by build.sh, pass6 and pass8.
+- CharForge link tests (`cflink`, `cfconn`, `cffix`, `cfhp`, `cfroom`) use `app-cf.html`, which build.sh
+  makes with the link switched on and pointed at `cf-standin.js` on http://127.0.0.1:8766: an
+  in-memory stand-in for the `cf_table_*` functions with test controls under `/__ctl/`. run-all.sh
+  starts it; to run one script alone, also start `node cf-standin.js`. The real CharForge database
+  is never contacted.
+- `reconnect.js` checks that Online Room players reconnect by themselves (desktop and phone).
 - Accepted non-passes at commit 992101c: Unknown P1-PopOut-mapimg, P1-Room-mapimg, P2-21 and P7-05;
   Blocked P8-D1 (needs the deployed site to be reachable).
-- Generated files (app.html, runs/, shots/, results-*.json) are git-ignored.
+- Generated files (app.html, app-cf.html, runs/, shots/, results-*.json) are git-ignored.
