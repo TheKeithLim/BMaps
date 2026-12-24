@@ -1035,6 +1035,11 @@
       border-color: var(--border-strong);
     }
 
+    .cf-hero-info { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; font-size:11px; color:var(--text-secondary); padding:6px 8px; border:1px solid var(--border); border-radius:6px; background:rgba(95,168,154,0.07); }
+    .cf-hero-info b { color:var(--text-primary); font-family:var(--font-mono); font-weight:600; }
+    .cf-hero-info.cf-unlinked { background:rgba(255,255,255,0.03); }
+    .cf-pill { display:inline-flex; align-items:center; height:18px; padding:0 7px; border-radius:9px; font-size:10px; font-weight:600; background:rgba(255,255,255,0.08); color:var(--text-secondary); }
+    .cf-pill.cf-linked { background:rgba(95,168,154,0.2); color:var(--accent); }
     .token-row.selected {
       background: var(--accent-soft);
       border-color: rgba(95, 168, 154, 0.7);
@@ -3883,6 +3888,36 @@
       };
       // @storage-scope:end
 
+      /* =====================================================================
+         CHARFORGE LINK — the only network calls besides PeerJS. Made only from the DM's
+         own page, to CharForge's database, once the DM opens the CharForge panel or
+         already has a table. CHARFORGE_ON_LIVE is the one switch for the live site:
+         false keeps the link off there. /preview/ always has it; /pr-N/ builds never do.
+         ===================================================================== */
+      const CHARFORGE_ON_LIVE = false;
+      const CHARFORGE_CFG = {
+        url: "https://vkldwyjjtsrczkvgvqdo.supabase.co",
+        key: "sb_publishable_owqkiGyGm-lx7YQxCETWJg_S7wkbZkn"
+      };
+      const CHARFORGE_ENABLED = StorageScope.ns === "preview" || (StorageScope.ns === "" && CHARFORGE_ON_LIVE);
+      // Hero-link fields on a token. Validated on every create and import; stripped from
+      // copies and from anything sent to players.
+      const HERO_FIELDS = ["cfHero", "tempHp", "ward", "ac", "speed"];
+      const heroFields = (src) => {
+        const o = src || {};
+        const id = typeof o.cfHero === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(o.cfHero) ? o.cfHero : null;
+        const int = (v, min, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : null; };
+        const optInt = (v, min, max) => (v === null || v === undefined || v === "" ? null : int(v, min, max));
+        return {
+          cfHero: id,
+          tempHp: id ? (int(o.tempHp, 0, 9999) ?? 0) : 0,
+          ward: id ? (int(o.ward, 0, 9999) ?? 0) : 0,
+          ac: id ? optInt(o.ac, 0, 99) : null,
+          speed: id ? optInt(o.speed, 0, 999) : null
+        };
+      };
+      const withoutHeroLink = (t) => ({ ...t, cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null });
+
       const escapeHtml = (str) => String(str ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
@@ -6118,7 +6153,8 @@
             darkvisionFt: Number(opts.darkvisionFt ?? (type === "player" ? 60 : 0)),
             seeInMagicalDarkness: Boolean(opts.seeInMagicalDarkness),
             hidden: Boolean(opts.hidden),
-            isSample: Boolean(opts.isSample)
+            isSample: Boolean(opts.isSample),
+            ...heroFields(opts)
           };
           State.tokens.push(token);
           FogEngine.markDirty();
@@ -6385,7 +6421,7 @@
           const cx = picked.reduce((sum, t) => sum + t.x, 0) / picked.length;
           const cy = picked.reduce((sum, t) => sum + t.y, 0) / picked.length;
           const items = picked.map(t => ({
-            ...t,
+            ...withoutHeroLink(t),
             statuses: [...(t.statuses || [])],
             relCols: (t.x - cx) / s,
             relRows: (t.y - cy) / s
@@ -6459,7 +6495,7 @@
               finalName = `${baseName} ${num}`;
             }
             const created = this.createToken({
-              ...src,
+              ...withoutHeroLink(src),
               id: undefined,
               isSample: false,
               name: finalName,
@@ -9438,7 +9474,7 @@
             const orig = TokenManager.getById(id);
             if (!orig) continue;
             const copy = {
-              ...orig,
+              ...withoutHeroLink(orig),
               id: TokenManager.makeId(),
               name: `${orig.name} (Copy)`,
               statuses: [...orig.statuses],
@@ -11162,7 +11198,8 @@
                 darkvisionFt: Number(t.darkvisionFt ?? 0),
                 seeInMagicalDarkness: Boolean(t.seeInMagicalDarkness),
                 hidden: Boolean(t.hidden),
-                isSample: Boolean(t.isSample)
+                isSample: Boolean(t.isSample),
+                ...heroFields(t)
               };
             });
             State.tokens.forEach(t => { if (t.avatarDataUrl) TokenManager.getAvatarImage(t.avatarDataUrl); });
@@ -11823,14 +11860,17 @@
                 }
                 return true;
               })
-              .map(t => {
+              .map(t0 => {
+                // The hero link, temp HP, ward, AC and speed stay on the DM's side
+                const t = { ...t0 };
+                for (const f of HERO_FIELDS) delete t[f];
                 if (t.type === "monster") {
                   // Preserve visual health bar ratio & dead state without leaking exact DM HP numbers
                   const maxHp = Math.max(1, Number(t.maxHp) || 1);
                   const pct = t.hp <= 0 ? 0 : Math.max(1, Math.min(100, Math.round((t.hp / maxHp) * 100)));
                   return { ...t, hp: pct, maxHp: 100 };
                 }
-                return { ...t };
+                return t;
               });
           }
           if (Array.isArray(payload.obstacles)) {
@@ -13920,6 +13960,75 @@
       /* =====================================================================
          4D-1. ACTION-SCOPED UNDO STACK (Never Overwrites Unrelated Edits!)
          ===================================================================== */
+      /* CharForge link: linked hero tokens. One HP per hero across every scene. */
+      const CharForge = {
+        enabled: CHARFORGE_ENABLED,
+        key: null,
+
+        hasKey() { return Boolean(this.enabled && this.key); },
+        isLinked(tok) { return Boolean(tok && tok.cfHero && this.hasKey()); },
+
+        heroInfoHtml(tok) {
+          if (!this.enabled || !tok || !tok.cfHero) return "";
+          if (!this.hasKey()) {
+            return `<div class="cf-hero-info cf-unlinked" id="tok-cf-info"><span class="cf-pill">Not linked</span><span>Works as an ordinary token until this browser has the CharForge table.</span></div>`;
+          }
+          const v = (n) => (n === null || n === undefined ? "—" : escapeHtml(String(n)));
+          return `<div class="cf-hero-info" id="tok-cf-info">
+              <span class="cf-pill cf-linked">CharForge</span>
+              <span>AC <b>${v(tok.ac)}</b></span><span>Speed <b>${v(tok.speed)}</b></span>
+              <span>Temp <b>${v(tok.tempHp)}</b></span>${tok.ward ? `<span>Ward <b>${v(tok.ward)}</b></span>` : ""}
+            </div>`;
+        },
+
+        // Every token of this hero in every scene: the DM's working tokens and every stored
+        // scene snapshot, including the live one (players are sent the live snapshot while the
+        // DM prepares another scene).
+        eachHeroToken(heroId, fn) {
+          if (!heroId) return;
+          const seen = new Set();
+          for (const t of State.tokens) if (t.cfHero === heroId) { seen.add(t); fn(t, true); }
+          const scenes = (typeof SceneManager !== "undefined" && Array.isArray(SceneManager.scenes)) ? SceneManager.scenes : [];
+          for (const sc of scenes) {
+            const list = sc && sc.snapshot && Array.isArray(sc.snapshot.tokens) ? sc.snapshot.tokens : [];
+            for (const t of list) if (t && t.cfHero === heroId && !seen.has(t)) { seen.add(t); fn(t, false); }
+          }
+        },
+
+        // Write a hero's values onto all of its tokens, then send players the live scene.
+        applyHero(heroId, vals, { broadcast = true } = {}) {
+          let changed = false;
+          this.eachHeroToken(heroId, (t) => {
+            const set = (k, v) => { if (v !== undefined && t[k] !== v) { t[k] = v; changed = true; } };
+            if (typeof vals.name === "string" && vals.name.trim()) {
+              const nm = vals.name.trim().slice(0, 80);
+              if (t.name !== nm && t.label === TokenManager.initialsFromName(t.name)) set("label", TokenManager.initialsFromName(nm));
+              set("name", nm);
+            }
+            const toInt = (v, min, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : undefined; };
+            if (vals.maxHp !== null && vals.maxHp !== undefined) set("maxHp", toInt(vals.maxHp, 1, 9999));
+            if (vals.hp !== undefined && vals.hp !== null) set("hp", Math.min(t.maxHp, toInt(vals.hp, 0, 9999) ?? t.hp));
+            if (vals.tempHp !== undefined && vals.tempHp !== null) set("tempHp", toInt(vals.tempHp, 0, 9999));
+            if (vals.ward !== undefined && vals.ward !== null) set("ward", toInt(vals.ward, 0, 9999));
+            if (vals.ac !== undefined) set("ac", vals.ac === null ? null : toInt(vals.ac, 0, 99));
+            if (vals.speed !== undefined) set("speed", vals.speed === null ? null : toInt(vals.speed, 0, 999));
+          });
+          if (!changed) return false;
+          State.hasUnsavedChanges = true;
+          Renderer.requestRender();
+          if (typeof InitiativeTracker !== "undefined" && InitiativeTracker.isOpen) InitiativeTracker.render();
+          const sel = TokenManager.getSelected();
+          if (sel && sel.cfHero === heroId && State.activeLayer === "tokens") {
+            // Don't rebuild the inspector under the DM's cursor
+            const ae = document.activeElement;
+            const typing = ae && ae.closest && ae.closest(".rightbar") && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+            if (typing) this._inspectorStale = true; else UI.renderInspector();
+          }
+          if (broadcast) SyncManager.broadcastNow({ includeMap: false, includeFog: false });
+          return true;
+        }
+      };
+
       const UndoManager = {
         stack: [],
         maxSize: 30,
@@ -23559,8 +23668,9 @@
 
                   <div>
                     <label class="field-label" for="tok-name">Name</label>
-                    <input type="text" class="text-input" id="tok-name" value="${escapeHtml(sel.name)}" />
+                    <input type="text" class="text-input" id="tok-name" value="${escapeHtml(sel.name)}" ${CharForge.isLinked(sel) ? 'readonly title="Set on the CharForge sheet"' : ""} />
                   </div>
+                  ${CharForge.heroInfoHtml(sel)}
 
                   <div class="field-grid-2">
                     <div>
@@ -23627,7 +23737,7 @@
                     </div>
                     <div>
                       <label class="field-label" for="tok-max-hp">Max HP</label>
-                      <input type="number" class="text-input" id="tok-max-hp" min="1" max="9999" value="${sel.maxHp}" />
+                      <input type="number" class="text-input" id="tok-max-hp" min="1" max="9999" value="${sel.maxHp}" ${CharForge.isLinked(sel) ? 'disabled title="Set on the CharForge sheet"' : ""} />
                     </div>
                   </div>
 
@@ -24200,6 +24310,7 @@
                 UI.showToast(sel.hidden ? `${sel.name} hidden from players` : `${sel.name} revealed to players`);
               });
               document.getElementById("tok-name").addEventListener("input", (e) => {
+                if (CharForge.isLinked(sel)) { e.target.value = sel.name; return; }
                 sel.name = e.target.value;
                 // Update roster text in place
                 const activeRowTxt = body.querySelector(`.token-row.selected .token-name-txt`);
@@ -24329,7 +24440,10 @@
                   applyHpExpr(e.target.value);
                 }
               });
-              document.getElementById("tok-max-hp").addEventListener("change", (e) => updateHp(sel.hp, e.target.value));
+              document.getElementById("tok-max-hp").addEventListener("change", (e) => {
+                if (CharForge.isLinked(sel)) { e.target.value = sel.maxHp; return; }
+                updateHp(sel.hp, e.target.value);
+              });
               document.querySelectorAll("[data-hp-delta]").forEach((btn) => {
                 btn.addEventListener("click", () => updateHp(sel.hp + Number(btn.dataset.hpDelta), sel.maxHp));
               });
