@@ -38,8 +38,12 @@ const FAKE_PEER = `(() => {
 
 const peerRegistry = new Map();
 async function newContext(browser, opts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1, ...opts });
+  const { nameWindow = false, ...ctxOpts } = opts;
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1, ...ctxOpts });
   await ctx.addInitScript(FAKE_PEER);
+  // Room players without a hero get the "What do you call yourself?" window (B8). Tests written before it
+  // run with it hidden, so their clicks reach the map; B8 tests pass { nameWindow: true }.
+  if (!nameWindow) await ctx.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = '#rp-name-modal{display:none!important}'; document.head.appendChild(st); }); });
   await ctx.exposeBinding('__fpSend', async (src, m) => {
     if (m.kind === 'register') { peerRegistry.set(m.from, src.page); return; }
     const tgt = peerRegistry.get(m.to);

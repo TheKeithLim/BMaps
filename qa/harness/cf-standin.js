@@ -13,9 +13,11 @@ function reset() {
     log: [],             // every RPC call { name, args, at }
     fail: {},            // name -> { mode: 'drop-reply'|'error'|'down', code, retry_after, times }
     events: {},          // event_key -> event (for idempotency)
+    tickets: [],         // { hero, hash, at, showAt }: SHA-256 of "cf-ticket:" + ticket, 10 minutes
+    init: {},            // hero -> { hero, roll_id, state, total, die, mode, by }
   };
   // Made-up fixtures only
-  const mk = (id, name, extra = {}) => ({ id, name, class: 'Fighter', level: 3, player: 'Test Player', hp: 30, temp: 0, ward: 0, max: 30, ac: 16, speed: 30, darkvision: 0, portrait: null, updated_at: new Date().toISOString(), ...extra });
+  const mk = (id, name, extra = {}) => ({ id, name, class: 'Fighter', level: 3, player: 'Test Player', hp: 30, temp: 0, ward: 0, max: 30, ac: 16, speed: 30, darkvision: 0, portrait: null, initiative_bonus: 2, updated_at: new Date().toISOString(), ...extra });
   for (const h of [mk('h_brin', 'Brin Ashfoot'), mk('h_mira', 'Mira Vell', { class: 'Wizard', hp: 18, max: 18, ac: 12, darkvision: 60 }), mk('h_tok', 'Tokk', { class: 'Rogue', hp: 22, max: 22, ac: 14, speed: 35 }),
     mk('h_xss', '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>', { class: '<b>Bard</b>' })]) S.heroes[h.id] = h;
   S.parties.p_wolves = { id: 'p_wolves', name: 'The Grey Wolves', heroes: ['h_brin', 'h_mira'] };
@@ -44,7 +46,31 @@ function projected(t, h) {
   }
   return { hp, temp, ward };
 }
+const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
+const heroTickets = (id) => S.tickets.filter(k => k.hero === id && Date.now() - k.at < 10 * 60e3 && Date.now() >= k.showAt).map(k => k.hash);
+const INIT_STATES = ['ask', 'set', 'next', 'turn', 'off'];
+const initOut = (id) => { const i = S.init[id]; return i ? { hero: id, roll_id: i.roll_id, state: i.state, total: i.total ?? null, die: i.die ?? null, mode: i.mode ?? null, by: i.by ?? null } : null; };
 const RPC = {
+  cf_table_initiative(a, t) {
+    if (S.oldDb) return { __status: 404, message: 'Could not find the function public.cf_table_initiative' };
+    const list = a.p_heroes;
+    if (!Array.isArray(list) || !list.length || list.length > 50) return err('cf:bad-payload');
+    const ids = new Set();
+    for (const x of list) {
+      if (!x || typeof x.hero !== 'string' || ids.has(x.hero)) return err('cf:bad-payload');
+      ids.add(x.hero);
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(String(x.roll_id || '')) || !INIT_STATES.includes(x.state)) return err('cf:bad-payload');
+      if (x.total !== undefined && x.total !== null && !Number.isInteger(x.total)) return err('cf:bad-payload');
+      if (!t.joined.includes(x.hero)) return err('cf:not-joined');
+    }
+    for (const x of list) {
+      let cur = S.init[x.hero];
+      if (!cur || cur.roll_id !== x.roll_id) cur = S.init[x.hero] = { roll_id: x.roll_id, state: 'ask', total: null, die: null, mode: null, by: null };  // a new roll id clears the old total
+      cur.state = x.state;
+      if (Number.isInteger(x.total) && (cur.total == null || (x.state === 'set' && x.force === true))) { cur.total = x.total; cur.by = 'dm'; cur.die = null; cur.mode = null; }
+    }
+    return { heroes: list.map(x => initOut(x.hero)) };
+  },
   cf_table_create({ p_name }) {
     const name = String(p_name || '').trim();
     if (!name || name.length > 60) return err('cf:bad-payload');
@@ -147,6 +173,7 @@ const RPC = {
       invites: t.invites.map(i => ({ ...i })),
       heroes: t.joined.map(id => { const h = S.heroes[id]; return { id: h.id, name: h.name, portrait: h.portrait, joined_at: h.joined_at || now(), updated_at: h.updated_at, hp: h.hp == null ? (h.max == null ? null : h.max) : h.hp, temp: h.temp, ward: h.ward, max: h.max, ac: h.ac, speed: h.speed, darkvision: h.darkvision,
         conditions: COND_IDS.filter(c => (h.conditions || []).includes(c)), exhaustion: h.exhaustion || 0, concentration: h.concentration ?? null,
+        tickets: heroTickets(h.id), initiative_bonus: Number.isInteger(h.initiative_bonus) ? h.initiative_bonus : null, initiative: initOut(h.id),
         now: { ...projected(t, h), ...projectedConds(t, h) } }; }),
       waiting: t.waiting.map(w => ({ id: w.id, hero: w.hero, kind: w.kind, amount: w.amount, from: w.from, key: w.key, created_at: w.created_at })),
       waiting_conditions: (t.waitingC || []).map(w => ({ id: w.id, hero: w.hero, condition: w.condition, on: w.on, key: w.key, created_at: w.created_at })),
@@ -174,6 +201,11 @@ const CTL = {
     (t.waitingC || []).forEach(w => { w.status = 'applied'; }); t.waitingC = []; } return { ok: true }; },
   // A database without the condition columns (read has no conditions; cf_table_condition missing)
   oldDb(b) { S.oldDb = Boolean(b.on); return { ok: true }; },
+  // The sheet opens BMaps with a new ticket; its hash shows in reads after delayMs (late) and lasts 10 minutes
+  ticket(b) { const ticket = crypto.randomBytes(16).toString('hex'); S.tickets.push({ hero: b.hero, hash: sha('cf-ticket:' + ticket), at: Date.now() - (b.ageMs || 0), showAt: Date.now() + (b.delayMs || 0) }); return { ticket }; },
+  // The player rolls on the sheet for the stored roll id (first total wins)
+  sheetRoll(b) { const cur = S.init[b.hero]; if (!cur || (b.roll_id && cur.roll_id !== b.roll_id)) return { ok: false }; if (cur.total == null) Object.assign(cur, { total: b.total, die: b.die ?? null, mode: b.mode || 'normal', by: 'sheet' }); return { ok: true, init: initOut(b.hero) }; },
+  init() { return S.init; },
   hero(b) { Object.assign(S.heroes[b.id], b.set || {}); return { ok: true }; },
   portrait(b) { S.portraitData = S.portraitData || {}; S.portraitData[b.hash] = b.data; S.heroes[b.hero].portrait = b.hash; return { ok: true }; },
 };

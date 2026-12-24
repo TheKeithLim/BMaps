@@ -699,6 +699,38 @@
     .codm-row .codm-name { flex: 1 1 auto; font-weight: 600; }
     .codm-pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(95, 168, 154, 0.2); color: var(--accent); border: 1px solid rgba(95, 168, 154, 0.5); }
     .codm-off { color: var(--text-secondary); font-size: 12px; }
+    .codm-row { flex-wrap: wrap; }
+    .rp-heroes { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .rp-heroes:empty { display: none; }
+    .rp-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; font-size: 12px; padding: 2px 4px 2px 9px; border-radius: 999px; background: var(--bg-elevated, rgba(255,255,255,0.06)); border: 1px solid var(--border); overflow-wrap: anywhere; }
+    .rp-chip-x { border: 0; background: none; color: var(--text-secondary); cursor: pointer; min-width: 24px; min-height: 24px; border-radius: 999px; }
+    .rp-chip-x:hover { color: var(--text-primary); background: rgba(255,255,255,0.08); }
+    .rp-add { height: 28px; font-size: 12px; padding: 0 6px; max-width: 220px; width: auto; }
+    .rp-modal { position: fixed; inset: 0; z-index: 10050; display: none; align-items: flex-start; justify-content: center; padding: max(16px, 9vh) 12px 12px; background: rgba(8, 12, 16, 0.62); }
+    .rp-modal.visible { display: flex; }
+    .rp-card { width: min(380px, 100%); max-height: calc(100dvh - 24px); overflow: auto; background: var(--bg-panel, #1b2228); border: 1px solid var(--border-strong, var(--border)); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 18px 48px rgba(0,0,0,0.5); }
+    .rp-card h3 { margin: 0; font-size: 17px; }
+    .rp-card .text-input { height: 40px; font-size: 16px; }
+    .rp-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    .rp-actions .btn { min-height: 38px; padding: 0 14px; }
+    .rp-msg { font-size: 13px; color: var(--text-secondary); min-height: 0; }
+    .rp-msg:empty { display: none; }
+    .rp-msg.is-error { color: #f28b8b; }
+    .rp-note { margin: 0; font-size: 12px; color: var(--text-secondary); }
+    #btn-rp-name[hidden] { display: none !important; }
+    .init-switches { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 4px; }
+    .init-auto { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer; min-height: 26px; }
+    .init-wait { font-size: 10.5px; color: var(--text-secondary); font-weight: 500; margin-left: 4px; }
+    .init-unseen { font-size: 10px; color: var(--text-secondary); border: 1px dashed var(--border-strong, var(--border)); border-radius: 999px; padding: 0 5px; margin-left: 4px; font-weight: 500; }
+    .init-row.is-waiting .init-score { opacity: 0.6; }
+    .init-roll-grp { display: inline-flex; gap: 3px; flex: 0 0 auto; }
+    .init-roll-btn { height: 22px; padding: 0 6px; font-size: 11px; }
+    .init-again { width: 22px; height: 22px; font-size: 12px; flex: 0 0 22px; }
+    @media (pointer: coarse) {
+      .init-roll-btn { height: 30px; min-width: 38px; padding: 0 8px; font-size: 12px; }
+      .init-again { width: 30px; height: 30px; flex-basis: 30px; }
+      .init-auto { min-height: 32px; }
+    }
 
     .qbar-sep {
       width: 1px;
@@ -3080,6 +3112,7 @@
           <span class="sync-dot" id="player-sync-dot"></span>
           <span id="player-sync-text">Standalone Player View</span>
         </div>
+        <button type="button" class="btn btn-xs player-only" id="btn-rp-name" hidden>Choose a name</button>
       </div>
 
       <div class="topbar-center">
@@ -3590,15 +3623,24 @@
           <span><span class="float-panel-grip" aria-hidden="true">⋮⋮</span>⚔ Initiative · <span id="init-round-lbl" style="color:var(--accent);">Rd 1</span></span>
           <div style="display:flex; align-items:center; gap:4px;">
             <button class="btn btn-xs btn-primary dm-only" id="btn-init-next" style="height:22px; padding:0 7px; flex:0 0 auto;" title="Advance to next combatant">Next ▶</button>
+            <button class="btn btn-xs btn-primary codm-only" id="btn-init-next-codm" style="display:none; height:22px; padding:0 7px; flex:0 0 auto;" title="Advance to next combatant (the DM's page checks it)">Next ▶</button>
             <button class="btn btn-ghost btn-icon" id="btn-close-init" style="width:24px; height:24px;" aria-label="Close Initiative Tracker">✕</button>
           </div>
         </div>
         <div class="float-panel-body">
           <div class="btn-row dm-only" style="gap:4px;">
-            <button class="btn btn-xs" id="btn-init-add-all" title="Add all map tokens &amp; roll 1d20">+ All</button>
-            <button class="btn btn-xs" id="btn-init-add-sel" title="Add selected token(s)">+ Sel</button>
-            <button class="btn btn-xs" id="btn-init-roll-all" title="Re-roll 1d20 for everyone &amp; sort">Roll</button>
+            <button class="btn btn-xs btn-primary" id="btn-init-roll-sel" title="Add the selected tokens and roll: monsters at once; heroes too with Auto-roll on, otherwise they wait for their players">Roll for initiative</button>
+            <button class="btn btn-xs" id="btn-init-roll-rest" title="Roll for every hero still waiting, with their bonus">Roll the rest</button>
+            <button class="btn btn-xs" id="btn-init-reroll" title="Reroll everyone in the order and go back to round 1">Reroll all</button>
             <button class="btn btn-xs btn-danger" id="btn-init-clear" style="flex:0 0 auto; padding:0 7px;">Clear</button>
+          </div>
+          <div class="init-switches dm-only">
+            <label class="init-auto" title="When on, Roll for initiative also rolls for heroes (CharForge heroes with their bonus). Remembered in this browser.">
+              <input type="checkbox" id="chk-init-autoroll" /> Auto-roll for heroes
+            </label>
+          </div>
+          <div class="btn-row codm-only" style="display:none; gap:4px;">
+            <button class="btn btn-xs btn-primary" id="btn-init-roll-codm" title="Add the tokens you selected and roll (the DM's page checks each one)">Roll for initiative</button>
           </div>
           <div class="init-list" id="init-list">
             <div style="font-size:11.5px; color:var(--text-muted); text-align:center; padding:8px;">No combatants in turn order yet.</div>
@@ -9286,6 +9328,7 @@
           State.multiSelect.ids = unique;
           if (unique.length > 0) State.selectedAnnotationId = null;
           this.setPrimaryId(layer, unique.length > 0 ? unique[0] : null);
+          if (typeof InitiativeTracker !== "undefined") InitiativeTracker.updateRollLabel();
         },
 
         clear(layer = null) {
@@ -9303,6 +9346,7 @@
             State.selectedObstacleId = null;
             State.selectedLightId = null;
           }
+          if (typeof InitiativeTracker !== "undefined") InitiativeTracker.updateRollLabel();
         },
 
         toggleId(layer, id) {
@@ -11999,12 +12043,19 @@
             out.drawings = payload.drawings.map(d => ({ ...d, points: Array.isArray(d.points) ? [...d.points] : [] }));
           }
           if (payload.initiative && Array.isArray(payload.initiative.entries)) {
-            const kept = payload.initiative.entries.filter(e => !hiddenTokenIds.has(e.tokenId));
-            const activeId = payload.initiative.entries[payload.initiative.activeIndex]?.id || null;
+            // Hidden tokens and monsters the heroes haven't seen yet are left out; players get no roll ids or dice
+            const tokById = new Map((Array.isArray(payload.tokens) ? payload.tokens : []).filter(t => t && t.id).map(t => [t.id, t]));
+            const lightOn = payload.lighting ? Boolean(payload.lighting.enabled) : State.lighting.enabled;
+            const masked = (e) => hiddenTokenIds.has(e.tokenId) || InitiativeTracker.masked(e, tokById.get(e.tokenId) || null, lightOn);
+            const all = payload.initiative.entries.filter(e => e && typeof e === "object");
+            const kept = all.filter(e => !masked(e)).map(e => InitiativeTracker.playerEntry(e));
+            const act = payload.initiative.entries[payload.initiative.activeIndex];
+            const activeId = act && InitiativeTracker.hasNum(act) ? act.id : null;
             out.initiative = {
               round: payload.initiative.round,
               activeIndex: activeId ? kept.findIndex(e => e.id === activeId) : -1,
-              entries: kept
+              entries: kept,
+              stamp: typeof payload.initiative.visStamp === "string" ? payload.initiative.visStamp : (SceneManager.isViewingLiveScene() ? InitiativeTracker.updateStamp() : null)
             };
           }
           if (out.chatLog !== undefined) {
@@ -12782,22 +12833,28 @@
           this.ensure();
           if (this.code !== code) this.reset(code);
           OnlineRoom.connections.forEach(c => { c.__codm = null; });
+          RoomPlayers.onHosted(code);
         },
         // Stop Hosting / Stop Sharing: every Co-DM role ends
         endRoom() {
           this.ensure();
           if (this.code || this.grants.length) this.reset("");
+          RoomPlayers.endRoom();
         },
         // After a DM reload: offer the same code again while Co-DMs are waiting for it
         suggestCode() {
           this.ensure();
-          return this.grants.length > 0 ? this.code : "";
+          return this.grants.length > 0 || RoomPlayers.hasLinks() ? this.code || RoomPlayers.code : "";
         },
         sendTo(conn, msg) {
           try { if (conn && conn.open) conn.send({ __raw: JSON.stringify(msg) }); } catch (_) {}
         },
-        tell(conn) {
-          this.sendTo(conn, { type: "room-you", num: conn.__num || 0, coDm: Boolean(this.grantFor(conn)) });
+        tell(conn, { onlyIfChanged = false } = {}) {
+          const msg = { type: "room-you", num: conn.__num || 0, coDm: Boolean(this.grantFor(conn)), ...RoomPlayers.youFor(conn) };
+          const str = JSON.stringify(msg);
+          if (onlyIfChanged && conn.__told === str) return;
+          conn.__told = str;
+          this.sendTo(conn, msg);
         },
         // A player's device said hello: give it its number (the same one as before on this device)
         noteHello(conn, device) {
@@ -12827,7 +12884,7 @@
           if (OnlineRoom.role !== "host" || !conn || !conn.__codm || !OnlineRoom.connections.includes(conn)) return null;
           return this.grants.find(g => g.id === conn.__codm) || null;
         },
-        label(g) { return `Co-DM (Player ${g.num})`; },
+        label(g) { return `Co-DM (${RoomPlayers.nameForNum(g.num)})`; },
         async grant(conn) {
           if (OnlineRoom.role !== "host" || !conn || !conn.__num || !OnlineRoom.connections.includes(conn) || this.grantFor(conn)) return;
           this.ensure();
@@ -12844,7 +12901,7 @@
           // Only this connection ever gets the secret
           this.sendTo(conn, { type: "codm-grant", secret, num: g.num });
           this.tell(conn);
-          if (typeof TableChat !== "undefined") TableChat.logEvent(`Player ${g.num} is now a Co-DM`, { category: "presence" });
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${RoomPlayers.nameForNum(g.num)} is now a Co-DM`, { category: "presence" });
           OnlineRoom.renderModal();
         },
         revoke(gid) {
@@ -12856,7 +12913,7 @@
           for (const c of OnlineRoom.connections) {
             if (c.__codm === gid) { c.__codm = null; this.sendTo(c, { type: "codm-revoked" }); this.tell(c); }
           }
-          if (typeof TableChat !== "undefined") TableChat.logEvent(`Player ${g.num} is no longer a Co-DM`, { category: "presence" });
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${RoomPlayers.nameForNum(g.num)} is no longer a Co-DM`, { category: "presence" });
           OnlineRoom.renderModal();
         },
         // A device shows the secret it was given (after a reload or a lost connection)
@@ -12954,24 +13011,35 @@
         },
         panelHtml() {
           this.ensure();
+          RoomPlayers.ensure();
+          const esc = escapeHtml;
           const rows = [];
-          const live = new Set();
+          const liveG = new Set(), liveL = new Set();
           const conns = OnlineRoom.connections.filter(c => c && c.open).slice().sort((a, b) => (a.__num || 1e9) - (b.__num || 1e9));
           for (const c of conns) {
             if (!c.__num) { rows.push(`<div class="codm-row"><span class="codm-name">Joining…</span></div>`); continue; }
             const g = this.grantFor(c);
-            if (g) live.add(g.id);
-            rows.push(`<div class="codm-row"><span class="codm-name">Player ${c.__num}</span>${g ? `<span class="codm-pill">Co-DM</span><button class="btn btn-xs" data-codm-remove="${g.id}">Remove Co-DM</button>` : `<button class="btn btn-xs" data-codm-make="${c.__key}">Make Co-DM</button>`}</div>`);
+            const l = RoomPlayers.linkFor(c);
+            if (g) liveG.add(g.id);
+            if (l) liveL.add(l.id);
+            const name = RoomPlayers.nameFor(c);
+            rows.push(`<div class="codm-row"><span class="codm-name">${esc(name)}${name !== `Player ${c.__num}` ? ` <span class="codm-off">Player ${c.__num}</span>` : ""}</span>${g ? `<span class="codm-pill">Co-DM</span><button class="btn btn-xs" data-codm-remove="${esc(g.id)}">Remove Co-DM</button>` : `<button class="btn btn-xs" data-codm-make="${esc(c.__key)}">Make Co-DM</button>`}<div class="rp-heroes">${RoomPlayers.rowHtml(c, l)}</div></div>`);
+          }
+          for (const l of RoomPlayers.links) {
+            if (liveL.has(l.id)) continue;
+            const g = this.grants.find(x => x.num === l.num && !liveG.has(x.id));
+            if (g) liveG.add(g.id);
+            rows.push(`<div class="codm-row"><span class="codm-name">${esc(RoomPlayers.linkName(l))} <span class="codm-off">(not connected)</span></span>${g ? `<span class="codm-pill">Co-DM</span><button class="btn btn-xs" data-codm-remove="${esc(g.id)}">Remove Co-DM</button>` : ""}<div class="rp-heroes">${RoomPlayers.rowHtml(null, l)}</div></div>`);
           }
           for (const g of this.grants) {
-            if (live.has(g.id)) continue;
-            rows.push(`<div class="codm-row"><span class="codm-name">Player ${g.num} <span class="codm-off">(not connected)</span></span><span class="codm-pill">Co-DM</span><button class="btn btn-xs" data-codm-remove="${g.id}">Remove Co-DM</button></div>`);
+            if (liveG.has(g.id)) continue;
+            rows.push(`<div class="codm-row"><span class="codm-name">${esc(RoomPlayers.nameForNum(g.num))} <span class="codm-off">(not connected)</span></span><span class="codm-pill">Co-DM</span><button class="btn btn-xs" data-codm-remove="${esc(g.id)}">Remove Co-DM</button></div>`);
           }
           return `
             <div id="codm-panel">
               <label class="field-label">Players in the room</label>
-              ${rows.length ? rows.join("") : `<div class="codm-off">No players connected yet. Each player's screen shows their number.</div>`}
-              <div class="codm-off" style="margin-top:4px;">A Co-DM can damage, heal, change conditions and move heroes and the monsters players can see, and delete those monsters. They see only what players see.</div>
+              ${rows.length ? rows.join("") : `<div class="codm-off">No players connected yet. Each player's screen shows their name or number.</div>`}
+              <div class="codm-off" style="margin-top:4px;">Choose which hero tokens each player plays. A Co-DM can damage, heal, change conditions and move heroes and the monsters players can see, and delete those monsters. They see only what players see.</div>
             </div>`;
         },
         bindPanel(root) {
@@ -12980,6 +13048,7 @@
             if (c) this.grant(c);
           }));
           root.querySelectorAll("[data-codm-remove]").forEach(btn => btn.addEventListener("click", () => this.revoke(btn.dataset.codmRemove)));
+          RoomPlayers.bindPanel(root);
         },
 
         // ---- Player side ----
@@ -13008,6 +13077,7 @@
         onClientMessage(msg) {
           if (msg.type === "room-you") {
             const num = Number.isInteger(msg.num) && msg.num > 0 ? msg.num : 0;
+            RoomPlayers.setMe(msg);
             this.setMe(num, msg.coDm === true);
           } else if (msg.type === "codm-grant") {
             if (typeof msg.secret !== "string" || !/^[0-9a-f]{64}$/.test(msg.secret)) return;
@@ -13065,6 +13135,536 @@
             onConfirm: () => { if (this.isCoDmClient()) SyncManager.sendPlayerAction({ kind: "codm-delete", tokenId: id }); }
           });
         }
+      };
+
+      /* Room players: who plays which hero, and what to call them.
+         The DM's page decides everything; a player's page only asks. */
+      const RoomPlayers = {
+        KEY: "arcanetable_room_players_v1",   // DM: room code, links (secret hashes only), guests, used tickets
+        LINK_KEY: "arcanetable_room_link_v1", // Player: the link secret the DM gave this device
+        MAX_SELF: 12,
+        TICKET_WAIT_MS: 30000,
+        _loaded: false,
+        code: "",
+        links: [],        // [{ id, hash, num, heroes: [{ cf, name } | { tok, key, name }], self, guest, device }]
+        selfDevices: [],  // devices that already made their own token in this room
+        selfCount: 0,
+        nextGuest: 1,
+        used: [],         // [{ h, at }]: ticket hashes already used (kept 20 minutes)
+        pending: new Map(), // ticket hash -> { conn, at }
+        me: { name: "", heroes: [], guest: false, linked: false },
+        // Player: the ticket from the address bar. Taken out of the address bar at once, sent only to the DM's page.
+        ticket: (() => {
+          try {
+            const h = window.location.hash || "";
+            if (!/^#room=/i.test(h) || !/[#&]t=/.test(h)) return "";
+            const m = h.match(/[#&]t=([^&]*)/);
+            history.replaceState(null, "", window.location.pathname + window.location.search + h.replace(/&t=[^&]*/g, ""));
+            return m && /^[0-9a-f]{32}$/.test(m[1]) ? m[1] : "";
+          } catch (_) { return ""; }
+        })(),
+
+        hex(buf) { return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join(""); },
+        async sha(text) {
+          if (!(window.crypto && crypto.subtle && window.TextEncoder)) return "";
+          try { return this.hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))); } catch (_) { return ""; }
+        },
+        async linkHash(secret) { return (await this.sha("arcanetable-link:" + secret)) || ("raw:" + secret); },
+        normName(s) { return String(s ?? "").toLowerCase().replace(/\s+/g, ""); },
+        cleanName(raw) {
+          return String(raw ?? "").normalize("NFC")
+            .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>]/g, "")
+            .replace(/\s+/g, " ").trim().slice(0, 30).trim();
+        },
+
+        // ---- DM side ----
+        ensure() {
+          if (this._loaded) return;
+          this._loaded = true;
+          try {
+            const r = JSON.parse(localStorage.getItem(this.KEY) || "null");
+            if (!r || typeof r !== "object" || typeof r.code !== "string") return;
+            this.code = r.code;
+            const okHero = (h) => h && typeof h === "object" && ((typeof h.cf === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(h.cf)) || typeof h.tok === "string");
+            this.links = Array.isArray(r.links) ? r.links.filter(l => l && typeof l.id === "string" && typeof l.hash === "string").map(l => ({
+              id: l.id, hash: l.hash, num: Number.isInteger(l.num) ? l.num : 0, device: typeof l.device === "string" ? l.device : "",
+              heroes: Array.isArray(l.heroes) ? l.heroes.filter(okHero).slice(0, 20).map(h => ({ ...h, name: String(h.name || "").slice(0, 80) })) : [],
+              self: typeof l.self === "string" ? this.cleanName(l.self) || null : null,
+              guest: Number.isInteger(l.guest) && l.guest > 0 ? l.guest : 0
+            })).slice(0, 200) : [];
+            this.selfDevices = Array.isArray(r.selfDevices) ? r.selfDevices.filter(d => typeof d === "string").slice(-200) : [];
+            this.selfCount = Number.isInteger(r.selfCount) ? r.selfCount : 0;
+            this.nextGuest = Number.isInteger(r.nextGuest) && r.nextGuest > 0 ? r.nextGuest : 1;
+            this.used = Array.isArray(r.used) ? r.used.filter(u => u && typeof u.h === "string" && Number.isFinite(u.at)) : [];
+          } catch (_) {}
+        },
+        save() {
+          this.pruneUsed();
+          try {
+            localStorage.setItem(this.KEY, JSON.stringify({ code: this.code, links: this.links, selfDevices: this.selfDevices, selfCount: this.selfCount, nextGuest: this.nextGuest, used: this.used }));
+          } catch (_) {}
+        },
+        pruneUsed() { const old = Date.now() - 20 * 60000; this.used = (this.used || []).filter(u => u.at > old).slice(-500); },
+        reset(code) {
+          this.code = code || "";
+          this.links = []; this.selfDevices = []; this.selfCount = 0; this.nextGuest = 1; this.used = [];
+          this.pending.clear();
+          this.save();
+        },
+        onHosted(code) {
+          this.ensure();
+          if (this.code !== code) this.reset(code);
+          OnlineRoom.connections.forEach(c => { c.__link = null; });
+        },
+        endRoom() {
+          this.ensure();
+          this.pending.clear();
+          if (this.code || this.links.length) this.reset("");
+        },
+        hasLinks() { this.ensure(); return this.links.length > 0; },
+        liveTokens() { return (CharForge.liveSceneTokens() || []).filter(Boolean); },
+        linkFor(conn) {
+          if (OnlineRoom.role !== "host" || !conn || !conn.__link || !OnlineRoom.connections.includes(conn)) return null;
+          return this.links.find(l => l.id === conn.__link) || null;
+        },
+        connOf(l) { return OnlineRoom.connections.find(c => c.open && c.__link === l.id) || null; },
+        heroMatches(h, tok) {
+          if (!tok || tok.type !== "player") return false;
+          if (h.cf) return tok.cfHero === h.cf;
+          if (tok.cfHero) return false;
+          return tok.id === h.tok || Boolean(h.key && this.normName(tok.name) === h.key);
+        },
+        sameHero(a, b) { return a.cf || b.cf ? Boolean(a.cf && a.cf === b.cf) : (a.tok === b.tok || Boolean(a.key && a.key === b.key)); },
+        ownerOf(tok) { this.ensure(); return this.links.find(l => l.heroes.some(h => this.heroMatches(h, tok))) || null; },
+        // THE ownership check: does the player on this connection play this hero? (one place, used everywhere)
+        ownsHero(conn, tok) {
+          const l = this.linkFor(conn);
+          return Boolean(l && tok && tok.type === "player" && !tok.hidden && l.heroes.some(h => this.heroMatches(h, tok)));
+        },
+        heroNames(l) {
+          const toks = this.liveTokens();
+          const out = [];
+          let changed = false;
+          for (const h of l.heroes) {
+            const byId = h.tok ? toks.find(t => t.id === h.tok && this.heroMatches(h, t)) : null;
+            const t = byId || toks.find(x => this.heroMatches(h, x));
+            let nm;
+            if (t) {
+              nm = t.name;
+              // The hero was renamed: the player's name follows
+              if (byId && h.name !== t.name) { h.name = String(t.name).slice(0, 80); h.key = this.normName(t.name); changed = true; }
+              if (h.cf && h.name !== t.name) { h.name = String(t.name).slice(0, 80); changed = true; }
+            } else if (h.cf) {
+              const rh = CharForge.heroFromRead(h.cf);
+              nm = rh && typeof rh.name === "string" ? rh.name : h.name;
+            } else nm = h.name;
+            nm = String(nm || "").trim().slice(0, 40);
+            if (nm && !out.includes(nm)) out.push(nm);
+          }
+          if (changed) this.save();
+          return out;
+        },
+        joinNames(a) { return a.length <= 1 ? (a[0] || "") : a.slice(0, -1).join(", ") + " & " + a[a.length - 1]; },
+        linkName(l) {
+          const hn = this.heroNames(l);
+          if (hn.length) return this.joinNames(hn);
+          if (l.self) return l.self;
+          if (l.guest) return `Guest ${l.guest}`;
+          return l.num ? `Player ${l.num}` : "Player";
+        },
+        nameFor(conn) {
+          const l = this.linkFor(conn);
+          if (l) return this.linkName(l);
+          return conn && conn.__num ? `Player ${conn.__num}` : "Player";
+        },
+        nameForNum(num) {
+          this.ensure();
+          const c = OnlineRoom.connections.find(x => x.__num === num && this.linkFor(x));
+          if (c) return this.nameFor(c);
+          const l = this.links.find(x => x.num === num);
+          return l ? this.linkName(l) : `Player ${num}`;
+        },
+        // What this player's page is told about itself (token ids of its own heroes only: no CharForge ids)
+        youFor(conn) {
+          const l = this.linkFor(conn);
+          const heroes = l ? this.liveTokens().filter(t => !t.hidden && l.heroes.some(h => this.heroMatches(h, t))).map(t => t.id).slice(0, 20) : [];
+          return { name: this.nameFor(conn), heroes, guest: Boolean(l && l.guest && !l.heroes.length && !l.self), linked: Boolean(l) };
+        },
+        // Names and heroes change with tokens, renames and scenes: tell players whose view changed
+        tellAll() {
+          if (OnlineRoom.role !== "host") return;
+          clearTimeout(this._tellTimer);
+          this._tellTimer = setTimeout(() => {
+            for (const c of OnlineRoom.connections) if (c.open && c.__num) CoDm.tell(c, { onlyIfChanged: true });
+          }, 250);
+        },
+        changed(conn) {
+          this.save();
+          if (conn) CoDm.tell(conn);
+          this.tellAll();
+          SyncManager.updateSyncUI();
+          OnlineRoom.renderModal();
+        },
+        // A link for this connection (a new one gets a fresh secret, sent to this connection only)
+        async linkConn(conn) {
+          this.ensure();
+          const have = this.linkFor(conn);
+          if (have) return have;
+          const secret = CoDm.randomHex(32);
+          const hash = await this.linkHash(secret);
+          if (OnlineRoom.role !== "host" || !OnlineRoom.connections.includes(conn)) return null;
+          if (this.linkFor(conn)) return this.linkFor(conn);
+          const l = { id: "l_" + CoDm.randomHex(8), hash, num: conn.__num || 0, device: conn.__device || "", heroes: [], self: null, guest: 0 };
+          this.links.push(l);
+          conn.__link = l.id;
+          CoDm.sendTo(conn, { type: "hero-link", secret });
+          return l;
+        },
+        // A hero has one player at a time; a link left with nothing ends
+        takeHero(l, h) {
+          for (const o of this.links) if (o !== l) o.heroes = o.heroes.filter(x => !this.sameHero(x, h));
+          if (!l.heroes.some(x => this.sameHero(x, h))) l.heroes.push(h);
+          for (const o of this.links.filter(o => o !== l && !o.heroes.length && !o.self && !o.guest)) this.dropLink(o.id, { quiet: true });
+        },
+        dropLink(id, { quiet = false } = {}) {
+          const l = this.links.find(x => x.id === id);
+          if (!l) return;
+          const name = this.linkName(l);
+          this.links = this.links.filter(x => x.id !== id);
+          for (const c of OnlineRoom.connections) {
+            if (c.__link !== id) continue;
+            c.__link = null;
+            CoDm.sendTo(c, { type: "hero-unlinked" });
+            c.__asked = false;
+            this.maybeAsk(c, "removed");
+          }
+          if (!quiet && typeof TableChat !== "undefined") TableChat.logEvent(`The DM removed ${name}'s link`, { category: "presence", secret: true });
+          this.changed(null);
+        },
+        maybeAsk(conn, why = "") {
+          if (!conn || !conn.open || this.linkFor(conn) || conn.__authPending || conn.__ticket || conn.__asked) return;
+          conn.__asked = true;
+          CoDm.sendTo(conn, { type: "hero-ask", why: ["ticket", "removed"].includes(why) ? why : "" });
+          CoDm.tell(conn);
+        },
+        // A device shows the link secret it was given (after a reload, a lost connection or a DM reload)
+        async auth(conn, secret) {
+          this.ensure();
+          conn.__authPending = true;
+          let h = "";
+          if (typeof secret === "string" && /^[0-9a-f]{64}$/.test(secret)) h = await this.linkHash(secret);
+          conn.__authPending = false;
+          if (OnlineRoom.role !== "host" || !OnlineRoom.connections.includes(conn)) return;
+          const l = h ? this.links.find(x => x.hash === h) : null;
+          if (!l) {
+            CoDm.sendTo(conn, { type: "hero-unlinked" });
+            if (conn.__hello) this.maybeAsk(conn);
+            return;
+          }
+          for (const c of OnlineRoom.connections) if (c !== conn && c.__link === l.id) { c.__link = null; CoDm.tell(c); }
+          conn.__link = l.id;
+          if (l.num) conn.__num = l.num; else l.num = conn.__num || 0;
+          if (conn.__device && l.num) { CoDm.ensure(); CoDm.devices[conn.__device] = l.num; CoDm.save(); }
+          this.changed(conn);
+        },
+        noteHello(conn) {
+          conn.__hello = true;
+          this.maybeAsk(conn);
+        },
+        // ---- tickets from CharForge ----
+        async onTicket(conn, ticket) {
+          this.ensure();
+          conn.__ticket = true;
+          const fail = () => {
+            conn.__ticket = false;
+            if (!OnlineRoom.connections.includes(conn)) return;
+            CoDm.sendTo(conn, { type: "hero-ticket-failed" });
+            conn.__asked = false;
+            if (!this.linkFor(conn)) this.maybeAsk(conn, "ticket");
+          };
+          if (typeof ticket !== "string" || !/^[0-9a-f]{32}$/.test(ticket)) { fail(); return; }
+          const h = await this.sha("cf-ticket:" + ticket);
+          if (!h) { fail(); return; }
+          // The same page asking again after a lost connection: keep waiting for it
+          const p = this.pending.get(h);
+          if (p && p.conn.__pid && p.conn.__pid === conn.__pid) { p.conn = conn; return; }
+          this.pruneUsed();
+          if (p || this.used.some(u => u.h === h)) { fail(); return; }   // works once: a copy fails
+          if (!CharForge.hasKey() || !CharForge.canConnect()) { fail(); return; }
+          this.used.push({ h, at: Date.now() });
+          this.save();
+          this.pending.set(h, { conn, at: Date.now() });
+          setTimeout(() => {
+            const q = this.pending.get(h);
+            if (!q) return;
+            this.pending.delete(h);
+            const c = q.conn;
+            c.__ticket = false;
+            if (!OnlineRoom.connections.includes(c)) return;
+            CoDm.sendTo(c, { type: "hero-ticket-failed" });
+            c.__asked = false;
+            if (!this.linkFor(c)) this.maybeAsk(c, "ticket");
+          }, this.TICKET_WAIT_MS);
+          this.checkTickets();
+          CharForge.kick();
+        },
+        // After every CharForge read: a hash may appear a few seconds after the player connects
+        checkTickets() {
+          if (!this.pending.size || !CharForge.last || !CharForge.hasKey()) return;
+          for (const [h, p] of [...this.pending]) {
+            const hero = CharForge.last.heroes.find(x => Array.isArray(x.tickets) && x.tickets.includes(h));
+            if (!hero) continue;
+            this.pending.delete(h);
+            this.ticketMatched(p.conn, hero);
+          }
+        },
+        async ticketMatched(conn0, hero) {
+          const conn = OnlineRoom.connections.includes(conn0) ? conn0 : OnlineRoom.connections.find(c => c.__pid && c.__pid === conn0.__pid);
+          conn0.__ticket = false;
+          if (!conn) return;
+          conn.__ticket = false;
+          const l = await this.linkConn(conn);
+          if (!l) return;
+          this.takeHero(l, { cf: hero.id, name: String(hero.name || "").slice(0, 80) });
+          this.changed(conn);
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${this.linkName(l)} joined from their CharForge sheet`, { category: "presence" });
+        },
+        // ---- a name typed by a player without a hero ----
+        reserved(key) {
+          const k = key.replace(/[-_.'’]/g, "");
+          return k === "dm" || k === "codm" || k === "gm" || k === "table" || /^(player|guest)\d*$/.test(k);
+        },
+        takenBy(key, mine) {
+          for (const o of this.links) {
+            if (o === mine) continue;
+            if (this.normName(this.linkName(o)) === key || (o.self && this.normName(o.self) === key) || this.heroNames(o).some(n => this.normName(n) === key)) return true;
+          }
+          const cf = [...((CharForge.last && CharForge.last.heroes) || []).map(h => h.name), ...CharForge.allLinkedTokens().map(t => t.name)];
+          return cf.some(n => this.normName(n) === key);
+        },
+        async onName(conn, raw) {
+          this.ensure();
+          const refuse = (why) => CoDm.sendTo(conn, { type: "hero-name-refused", why });
+          const name = this.cleanName(raw);
+          if (!name) { refuse("empty"); return; }
+          const key = this.normName(name);
+          const mine = this.linkFor(conn);
+          if (mine && (mine.heroes.length || mine.self)) { refuse("linked"); return; }
+          if (this.reserved(key) || this.takenBy(key, mine)) { refuse("taken"); return; }
+          const toks = this.liveTokens();
+          const same = toks.filter(t => t.type === "player" && !t.cfHero && this.normName(t.name) === key);
+          if (same.some(t => this.ownerOf(t))) { refuse("taken"); return; }
+          const free = same.find(t => !t.hidden);
+          if (free) { this.askDm(conn, free, name); return; }
+          if (same.length) { refuse("taken"); return; }
+          const dev = conn.__device || "";
+          if (dev && this.selfDevices.includes(dev)) { refuse("one"); return; }
+          if (this.selfCount >= this.MAX_SELF) { refuse("full"); return; }
+          if (SceneManager._switching) { setTimeout(() => this.onName(conn, raw), 400); return; }
+          const l = await this.linkConn(conn);
+          if (!l) return;
+          const tok = this.placeOwn(name);
+          if (!tok) { refuse("full"); return; }
+          if (dev) this.selfDevices.push(dev);
+          this.selfCount++;
+          l.self = name;
+          this.takeHero(l, { tok: tok.id, key, name });
+          this.changed(conn);
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${name} joined the room`, { category: "presence" });
+        },
+        // Placed as CharForge heroes are: on the LIVE scene, near the middle of its view, away from walls
+        placeOwn(name) {
+          const toks = CharForge.liveSceneTokens();
+          if (!toks) return null;
+          const spot = CharForge.findSpot(CharForge.liveGeometry(), toks);
+          const tok = TokenManager.makeTokenObject({ type: "player", name, maxHp: 10, hp: 10 });
+          tok.x = spot.x; tok.y = spot.y;
+          toks.push(tok);
+          State.hasUnsavedChanges = true;
+          FogEngine.markDirty(true);
+          Renderer.requestRender();
+          if (State.activeLayer === "tokens") UI.renderInspector();
+          SyncManager.broadcastNow({ includeMap: false, includeFog: true });
+          return tok;
+        },
+        // An unowned hero token has that name: the DM decides
+        askDm(conn, tok, name) {
+          if (this._asking) { CoDm.sendTo(conn, { type: "hero-name-refused", why: "busy" }); return; }
+          this._asking = true;
+          CoDm.sendTo(conn, { type: "hero-wait" });
+          const tokId = tok.id;
+          const who = conn.__num ? `Player ${conn.__num}` : "A player";
+          UI.openPromptModal({
+            title: `Link ${tok.name}?`,
+            label: `${who} in the Online Room says they play ${tok.name}. Link them to that token?`,
+            hideInput: true,
+            confirmText: "Link",
+            cancelText: "No",
+            onConfirm: async () => {
+              this._asking = false;
+              const t = this.liveTokens().find(x => x.id === tokId);
+              if (!t || !OnlineRoom.connections.includes(conn) || this.ownerOf(t)) { CoDm.sendTo(conn, { type: "hero-name-refused", why: "taken" }); return; }
+              const l = await this.linkConn(conn);
+              if (!l) return;
+              this.takeHero(l, { tok: t.id, key: this.normName(t.name), name: String(t.name).slice(0, 80) });
+              this.changed(conn);
+              if (typeof TableChat !== "undefined") TableChat.logEvent(`${this.linkName(l)} joined the room`, { category: "presence" });
+            },
+            onCancel: () => { this._asking = false; CoDm.sendTo(conn, { type: "hero-name-refused", why: "declined" }); }
+          });
+        },
+        async onWatch(conn) {
+          this.ensure();
+          let l = this.linkFor(conn);
+          if (l && (l.heroes.length || l.self || l.guest)) { CoDm.tell(conn); return; }
+          l = l || await this.linkConn(conn);
+          if (!l) return;
+          l.guest = this.nextGuest++;
+          this.changed(conn);
+        },
+        // ---- the DM's panel ----
+        async assign(connKey, tokId) {
+          const conn = OnlineRoom.connections.find(c => c.__key === connKey);
+          const tok = this.liveTokens().find(t => t.id === tokId && t.type === "player");
+          if (!conn || !tok) return;
+          const l = await this.linkConn(conn);
+          if (!l) return;
+          this.takeHero(l, tok.cfHero ? { cf: tok.cfHero, name: String(tok.name).slice(0, 80) } : { tok: tok.id, key: this.normName(tok.name), name: String(tok.name).slice(0, 80) });
+          this.changed(conn);
+        },
+        unhero(linkId, idx) {
+          const l = this.links.find(x => x.id === linkId);
+          if (!l || !l.heroes[idx]) return;
+          l.heroes.splice(idx, 1);
+          if (!l.heroes.length && !l.self && !l.guest) { this.dropLink(l.id); return; }
+          this.changed(this.connOf(l));
+        },
+        rowHtml(conn, l) {
+          const esc = escapeHtml;
+          const hn = l ? l.heroes.map((h, i) => {
+            const nm = this.heroNames({ heroes: [h] })[0] || h.name || "Hero";
+            return `<span class="rp-chip">${esc(nm)}<button type="button" class="rp-chip-x" data-rp-unhero="${esc(l.id)}" data-rp-idx="${i}" title="Remove ${esc(nm)} from this player" aria-label="Remove ${esc(nm)}">✕</button></span>`;
+          }).join("") : "";
+          let pick = "";
+          if (conn) {
+            const opts = this.liveTokens().filter(t => t.type === "player" && !t.hidden && !(l && l.heroes.some(h => this.heroMatches(h, t)))).slice(0, 60).map(t => {
+              const o = this.ownerOf(t);
+              return `<option value="${esc(t.id)}">${esc(t.name)}${o ? ` (now ${esc(this.linkName(o))})` : ""}</option>`;
+            }).join("");
+            if (opts) pick = `<select class="text-input rp-add" data-rp-add="${esc(conn.__key)}" aria-label="Add a hero for this player"><option value="">+ Hero…</option>${opts}</select>`;
+          }
+          return `${hn}${pick}${l ? `<button type="button" class="btn btn-xs" data-rp-drop="${esc(l.id)}">Remove link</button>` : ""}`;
+        },
+        bindPanel(root) {
+          root.querySelectorAll("[data-rp-add]").forEach(sel => sel.addEventListener("change", () => { if (sel.value) this.assign(sel.dataset.rpAdd, sel.value); }));
+          root.querySelectorAll("[data-rp-unhero]").forEach(b => b.addEventListener("click", () => this.unhero(b.dataset.rpUnhero, Number(b.dataset.rpIdx))));
+          root.querySelectorAll("[data-rp-drop]").forEach(b => b.addEventListener("click", () => this.dropLink(b.dataset.rpDrop)));
+        },
+
+        // ---- Player side ----
+        storedSecret(code) {
+          try {
+            const r = JSON.parse(localStorage.getItem(this.LINK_KEY) || "null");
+            return r && r.code === code && typeof r.secret === "string" && /^[0-9a-f]{64}$/.test(r.secret) ? r.secret : "";
+          } catch (_) { return ""; }
+        },
+        // Before the hello, so the DM knows not to ask for a name while it checks
+        onClientOpen(conn, code) {
+          if (this.ticket) CoDm.sendTo(conn, { type: "hero-ticket", ticket: this.ticket });
+          const s = this.storedSecret(code);
+          if (s) CoDm.sendTo(conn, { type: "hero-auth", secret: s });
+        },
+        onClientMessage(msg) {
+          const code = OnlineRoom.roomCode;
+          if (msg.type === "hero-link") {
+            if (typeof msg.secret !== "string" || !/^[0-9a-f]{64}$/.test(msg.secret)) return;
+            try { localStorage.setItem(this.LINK_KEY, JSON.stringify({ code, secret: msg.secret })); } catch (_) {}
+            this.ticket = "";
+            this.closeWindow();
+          } else if (msg.type === "hero-unlinked") {
+            try { localStorage.removeItem(this.LINK_KEY); } catch (_) {}
+          } else if (msg.type === "hero-ticket-failed") {
+            this.ticket = "";
+          } else if (msg.type === "hero-ask") {
+            this.openWindow(msg.why === "ticket"
+              ? "Your link from CharForge didn't work. Open the map again from your sheet, or enter a name."
+              : msg.why === "removed" ? "The DM removed your link." : "");
+          } else if (msg.type === "hero-wait") {
+            this.windowMsg("Asking the DM…", false);
+          } else if (msg.type === "hero-name-refused") {
+            const t = {
+              empty: "Enter a name of 1 to 30 characters.",
+              taken: "That name is taken. Choose another.",
+              linked: "You already play a hero.",
+              one: "You already made a token on this device. Ask the DM to link it.",
+              full: "The room has no room for more player tokens. Ask the DM.",
+              busy: "The DM is answering someone else. Try again in a moment.",
+              declined: "The DM didn't link that token. Choose another name."
+            }[msg.why] || "That name can't be used. Choose another.";
+            this.openWindow(t, true);
+          }
+        },
+        setMe(msg) {
+          const heroes = Array.isArray(msg.heroes) ? msg.heroes.filter(x => typeof x === "string").slice(0, 20) : [];
+          const name = typeof msg.name === "string" ? msg.name.slice(0, 120) : "";
+          const next = { name, heroes, guest: msg.guest === true, linked: msg.linked === true };
+          const changed = JSON.stringify(next) !== JSON.stringify(this.me);
+          this.me = next;
+          const btn = document.getElementById("btn-rp-name");
+          if (btn) btn.hidden = !(this.isRoomClient() && next.guest);
+          if (!changed) return;
+          SyncManager.updateSyncUI();
+          if (typeof TableChat !== "undefined") TableChat.updateSpeakerLabel();
+          if (typeof InitiativeTracker !== "undefined") { InitiativeTracker.render(); InitiativeTracker.promptMine(); }
+        },
+        isRoomClient() { return State.viewMode === "player" && OnlineRoom.role === "client"; },
+        mine(tokenId) { return this.isRoomClient() && OnlineRoom.status === "connected" && this.me.heroes.includes(tokenId); },
+        openWindow(msg = "", isError = false) {
+          if (!this.isRoomClient()) return;   // never on the Player TV or the DM's page
+          let m = document.getElementById("rp-name-modal");
+          if (!m) {
+            m = document.createElement("div");
+            m.id = "rp-name-modal";
+            m.className = "rp-modal";
+            m.innerHTML = `
+              <form class="rp-card" role="dialog" aria-modal="true" aria-labelledby="rp-name-title" novalidate>
+                <h3 id="rp-name-title">What do you call yourself?</h3>
+                <div class="rp-msg" id="rp-name-msg" role="status"></div>
+                <input id="rp-name-input" class="text-input" type="text" maxlength="30" autocomplete="nickname" autocapitalize="words" enterkeyhint="done" aria-label="Your name" />
+                <div class="rp-actions">
+                  <button type="button" class="btn" id="rp-watch">Just watching</button>
+                  <button type="submit" class="btn btn-primary" id="rp-join">Join</button>
+                </div>
+                <p class="rp-note">Playing a CharForge hero? Open the map from your hero's sheet instead.</p>
+              </form>`;
+            document.body.appendChild(m);
+            const form = m.querySelector("form");
+            form.addEventListener("submit", (e) => {
+              e.preventDefault();
+              const v = this.cleanName(document.getElementById("rp-name-input").value);
+              if (!v) { this.windowMsg("Enter a name of 1 to 30 characters.", true); return; }
+              this.windowMsg("Joining…", false);
+              CoDm.sendTo(OnlineRoom.hostConn, { type: "player-name", name: v });
+            });
+            m.querySelector("#rp-watch").addEventListener("click", () => {
+              CoDm.sendTo(OnlineRoom.hostConn, { type: "player-watch" });
+              this.closeWindow();
+            });
+            // Keys typed here never reach the map's shortcuts
+            m.addEventListener("keydown", (e) => e.stopPropagation());
+          }
+          m.classList.add("visible");
+          this.windowMsg(msg, isError);
+          const inp = document.getElementById("rp-name-input");
+          if (inp && document.activeElement !== inp) setTimeout(() => inp.focus(), 30);
+        },
+        windowMsg(text, isError) {
+          const el = document.getElementById("rp-name-msg");
+          if (!el) return;
+          el.textContent = text || "";
+          el.classList.toggle("is-error", Boolean(isError));
+        },
+        closeWindow() { document.getElementById("rp-name-modal")?.classList.remove("visible"); }
       };
 
       const OnlineRoom = {
@@ -13174,7 +13774,10 @@
         statusLabel() {
           if (this.role !== "client") return "";
           // The player's number first: on a phone the end of this label is cut off
-          if (this.status === "connected") return `${CoDm.me.num ? `Player ${CoDm.me.num}${CoDm.isCoDmClient() ? " · Co-DM" : ""} · ` : ""}Online Room: ${this.roomCode}`;
+          if (this.status === "connected") {
+            const who = RoomPlayers.me.name || (CoDm.me.num ? `Player ${CoDm.me.num}` : "");
+            return `${who ? `${who}${CoDm.isCoDmClient() ? " · Co-DM" : ""} · ` : ""}Online Room: ${this.roomCode}`;
+          }
           if (this.status === "closed") return "Room closed by the DM";
           const long = this._lostAt && Date.now() - this._lostAt > 30000;
           return long ? `Reconnecting to ${this.roomCode}… (new room? use the DM's new link)` : "Reconnecting…";
@@ -13259,7 +13862,7 @@
               const msg = JSON.parse(pkt.__raw);
               if (msg && msg.type === "room-ping") { if (conn) conn.__pinging = true; return; }
               if (msg && msg.type === "room-closed") {
-                if (this.role === "client" && conn === this.hostConn) { CoDm.dropSecret(); CoDm.setMe(0, false); this.lostConnection("closed"); }
+                if (this.role === "client" && conn === this.hostConn) { CoDm.dropSecret(); CoDm.setMe(0, false); try { localStorage.removeItem(RoomPlayers.LINK_KEY); } catch (_) {} this.lostConnection("closed"); }
                 return;
               }
               // About this device only: its number and Co-DM role
@@ -13267,12 +13870,26 @@
                 if (this.role === "client" && conn === this.hostConn) CoDm.onClientMessage(msg);
                 return;
               }
+              // Who plays which hero: to this device only, or from a player's page (checked on the DM's page)
+              if (msg && /^hero-(link|unlinked|ask|wait|name-refused|ticket-failed)$/.test(msg.type)) {
+                if (this.role === "client" && conn === this.hostConn) RoomPlayers.onClientMessage(msg);
+                return;
+              }
+              if (msg && (msg.type === "hero-auth" || msg.type === "hero-ticket" || msg.type === "player-name" || msg.type === "player-watch")) {
+                if (this.role === "host" && this.connections.includes(conn) && State.viewMode === "dm") {
+                  if (msg.type === "hero-auth") RoomPlayers.auth(conn, msg.secret);
+                  else if (msg.type === "hero-ticket") RoomPlayers.onTicket(conn, msg.ticket);
+                  else if (msg.type === "player-name") RoomPlayers.onName(conn, msg.name);
+                  else RoomPlayers.onWatch(conn);
+                }
+                return;
+              }
               if (msg && msg.type === "codm-auth") {
                 if (this.role === "host" && this.connections.includes(conn)) CoDm.auth(conn, msg.secret);
                 return;
               }
               this.notePlayerId(msg, conn);
-              if (msg && msg.type === "player-hello" && this.role === "host") CoDm.noteHello(conn, msg.device);
+              if (msg && msg.type === "player-hello" && this.role === "host") { CoDm.noteHello(conn, msg.device); RoomPlayers.noteHello(conn); }
               SyncManager.handleIncoming(msg, null, conn);
             } catch (_) {}
             return;
@@ -13467,6 +14084,7 @@
               conn.__seenAt = Date.now();
               this.closeModal();
               SyncManager.updateSyncUI();
+              RoomPlayers.onClientOpen(conn, code);
               this.sendChunked(conn, { type: "player-hello", __vttSync: true, senderId: SyncManager.tabId, device: CoDm.deviceId() });
               CoDm.onClientOpen(conn, code);
               UI.showToast(rejoined ? `Reconnected to Online Room: ${code}` : `Connected to Online Room: ${code}`);
@@ -13934,6 +14552,10 @@
 
         broadcastNow({ includeMap = false, includeFog = true, includeAvatars = false } = {}) {
           if (State.viewMode !== "dm") return;
+          // What the heroes see may have changed: monsters they now see join the players' turn order
+          if (typeof InitiativeTracker !== "undefined") InitiativeTracker.refreshSeen();
+          if (typeof RoomPlayers !== "undefined") RoomPlayers.tellAll();
+          if (typeof CharForge !== "undefined") CharForge.reconcileSoon();
           const payload = SceneManager.getLiveScenePayload({
             includeMap,
             includeFog,
@@ -14148,6 +14770,7 @@
           }
 
           if (msg.type === "map-ping") {
+            if (State.viewMode === "dm" && sourcePeerConn) msg = { ...msg, label: RoomPlayers.nameFor(sourcePeerConn) };
             if (State.viewMode === "dm") {
               // Relay player ping to all other connected Online Room players & Player TV windows
               if (SceneManager.isViewingLiveScene()) {
@@ -14187,6 +14810,10 @@
           }
 
           if (msg.type === "dice-roll" && msg.entry) {
+            if (State.viewMode === "dm" && sourcePeerConn) {
+              if (typeof msg.entry !== "object") return;
+              msg = { ...msg, entry: { ...msg.entry, roller: RoomPlayers.nameFor(sourcePeerConn) } };
+            }
             DiceRoller.receiveRoll(msg.entry);
             if (State.viewMode === "dm") {
               this.broadcastDiceRoll(msg.entry);
@@ -14200,6 +14827,10 @@
           }
 
           if (msg.type === "chat-entry" && msg.entry) {
+            if (State.viewMode === "dm" && sourcePeerConn) {
+              if (typeof msg.entry !== "object") return;
+              msg = { ...msg, entry: { ...msg.entry, sender: RoomPlayers.nameFor(sourcePeerConn), role: "player", text: String(msg.entry.text ?? "").slice(0, 400) } };
+            }
             if (typeof TableChat !== "undefined") {
               TableChat.receiveRemoteEntry(msg.entry);
             }
@@ -14223,6 +14854,12 @@
               CoDm.handleAction(act, sourcePeerConn);
               return;
             }
+            if (act.kind === "init-roll") {
+              InitiativeTracker.onRollRequest(act, sourcePeerConn);
+              return;
+            }
+            if (act.kind === "init-next") { InitiativeTracker.onNextRequest(act, sourcePeerConn); return; }
+            if (act.kind === "init-start") { InitiativeTracker.onStartRequest(act, sourcePeerConn); return; }
             // The DM is preparing another scene: players' moves can't be checked against the live one
             if (!SceneManager.isViewingLiveScene() && (act.kind === "move-token" || act.kind === "toggle-portal")) {
               this.sendPrepNotice(sourceWin, sourcePeerConn);
@@ -14653,6 +15290,10 @@
         dmRoute: !/^#(player|room=)/i.test(window.location.hash || "") && !/[?&]player\b/i.test(window.location.search || ""),
         STORE_KEY: "arcanetable_charforge_table_v1",
         QUEUE_KEY: "arcanetable_charforge_queue_v1",
+        INIT_KEY: "arcanetable_charforge_init_v1",   // initiative: unsent changes and the last state sent per hero
+        initQueue: [],      // [{ hero, roll_id, state, total?, force?, at }]
+        initSent: {},       // hero -> { roll_id, state }: what we've told CharForge (or queued)
+        initSync: false,    // CharForge's reads carry initiative (else initiative stays inside BMaps)
         key: null,          // the table key: kept in this browser only (scoped localStorage)
         table: null,        // { id, name }
         last: null,         // the last cf_table_read result
@@ -14682,6 +15323,19 @@
               this.room = rec.room && typeof rec.room === "object" ? { code: String(rec.room.code || ""), channel: rec.room.channel === "preview" ? "preview" : "live" } : null;
               this.deleted = Array.isArray(rec.deleted) ? rec.deleted.filter(x => typeof x === "string").slice(0, 200) : [];
               this.condSync = rec.condSync === true;
+              this.initSync = rec.initSync === true;
+            }
+          } catch (_) {}
+          try {
+            const r = JSON.parse(localStorage.getItem(this.INIT_KEY) || "null");
+            const tid = this.table && this.table.id;
+            if (r && tid && r.table === tid) {
+              const okId = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
+              const okRoll = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v);
+              const okState = (v) => ["ask", "set", "next", "turn", "off"].includes(v);
+              this.initQueue = Array.isArray(r.queue) ? r.queue.filter(x => x && okId(x.hero) && okRoll(x.roll_id) && okState(x.state) && (x.total === undefined || Number.isInteger(x.total))).slice(0, 300) : [];
+              this.initSent = {};
+              if (r.sent && typeof r.sent === "object") for (const [h, v] of Object.entries(r.sent)) if (okId(h) && v && okRoll(v.roll_id) && okState(v.state)) this.initSent[h] = { roll_id: v.roll_id, state: v.state };
             }
           } catch (_) {}
           try {
@@ -14718,11 +15372,130 @@
         saveStored() {
           try {
             if (!this.key) { localStorage.removeItem(this.STORE_KEY); return; }
-            localStorage.setItem(this.STORE_KEY, JSON.stringify({ key: this.key, table: this.table, room: this.room || null, deleted: this.deleted || [], condSync: this.condSync === true }));
+            localStorage.setItem(this.STORE_KEY, JSON.stringify({ key: this.key, table: this.table, room: this.room || null, deleted: this.deleted || [], condSync: this.condSync === true, initSync: this.initSync === true }));
           } catch (_) {}
         },
         saveQueue() {
           try { localStorage.setItem(this.QUEUE_KEY, JSON.stringify(this.queue)); } catch (_) {}
+        },
+
+        /* ---------- initiative (cf_table_initiative) ---------- */
+        saveInit() {
+          try { localStorage.setItem(this.INIT_KEY, JSON.stringify({ table: this.table && this.table.id, queue: this.initQueue, sent: this.initSent })); } catch (_) {}
+        },
+        initOn() { return Boolean(this.hasKey() && this.canConnect() && this.initSync === true); },
+        allLinkedTokens() {
+          const out = State.tokens.filter(t => t && t.cfHero);
+          for (const sc of SceneManager.scenes || []) for (const t of (sc.snapshot && sc.snapshot.tokens) || []) if (t && t.cfHero) out.push(t);
+          return out;
+        },
+        queueInit(item) {
+          if (!this.initOn()) return;
+          // A change of state replaces an unsent change of state for the same hero (a total is always sent)
+          if (item.total === undefined) this.initQueue = this.initQueue.filter(x => !(x.hero === item.hero && x.total === undefined));
+          const it = { hero: item.hero, roll_id: item.roll_id, state: item.state, at: Date.now() };
+          if (Number.isInteger(item.total)) it.total = item.total;
+          if (item.force) it.force = true;
+          this.initQueue.push(it);
+          if (this.initQueue.length > 300) this.initQueue = this.initQueue.slice(-300);
+          this.initSent[item.hero] = { roll_id: item.roll_id, state: item.state };
+          this.saveInit();
+          this.kick();
+        },
+        // The live fight (wherever the DM is looking): the tracker shown, or the live scene's saved one
+        liveInit() {
+          if (SceneManager.isViewingLiveScene()) return { entries: InitiativeTracker.entries, activeIndex: InitiativeTracker.activeIndex, lightOn: State.lighting.enabled };
+          const live = SceneManager.getLiveScene();
+          const snap = live && live.snapshot;
+          const ini = snap && snap.initiative;
+          return ini && Array.isArray(ini.entries) ? { entries: ini.entries, activeIndex: ini.activeIndex, lightOn: Boolean(snap.lighting && snap.lighting.enabled) } : { entries: [], activeIndex: -1, lightOn: false };
+        },
+        // What each CharForge hero's state should be: ask (waiting), turn, next, set; heroes not in the live fight: off
+        desiredInit() {
+          const ini = this.liveInit();
+          const toks = this.liveSceneTokens() || [];
+          const byId = new Map(toks.filter(Boolean).map(t => [t.id, t]));
+          const T = InitiativeTracker;
+          const list = ini.entries.filter(e => e && typeof e === "object");
+          const act = ini.entries[ini.activeIndex];
+          const actOk = act && T.hasNum(act) && !T.masked(act, byId.get(act.tokenId) || null, ini.lightOn);
+          const idx = act ? list.indexOf(act) : -1;
+          let nextE = null;
+          if (act && T.hasNum(act) && idx >= 0) {
+            for (let k = 1; k < list.length; k++) {
+              const e = list[(idx + k) % list.length];
+              if (T.hasNum(e) && !T.masked(e, byId.get(e.tokenId) || null, ini.lightOn)) { nextE = e; break; }
+            }
+          }
+          const want = new Map();
+          for (const e of list) {
+            const t = byId.get(e.tokenId);
+            if (!t || !t.cfHero || e.isNpc || typeof e.rollId !== "string" || want.has(t.cfHero)) continue;
+            let st = T.hasNum(e) ? "set" : "ask";
+            if (st === "set" && actOk && e === act && !t.hidden) st = "turn";
+            else if (st === "set" && e === nextE && !t.hidden) st = "next";
+            want.set(t.cfHero, { roll_id: e.rollId, state: st, total: T.hasNum(e) ? Math.round(Number(e.init)) : undefined });
+          }
+          return want;
+        },
+        reconcileSoon() { clearTimeout(this._recTimer); this._recTimer = setTimeout(() => this.reconcileInit(), 120); },
+        reconcileInit() {
+          if (!this.initOn() || State.viewMode !== "dm" || SceneManager._switching) return;
+          const want = this.desiredInit();
+          for (const [hero, w] of want) {
+            const s = this.initSent[hero];
+            // Never told about this roll (e.g. rolled before CharForge was known to have initiative): send its total first
+            if ((!s || s.roll_id !== w.roll_id) && Number.isInteger(w.total)) this.queueInit({ hero, roll_id: w.roll_id, state: "set", total: w.total });
+            const s2 = this.initSent[hero];
+            if (!s2 || s2.roll_id !== w.roll_id || s2.state !== w.state) this.queueInit({ hero, roll_id: w.roll_id, state: w.state });
+          }
+          for (const [hero, s] of Object.entries(this.initSent)) {
+            if (!want.has(hero) && s.state !== "off") this.queueInit({ hero, roll_id: s.roll_id, state: "off" });
+          }
+        },
+        async flushInit() {
+          if (!this.initQueue.length) return null;
+          if (!this.initOn()) { this.initQueue = []; this.saveInit(); return null; }   // initiative stays inside BMaps
+          while (this.running && this.initQueue.length) {
+            // One item per hero per call, in order
+            const seen = new Set(); const batch = [];
+            for (const it of this.initQueue) { if (seen.has(it.hero)) continue; seen.add(it.hero); batch.push(it); }
+            const args = batch.map(it => {
+              const o = { hero: it.hero, roll_id: it.roll_id, state: it.state };
+              if (Number.isInteger(it.total)) o.total = it.total;
+              if (it.force) o.force = true;
+              return o;
+            });
+            let r;
+            try {
+              r = await this.rpc("cf_table_initiative", { p_key: this.key, p_heroes: args });
+            } catch (e) {
+              const code = String(e && e.code || "");
+              if (code === "local:offline" || code === "cf:rate" || code === "cf:bad-table") throw e;
+              if (code === "http:404" || /could not find the function|PGRST202/i.test(code)) {
+                // An older CharForge: initiative works inside BMaps only, quietly
+                this.initSync = false; this.saveStored();
+                this.initQueue = []; this.initSent = {}; this.saveInit();
+                return null;
+              }
+              if (code === "cf:bad-payload" || code === "cf:not-joined" || code === "cf:bad-key") {
+                this.initQueue = this.initQueue.filter(x => !batch.includes(x)); this.saveInit();
+                continue;
+              }
+              return e;
+            }
+            this.initQueue = this.initQueue.filter(x => !batch.includes(x));
+            this.saveInit();
+            const heroes = r && Array.isArray(r.heroes) ? r.heroes : [];
+            for (const h of heroes.slice(0, 50)) if (h && typeof h.hero === "string") this.applyInitFrom(h.hero, h);
+          }
+          return null;
+        },
+        // What CharForge stored for a hero: always shown (unless our own correction is still unsent)
+        applyInitFrom(heroId, ini) {
+          if (!ini || typeof ini !== "object") return;
+          if (this.initQueue.some(x => x.hero === heroId && Number.isInteger(x.total))) return;
+          InitiativeTracker.applyCfTotal(heroId, ini);
         },
 
         init() {
@@ -14792,7 +15565,7 @@
           this._busy = true; this._kickAfter = false;
           let next = document.hidden ? 15000 : 3000;
           try {
-            const sendErr = await this.flush();
+            const sendErr = (await this.flush()) || (await this.flushInit());
             // Everything accepted before this read starts is in its "now" once it lands
             const acceptedBefore = new Set(this.accepted);
             const r = await this.rpc("cf_table_read", { p_key: this.key });
@@ -14885,6 +15658,8 @@
           this.deleted = [];
           this.room = null;
           this.condSync = false;
+          this.initSync = false;
+          this.initQueue = []; this.initSent = {}; this.saveInit();
           this.dead = false;
           this._seenOnLive = {};
           this.last = null;
@@ -15030,6 +15805,12 @@
             const has = this.last.heroes.some(h => h.now && typeof h.now === "object" && Array.isArray(h.now.conditions));
             if (has !== (this.condSync === true)) { this.condSync = has; this.saveStored(); }
           }
+          // The same for initiative: an older CharForge sends no initiative, and initiative stays inside BMaps
+          if (this.last.heroes.length > 0) {
+            const has = this.last.heroes.some(h => "initiative" in h || "initiative_bonus" in h);
+            if (has !== (this.initSync === true)) { this.initSync = has; this.saveStored(); if (has) this.reconcileSoon(); }
+          }
+          for (const h of this.last.heroes) if (h.initiative && typeof h.initiative === "object") this.applyInitFrom(h.id, h.initiative);
           if (this.last.table && this.last.table.name && this.table) this.table.name = String(this.last.table.name).slice(0, 80);
           let any = false;
           let dvFilled = false;
@@ -15070,6 +15851,8 @@
             }
           }
           if (typeof this.afterRead === "function") this.afterRead();
+          RoomPlayers.checkTickets();
+          RoomPlayers.tellAll();
           this.emit();
         },
 
@@ -15113,6 +15896,14 @@
           return r;
         },
         async removeHero(heroId) {
+          // Leaving the table ends the hero's part in the fight on the sheet
+          const s = this.initSent[heroId];
+          if (this.initOn() && s && s.state !== "off") {
+            try { await this.rpc("cf_table_initiative", { p_key: this.key, p_heroes: [{ hero: heroId, roll_id: s.roll_id, state: "off" }] }); } catch (_) {}
+          }
+          delete this.initSent[heroId];
+          this.initQueue = this.initQueue.filter(x => x.hero !== heroId);
+          this.saveInit();
           await this.rpc("cf_table_remove", { p_key: this.key, p_hero: heroId });
           this.kick();
         },
@@ -16229,10 +17020,12 @@
          4D-5. COMPACT INITIATIVE / TURN TRACKER (Secret-Monster Safe on Player View)
          ===================================================================== */
       const InitiativeTracker = {
-        entries: [], // [{ id, tokenId, name, init, isNpc }]
+        AUTO_KEY: "arcanetable_init_autoroll_v1",  // DM preference: roll for heroes when combat starts
+        entries: [], // [{ id, tokenId, name, init (null = waiting for a roll), isNpc, rollId, die, mode }]
         round: 1,
         activeIndex: -1,
         isOpen: false,
+        _prompted: new Set(),
 
         toggle(force = null) {
           this.isOpen = force !== null ? Boolean(force) : !this.isOpen;
@@ -16248,27 +17041,71 @@
           }
         },
 
-        isActiveToken(tokenId) {
-          if (!tokenId || this.activeIndex < 0 || this.activeIndex >= this.entries.length) return false;
-          return this.entries[this.activeIndex]?.tokenId === tokenId;
+        autoRoll() { try { return localStorage.getItem(this.AUTO_KEY) === "1"; } catch (_) { return false; } },
+        setAutoRoll(on) { try { localStorage.setItem(this.AUTO_KEY, on ? "1" : "0"); } catch (_) {} },
+        hasNum(e) { return Boolean(e) && e.init !== null && e.init !== undefined && Number.isFinite(Number(e.init)); },
+        newRollId() { return "r" + Date.now().toString(36) + CoDm.randomHex(6); },
+        d20() { const a = new Uint32Array(1); crypto.getRandomValues(a); return 1 + Math.floor(a[0] / 4294967296 * 20); },
+
+        // Players never see a monster the heroes haven't seen yet (nor a hidden token). Once seen, it stays for the fight.
+        tokOf(id) { return this._lookup ? this._lookup(id) : TokenManager.getById(id); },
+        masked(e, tok = e && e.tokenId ? this.tokOf(e.tokenId) : null, lightOn = this._lightOn !== undefined ? this._lightOn : State.lighting.enabled) {
+          if (!e || !tok) return false;
+          if (tok.hidden) return true;
+          return tok.type === "monster" && Boolean(lightOn) && !e.seen;
+        },
+        seenNow(tok) {
+          if (!tok || tok.hidden) return false;
+          if (tok.type !== "monster" || !State.lighting.enabled) return true;
+          if (!SceneManager.isViewingLiveScene()) return false;
+          if (FogEngine.dirty && State.map.image) FogEngine.recompute();
+          return FogEngine.getTokenVisibility(tok) !== "hidden";
+        },
+        // After anything that can change what the heroes see (only on the live scene: never from a prep scene)
+        refreshSeen({ quiet = false } = {}) {
+          if (State.viewMode !== "dm" || !SceneManager.isViewingLiveScene() || !State.lighting.enabled || this._refreshing) return false;
+          const todo = this.entries.filter(e => !e.seen && e.isNpc);
+          if (!todo.length) return false;
+          this._refreshing = true;
+          let any = false;
+          try {
+            for (const e of todo) {
+              const tok = TokenManager.getById(e.tokenId);
+              if (tok && tok.type === "monster" && this.seenNow(tok)) { e.seen = true; any = true; }
+            }
+          } finally { this._refreshing = false; }
+          if (any) { State.hasUnsavedChanges = true; if (!quiet) this.sync(); }
+          return any;
         },
 
+        isActiveToken(tokenId) {
+          if (!tokenId || this.activeIndex < 0 || this.activeIndex >= this.entries.length) return false;
+          const e = this.entries[this.activeIndex];
+          return e?.tokenId === tokenId && this.hasNum(e);
+        },
+
+        // Players get names, numbers and order only: no roll ids, dice or bonuses
+        playerEntry(e) { return { id: e.id, tokenId: e.tokenId, name: e.name, init: this.hasNum(e) ? Number(e.init) : null, isNpc: Boolean(e.isNpc) }; },
+
+        // A random stamp for the turn players can see: it changes when that changes, never per hidden turn
+        updateStamp() {
+          const act = this.entries[this.activeIndex];
+          const key = `${this.round}:${act && this.hasNum(act) && !this.masked(act) ? act.id : "none"}`;
+          if (key !== this._visKey || !this.visStamp) { this._visKey = key; this.visStamp = CoDm.randomHex(8); }
+          return this.visStamp;
+        },
         serialize({ forPlayers = false } = {}) {
           let list = this.entries.map(e => ({ ...e }));
           let idx = this.activeIndex;
           if (forPlayers) {
-            const activeId = this.entries[this.activeIndex]?.id || null;
-            list = list.filter(e => {
-              const tok = e.tokenId ? TokenManager.getById(e.tokenId) : null;
-              return !(tok && tok.hidden);
-            });
+            const activeId = this.hasNum(this.entries[this.activeIndex]) ? this.entries[this.activeIndex].id : null;
+            list = this.entries.filter(e => !this.masked(e)).map(e => this.playerEntry(e));
             idx = activeId ? list.findIndex(e => e.id === activeId) : -1;
           }
-          return {
-            round: this.round,
-            activeIndex: idx,
-            entries: list
-          };
+          const out = { round: this.round, activeIndex: idx, entries: list };
+          if (forPlayers) out.stamp = State.viewMode === "dm" ? this.updateStamp() : this.stamp;
+          else { if (State.viewMode === "dm") this.updateStamp(); out.visStamp = this.visStamp || null; out.visKey = this._visKey || null; }
+          return out;
         },
 
         sync() {
@@ -16276,24 +17113,95 @@
           Renderer.requestRender();
           if (State.viewMode === "dm") {
             State.hasUnsavedChanges = true;
-            if (SceneManager.isViewingLiveScene()) {
+            if (SceneManager.isViewingLiveScene() || this._liveSwap) {
               SyncManager.broadcastInitiative(this.serialize({ forPlayers: true }));
+              if (!this._liveSwap) CharForge.reconcileInit();
             }
           }
+        },
+        // Run fn on the LIVE scene's fight, also while the DM prepares another scene
+        withLiveFight(fn) {
+          if (SceneManager.isViewingLiveScene()) { fn(); return; }
+          const live = SceneManager.getLiveScene();
+          const snap = live && live.snapshot;
+          if (!snap) return;
+          const keep = { entries: this.entries, round: this.round, activeIndex: this.activeIndex, visStamp: this.visStamp, visKey: this._visKey };
+          const ini = snap.initiative && Array.isArray(snap.initiative.entries) ? snap.initiative : { entries: [], round: 1, activeIndex: -1 };
+          this.entries = ini.entries.map(e => ({ ...e }));
+          this.round = Math.max(1, Number(ini.round) || 1);
+          this.activeIndex = Number.isInteger(ini.activeIndex) ? ini.activeIndex : -1;
+          this.visStamp = ini.visStamp || null; this._visKey = ini.visKey || null;
+          const toks = new Map((snap.tokens || []).filter(t => t && t.id).map(t => [t.id, t]));
+          this._lookup = (id) => toks.get(id) || null;
+          this._lightOn = Boolean(snap.lighting && snap.lighting.enabled);
+          this._liveSwap = true;
+          try { fn(); snap.initiative = this.serialize(); }
+          finally {
+            this.entries = keep.entries; this.round = keep.round; this.activeIndex = keep.activeIndex; this.visStamp = keep.visStamp; this._visKey = keep.visKey;
+            this._lookup = null; this._lightOn = undefined; this._liveSwap = false;
+            this.render();
+          }
+          CharForge.reconcileInit();
+        },
+        // A Co-DM presses Next: their page only asks, with the stamp of the turn it saw
+        onNextRequest(act, conn) {
+          const g = CoDm.grantFor(conn);
+          if (!g || State.viewMode !== "dm") return;
+          this.withLiveFight(() => {
+            if (!this.entries.length) return;
+            const stamp = this.updateStamp();
+            if (typeof act.stamp !== "string" || act.stamp !== stamp) return;   // stale: someone moved the turn already
+            // Two hidden turns in a row keep the same stamp: a second press right after is the same press
+            if (this._visKey.endsWith(":none") && Date.now() - (this._lastAdvAt || 0) < 1500) return;
+            this.nextTurn({ by: g });
+          });
+        },
+        // A Co-DM starts initiative with their selected tokens: only ids; each is checked here
+        onStartRequest(act, conn) {
+          const g = CoDm.grantFor(conn);
+          if (!g || State.viewMode !== "dm") return;
+          if (!SceneManager.isViewingLiveScene()) { SyncManager.sendPrepNotice(null, conn); return; }
+          const ids = Array.isArray(act.ids) ? [...new Set(act.ids.filter(x => typeof x === "string"))].slice(0, 100) : [];
+          const toks = ids.map(id => TokenManager.getById(id)).filter(t => t && !t.hidden && (t.type === "player" || (t.type === "monster" && CoDm.monsterVisible(t))));
+          const have = new Set(this.entries.map(e => e.tokenId));
+          const fresh = toks.filter(t => !have.has(t.id));
+          if (!fresh.length) return;
+          const starting = this.entries.length === 0;
+          this.addTokens(fresh, { start: starting });
+          if (starting) this.announceStart();
+          CoDm.logBy(g, `started initiative for ${fresh.length} token${fresh.length === 1 ? "" : "s"}`);
         },
 
         applyRemote(data) {
           if (!data || typeof data !== "object") return;
           this.round = Math.max(1, Number(data.round) || 1);
-          this.entries = Array.isArray(data.entries) ? data.entries.map(e => ({ ...e })) : [];
+          this.entries = Array.isArray(data.entries) ? data.entries.filter(e => e && typeof e === "object").map(e => ({ ...e, init: this.hasNum(e) ? Number(e.init) : null })) : [];
           this.activeIndex = Number.isInteger(data.activeIndex) ? data.activeIndex : -1;
+          if (State.viewMode === "player") this.stamp = typeof data.stamp === "string" ? data.stamp.slice(0, 32) : null;
+          else { this.visStamp = typeof data.visStamp === "string" ? data.visStamp : null; this._visKey = typeof data.visKey === "string" ? data.visKey : null; }
           this.render();
           Renderer.requestRender();
+          if (State.viewMode === "player") this.promptMine();
+        },
+
+        // A room player with a hero waiting for a roll: open the list once and say so
+        promptMine() {
+          if (State.viewMode !== "player" || typeof RoomPlayers === "undefined") return;
+          const mine = this.entries.filter(e => !this.hasNum(e) && RoomPlayers.mine(e.tokenId) && !this._prompted.has(e.id));
+          if (!mine.length) return;
+          mine.forEach(e => this._prompted.add(e.id));
+          if (!this.isOpen) this.toggle(true);
+          UI.showToast(`Roll initiative for ${mine.map(e => e.name).join(" & ")}`);
         },
 
         sortEntries() {
           const activeId = this.entries[this.activeIndex]?.id || null;
-          this.entries.sort((a, b) => (b.init - a.init) || a.name.localeCompare(b.name));
+          // Heroes still waiting for a roll go last and have no turn
+          this.entries.sort((a, b) => {
+            const an = this.hasNum(a), bn = this.hasNum(b);
+            if (an !== bn) return an ? -1 : 1;
+            return (an ? (Number(b.init) - Number(a.init)) : 0) || String(a.name).localeCompare(String(b.name));
+          });
           if (activeId) {
             this.activeIndex = this.entries.findIndex(e => e.id === activeId);
           } else if (this.entries.length > 0 && this.activeIndex < 0) {
@@ -16301,74 +17209,250 @@
           }
         },
 
-        addTokens(tokens) {
+        // A hero gets a d20 now (auto-roll on) or waits for their player; monsters roll a d20 as before
+        makeEntry(tok, { auto }) {
+          const e = { id: "ini_" + Math.random().toString(36).slice(2, 8), tokenId: tok.id, name: tok.name, init: null, isNpc: tok.type !== "player" };
+          if (tok.type === "monster" && this.seenNow(tok)) e.seen = true;
+          if (e.isNpc) e.init = this.d20();
+          else e.rollId = this.newRollId();
+          return e;
+        },
+
+        addTokens(tokens, { start = false } = {}) {
           if (!tokens || tokens.length === 0) return;
           const existingTokIds = new Set(this.entries.map(e => e.tokenId));
-          let added = 0;
+          const auto = this.autoRoll();
+          const fresh = [];
           for (const tok of tokens) {
             if (existingTokIds.has(tok.id)) continue;
-            this.entries.push({
-              id: "ini_" + Math.random().toString(36).slice(2, 8),
-              tokenId: tok.id,
-              name: tok.name,
-              init: Math.floor(Math.random() * 20) + 1,
-              isNpc: tok.type !== "player"
-            });
-            added++;
+            const e = this.makeEntry(tok, { auto });
+            this.entries.push(e);
+            fresh.push({ e, tok });
           }
-          if (added > 0) {
+          if (fresh.length > 0) {
+            // Auto-roll: heroes get their roll at once (no "ask" first)
+            if (auto) for (const { e } of fresh) if (!e.isNpc) this.rollFor(e, { quiet: true, by: { dm: true }, noSync: true });
             this.sortEntries();
-            if (this.activeIndex < 0) this.activeIndex = 0;
+            if (start || this.activeIndex < 0) { this.round = 1; this.activeIndex = this.firstWithNum(); }
+            const added = fresh.length;
             this.sync();
             UI.showToast(`Added ${added} combatant${added > 1 ? "s" : ""} to Initiative`);
             if (typeof TableChat !== "undefined") {
-              const visibleAdded = tokens.filter(t => !t.hidden).length;
+              const visibleAdded = fresh.filter(({ e, tok }) => !this.masked(e, tok)).length;
               if (visibleAdded > 0) {
                 TableChat.logEvent(`Added ${visibleAdded} combatant${visibleAdded > 1 ? "s" : ""} to Initiative`, { category: "combat" });
               } else {
                 TableChat.logEvent(`Added ${added} hidden combatant${added > 1 ? "s" : ""} to Initiative`, { category: "combat", secret: true });
               }
+              if (auto) for (const { e } of fresh) if (!e.isNpc) this.logRoll(e, { dm: true });
+              this.noteNoBonus(fresh.map(x => x.e));
             }
           } else {
             UI.showToast("All matching tokens are already in Initiative.");
           }
         },
+        firstWithNum() { const i = this.entries.findIndex(e => this.hasNum(e)); return i >= 0 ? i : (this.entries.length ? 0 : -1); },
 
-        rollAll() {
-          if (this.entries.length === 0) {
-            this.addTokens(State.tokens);
-            return;
+        selectedTokens() {
+          const ids = new Set(SelectionManager.getIds("tokens") || []);
+          return State.tokens.filter(t => ids.has(t.id));
+        },
+        updateRollLabel() {
+          const b = document.getElementById("btn-init-roll-sel");
+          const bc = document.getElementById("btn-init-roll-codm");
+          if (bc && State.viewMode === "player") {
+            const k = State.tokens.filter(t => SelectionManager.isSelected("tokens", t.id) && CoDm.picks(t)).length;
+            bc.textContent = k > 0 ? `Roll for initiative (${k})` : "Roll for initiative";
           }
+          if (!b || State.viewMode !== "dm") return;
+          const n = this.selectedTokens().length;
+          const want = n > 0 ? `Roll for initiative (${n})` : "Roll for initiative";
+          if (b.textContent !== want) b.textContent = want;
+        },
+        // "Roll for initiative": the selected tokens only. New ones join (monsters roll; heroes roll with
+        // Auto-roll on, otherwise wait); ones already in the order keep their number, place, round and turn.
+        rollSelected() {
+          const picked = this.selectedTokens();
+          if (!picked.length) { UI.showToast("Select the tokens in the fight first"); return; }
+          const have = new Set(this.entries.map(e => e.tokenId));
+          const fresh = picked.filter(t => !have.has(t.id));
+          if (!fresh.length) { UI.showToast("The selected tokens are already in the order."); return; }
+          const starting = this.entries.length === 0;
+          this.addTokens(fresh, { start: starting });
+          if (starting) this.announceStart();
+        },
+        askRerollAll() {
+          if (!this.entries.length) { UI.showToast("No one is in the order yet."); return; }
+          UI.openPromptModal({
+            title: "Reroll everyone?",
+            label: "Everyone in the order gets a new roll and the fight goes back to round 1. Heroes are asked again unless Auto-roll is on.",
+            hideInput: true,
+            confirmText: "Reroll all",
+            onConfirm: () => this.rerollAll()
+          });
+        },
+        rerollAll() {
+          if (!this.entries.length) return;
+          const auto = this.autoRoll();
           for (const e of this.entries) {
-            e.init = Math.floor(Math.random() * 20) + 1;
+            if (e.isNpc) { e.init = this.d20(); e.die = null; continue; }
+            e.rollId = this.newRollId();
+            e.init = null; e.die = null; e.mode = null;
+            this._prompted.delete(e.id);
+            if (auto) this.rollFor(e, { quiet: true, by: { dm: true }, noSync: true });
           }
           this.round = 1;
-          this.activeIndex = 0;
+          this.activeIndex = -1;
           this.sortEntries();
-          this.activeIndex = this.entries.length > 0 ? 0 : -1;
+          this.activeIndex = this.firstWithNum();
           this.sync();
-          UI.showToast("Rolled fresh 1d20 Initiative for all combatants!");
-          if (typeof TableChat !== "undefined") {
-            const first = this.entries[0];
-            const firstTok = first?.tokenId ? TokenManager.getById(first.tokenId) : null;
-            const leadTxt = first && !(firstTok && firstTok.hidden) ? ` · ${first.name} goes first (${first.init})` : "";
-            TableChat.logEvent(`Initiative rolled — Round 1${leadTxt}`, { category: "combat" });
-          }
+          UI.showToast(auto ? "Rerolled initiative for everyone" : "Rerolled monsters. Heroes are waiting for their rolls.");
+          if (auto) for (const e of this.entries) if (!e.isNpc) this.logRoll(e, { dm: true });
+          this.noteNoBonus(this.entries);
+          this.announceStart();
+        },
+        announceStart() {
+          if (typeof TableChat === "undefined") return;
+          const first = this.entries[this.activeIndex];
+          const firstTok = first?.tokenId ? TokenManager.getById(first.tokenId) : null;
+          const leadTxt = first && this.hasNum(first) && !this.masked(first, firstTok) ? ` · ${first.name} goes first (${first.init})` : "";
+          const waiting = this.entries.filter(e => !this.hasNum(e) && !this.masked(e)).map(e => e.name);
+          TableChat.logEvent(`Initiative rolled — Round 1${leadTxt}${waiting.length ? ` · Waiting for ${waiting.join(", ")}` : ""}`, { category: "combat" });
+        },
+        // Auto-roll with a CharForge hero whose sheet has no initiative bonus: tell the DM
+        noteNoBonus(list) {
+          if (!this.autoRoll()) return;
+          const names = list.filter(e => e && !e.isNpc && this.hasNum(e) && e.noBonus).map(e => e.name);
+          list.forEach(e => { if (e) delete e.noBonus; });
+          if (names.length) UI.showToast(`No initiative bonus on the CharForge sheet for ${names.join(", ")}: rolled a plain d20.`);
+        },
+        // "Roll the rest": every hero still waiting, with their bonus
+        rollRest() {
+          const waiting = this.entries.filter(e => !e.isNpc && !this.hasNum(e));
+          if (!waiting.length) { UI.showToast("No hero is waiting for a roll."); return; }
+          for (const e of waiting) { if (!e.rollId) e.rollId = this.newRollId(); this.rollFor(e, { quiet: true, by: { dm: true }, noSync: true }); }
+          this.sortEntries();
+          if (!this.hasNum(this.entries[this.activeIndex])) this.activeIndex = this.firstWithNum();
+          this.sync();
+          for (const e of waiting) this.logRoll(e, { dm: true });
         },
 
-        nextTurn() {
-          if (this.entries.length === 0) return;
-          this.activeIndex++;
-          if (this.activeIndex >= this.entries.length) {
-            this.activeIndex = 0;
-            this.round++;
+        heroBonus(tok) {
+          const h = tok && tok.cfHero && CharForge.isLinked(tok) ? CharForge.heroFromRead(tok.cfHero) : null;
+          const b = h ? h.initiative_bonus : null;
+          return Number.isInteger(b) && Math.abs(b) <= 30 ? b : null;
+        },
+        // The DM's page makes every roll. by: { dm } | { self } | { who: "name" }
+        rollFor(e, { mode = "normal", by = { dm: true }, quiet = false, noSync = false } = {}) {
+          if (!e || e.isNpc || this.hasNum(e)) return false;   // one roll per request
+          const tok = TokenManager.getById(e.tokenId);
+          const m = mode === "adv" || mode === "dis" ? mode : "normal";
+          const a = this.d20(), b = m === "normal" ? a : this.d20();
+          const die = m === "adv" ? Math.max(a, b) : m === "dis" ? Math.min(a, b) : a;
+          const bonus = this.heroBonus(tok);
+          e.noBonus = Boolean(tok && tok.cfHero && CharForge.isLinked(tok) && bonus === null);
+          e.init = die + (bonus || 0);
+          e.die = die; e.mode = m; e.by = by;
+          if (!e.rollId) e.rollId = this.newRollId();
+          if (tok && tok.cfHero) CharForge.queueInit({ hero: tok.cfHero, roll_id: e.rollId, state: "set", total: e.init });
+          if (!noSync) {
+            this.sortEntries();
+            if (!this.hasNum(this.entries[this.activeIndex])) this.activeIndex = this.firstWithNum();
+            this.sync();
           }
+          if (!quiet) this.logRoll(e, by);
+          return true;
+        },
+        logRoll(e, by) {
+          if (typeof TableChat === "undefined" || !this.hasNum(e)) return;
+          const tok = TokenManager.getById(e.tokenId);
+          const bonus = Number(e.init) - Number(e.die);
+          const how = Number.isInteger(e.die) ? ` (d20${e.mode === "adv" ? " with advantage" : e.mode === "dis" ? " with disadvantage" : ""}: ${e.die}${bonus ? ` ${bonus > 0 ? "+" : "−"} ${Math.abs(bonus)}` : ""})` : "";
+          const text = by && by.sheet ? `${e.name} rolled ${e.init} for initiative on the CharForge sheet`
+            : by && by.self ? `${e.name} rolled ${e.init} for initiative${how}`
+            : by && by.who ? `${by.who} rolled ${e.init} for ${e.name}'s initiative${how}`
+            : `DM rolled ${e.init} for ${e.name}'s initiative${how}`;
+          TableChat.logEvent(text, { category: "combat", secret: this.masked(e, tok) });
+        },
+        // A room player (or a Co-DM) asks for a roll: the DM's page checks who plays the hero
+        onRollRequest(act, conn) {
+          if (!conn || State.viewMode !== "dm") return;
+          if (!SceneManager.isViewingLiveScene()) { SyncManager.sendPrepNotice(null, conn); return; }
+          const e = typeof act.entryId === "string" ? this.entries.find(x => x.id === act.entryId) : null;
+          const tok = e ? TokenManager.getById(e.tokenId) : null;
+          if (!e || !tok || tok.hidden || tok.type !== "player" || e.isNpc || this.hasNum(e)) return;
+          const own = RoomPlayers.ownsHero(conn, tok);
+          const g = CoDm.grantFor(conn);
+          if (!own && !g) return;
+          this.rollFor(e, { mode: act.mode, by: own ? { self: true } : { who: CoDm.label(g) } });
+        },
+        // Let one hero roll again: a new roll id (always asks the player, auto-roll or not)
+        rollAgain(entryId) {
+          const e = this.entries.find(x => x.id === entryId);
+          if (!e || e.isNpc) return;
+          e.rollId = this.newRollId();
+          e.init = null; e.die = null; e.mode = null;
+          this._prompted.delete(e.id);
+          this.sortEntries();
+          if (!this.hasNum(this.entries[this.activeIndex])) this.activeIndex = this.firstWithNum();
+          this.sync();
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${e.name} rolls initiative again`, { category: "combat", secret: Boolean(TokenManager.getById(e.tokenId)?.hidden) });
+        },
+        // The DM types a number: for a CharForge hero it's a correction ("set" with force)
+        setByDm(e, val) {
+          const n = Math.round(Number(val));
+          if (!Number.isFinite(n) || String(val).trim() === "") { this.render(); return; }
+          e.init = Math.max(-20, Math.min(99, n));
+          e.die = null; e.mode = null;
+          if (!e.isNpc && !e.rollId) e.rollId = this.newRollId();
+          const tok = TokenManager.getById(e.tokenId);
+          if (tok && tok.cfHero && !e.isNpc) CharForge.queueInit({ hero: tok.cfHero, roll_id: e.rollId, state: "set", total: e.init, force: true });
+          this.sortEntries();
+          if (!this.hasNum(this.entries[this.activeIndex])) this.activeIndex = this.firstWithNum();
+          this.sync();
+        },
+        // What CharForge has stored for this roll (the first total wins; always show it)
+        applyCfTotal(heroId, ini) {
+          if (State.viewMode !== "dm" || !SceneManager.isViewingLiveScene() || !ini || typeof ini !== "object") return;
+          if (typeof ini.roll_id !== "string" || !Number.isInteger(ini.total)) return;
+          const e = this.entries.find(x => x.rollId === ini.roll_id && !x.isNpc && TokenManager.getById(x.tokenId)?.cfHero === heroId);
+          if (!e) return;
+          const total = Math.max(-50, Math.min(99, ini.total));
+          if (this.hasNum(e) && Number(e.init) === total) return;
+          const was = this.hasNum(e);
+          e.init = total;
+          e.die = Number.isInteger(ini.die) && ini.die >= 1 && ini.die <= 20 ? ini.die : null;
+          e.mode = ["adv", "dis", "normal"].includes(ini.mode) ? ini.mode : null;
+          this.sortEntries();
+          if (!this.hasNum(this.entries[this.activeIndex])) this.activeIndex = this.firstWithNum();
+          this.sync();
+          const hidden = this.masked(e);
+          if (typeof TableChat === "undefined") return;
+          if (!was && ini.by === "sheet") this.logRoll(e, { sheet: true });
+          else if (!was) this.logRoll(e, { dm: true });
+          else TableChat.logEvent(ini.by === "sheet" ? `${e.name}'s initiative is ${total}: the roll on the CharForge sheet came first` : `${e.name}'s initiative is ${total}`, { category: "combat", secret: hidden });
+        },
+
+        nextTurn({ by = null } = {}) {
+          if (this.entries.length === 0) return;
+          if (!this.entries.some(e => this.hasNum(e))) { if (!by) UI.showToast("No one has an initiative number yet."); return; }
+          this._lastAdvAt = Date.now();
+          // Heroes still waiting have no turn
+          let guard = 0;
+          do {
+            this.activeIndex++;
+            if (this.activeIndex >= this.entries.length) {
+              this.activeIndex = 0;
+              this.round++;
+            }
+          } while (!this.hasNum(this.entries[this.activeIndex]) && ++guard <= this.entries.length);
           const cur = this.entries[this.activeIndex];
           let isHiddenTurn = false;
           if (cur) {
-            const tok = TokenManager.getById(cur.tokenId);
-            isHiddenTurn = Boolean(tok && tok.hidden);
-            if (tok && State.viewMode === "dm") {
+            const tok = this.tokOf(cur.tokenId);
+            this.refreshSeen({ quiet: true });
+            isHiddenTurn = this.masked(cur, tok);
+            if (tok && State.viewMode === "dm" && !by && !this._liveSwap) {
               SelectionManager.setSelection("tokens", [tok.id]);
             }
           }
@@ -16376,8 +17460,10 @@
           if (cur && typeof TableChat !== "undefined") {
             TableChat.logEvent(`Round ${this.round} — ${cur.name}'s turn (Init ${cur.init})`, {
               category: "combat",
-              secret: isHiddenTurn
+              secret: isHiddenTurn,
+              forceLive: this._liveSwap
             });
+            if (by) CoDm.logBy(by, "moved the turn on");
           }
         },
 
@@ -16391,20 +17477,37 @@
           if (broadcast && hadAny && State.viewMode === "dm" && SceneManager.isViewingLiveScene()) {
             SyncManager.broadcastInitiative(this.serialize({ forPlayers: true }));
           }
+          if (State.viewMode === "dm") CharForge.reconcileInit();
           if (!silent && hadAny) UI.showToast("Cleared Initiative tracker");
         },
 
         isVisibleToPlayers(entry) {
           const tok = entry.tokenId ? TokenManager.getById(entry.tokenId) : null;
           // Show all combatants in Initiative (including monsters) unless DM explicitly marked the token Hidden
-          if (tok && tok.hidden) return false;
-          return true;
+          return !this.masked(entry, tok);
+        },
+
+        // A player's page: roll buttons beside its own waiting heroes only (a Co-DM: every waiting hero)
+        mayAsk(e) {
+          if (State.viewMode !== "player" || this.hasNum(e) || e.isNpc || typeof RoomPlayers === "undefined") return false;
+          if (OnlineRoom.role !== "client" || OnlineRoom.status !== "connected") return false;
+          return RoomPlayers.mine(e.tokenId) || CoDm.isCoDmClient();
+        },
+        rollButtons(e) {
+          const id = escapeHtml(e.id);
+          return `<span class="init-roll-grp" role="group" aria-label="Roll initiative for ${escapeHtml(e.name)}">
+            <button type="button" class="btn btn-xs init-roll-btn" data-init-roll="${id}" data-mode="normal" title="Roll d20">Roll</button>
+            <button type="button" class="btn btn-xs init-roll-btn" data-init-roll="${id}" data-mode="adv" title="Roll with advantage">Adv</button>
+            <button type="button" class="btn btn-xs init-roll-btn" data-init-roll="${id}" data-mode="dis" title="Roll with disadvantage">Dis</button>
+          </span>`;
         },
 
         render() {
           const listEl = document.getElementById("init-list");
           const roundEl = document.getElementById("init-round-lbl");
           if (roundEl) roundEl.textContent = `Rd ${this.round}`;
+          const autoEl = document.getElementById("chk-init-autoroll");
+          if (autoEl && autoEl.checked !== this.autoRoll()) autoEl.checked = this.autoRoll();
           if (!listEl) return;
 
           const isDM = State.viewMode === "dm";
@@ -16423,18 +17526,26 @@
           }
 
           listEl.innerHTML = visible.map(({ entry, idx, tok }) => {
-            const isActive = idx === this.activeIndex;
+            const has = this.hasNum(entry);
+            const isActive = idx === this.activeIndex && has;
             const dotCol = tok ? tok.color : (entry.isNpc ? "#e05a5a" : "#3fb97c");
-            const hiddenTag = isDM && tok && tok.hidden ? ` <span style="color:#c084fc; font-size:10px;">👻</span>` : "";
+            const hiddenTag = isDM && tok && tok.hidden ? ` <span style="color:#c084fc; font-size:10px;">👻</span>`
+              : isDM && this.masked(entry, tok) ? ` <span class="init-unseen" title="Players don't see this monster in the turn order until the heroes see it">not seen yet</span>` : "";
+            const waitTag = !has ? ` <span class="init-wait">waiting</span>` : "";
+            const score = isDM
+              ? `<input type="number" class="init-score" data-init-edit="${escapeHtml(entry.id)}" value="${has ? Number(entry.init) : ""}" placeholder="–" aria-label="Initiative for ${escapeHtml(entry.name)}" />`
+              : `<span class="init-score">${has ? Number(entry.init) : "–"}</span>`;
+            const rollUi = isDM
+              ? (!entry.isNpc && !has ? this.rollButtons(entry) : (!entry.isNpc ? `<button type="button" class="btn btn-ghost btn-icon init-again" data-init-again="${escapeHtml(entry.id)}" title="Let ${escapeHtml(entry.name)} roll again" aria-label="Let ${escapeHtml(entry.name)} roll again">↻</button>` : ""))
+              : (this.mayAsk(entry) ? (entry._asked ? `<span class="init-wait">rolling…</span>` : this.rollButtons(entry)) : "");
             return `
-              <div class="init-row ${isActive ? "active-turn" : ""}" data-init-focus="${escapeHtml(entry.tokenId || "")}">
-                ${isDM
-                  ? `<input type="number" class="init-score" data-init-edit="${escapeHtml(entry.id)}" value="${entry.init}" />`
-                  : `<span class="init-score">${entry.init}</span>`}
+              <div class="init-row ${isActive ? "active-turn" : ""} ${has ? "" : "is-waiting"}" data-init-focus="${escapeHtml(entry.tokenId || "")}">
+                ${score}
                 <span style="width:9px; height:9px; border-radius:50%; background:${dotCol}; flex:0 0 9px;"></span>
-                <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:${isActive ? "700" : "500"};">
-                  ${escapeHtml(entry.name)}${hiddenTag}
+                <span class="init-name" style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:${isActive ? "700" : "500"};">
+                  ${escapeHtml(entry.name)}${hiddenTag}${waitTag}
                 </span>
+                ${rollUi}
                 ${isDM ? `<button class="btn btn-ghost btn-icon" data-init-del="${escapeHtml(entry.id)}" style="width:20px; height:20px; font-size:11px; flex:0 0 20px;" title="Remove">✕</button>` : ""}
               </div>
             `;
@@ -16443,7 +17554,7 @@
           // Wire row click (center on token), score edits, and delete buttons
           listEl.querySelectorAll("[data-init-focus]").forEach(row => {
             row.addEventListener("click", (ev) => {
-              if (ev.target.tagName === "INPUT" || ev.target.tagName === "BUTTON") return;
+              if (ev.target.closest("input, button")) return;
               const tok = TokenManager.getById(row.dataset.initFocus);
               if (tok) {
                 // In Player View, only pan to monsters currently visible through Fog of War
@@ -16457,24 +17568,38 @@
               }
             });
           });
+          listEl.querySelectorAll("[data-init-roll]").forEach(btn => {
+            btn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              const e = this.entries.find(x => x.id === btn.dataset.initRoll);
+              if (!e) return;
+              if (isDM) { this.rollFor(e, { mode: btn.dataset.mode, by: { dm: true } }); return; }
+              if (!this.mayAsk(e) || e._asked) return;
+              e._asked = true;
+              SyncManager.sendPlayerAction({ kind: "init-roll", entryId: e.id, mode: btn.dataset.mode });
+              this.render();
+              setTimeout(() => { if (e._asked && !this.hasNum(e)) { e._asked = false; this.render(); } }, 6000);
+            });
+          });
           if (isDM) {
             listEl.querySelectorAll("[data-init-edit]").forEach(inp => {
               inp.addEventListener("change", (ev) => {
                 const e = this.entries.find(x => x.id === inp.dataset.initEdit);
-                if (e) {
-                  e.init = Number(ev.target.value) || 0;
-                  this.sortEntries();
-                  this.sync();
-                }
+                if (e) this.setByDm(e, ev.target.value);
               });
+            });
+            listEl.querySelectorAll("[data-init-again]").forEach(btn => {
+              btn.addEventListener("click", (ev) => { ev.stopPropagation(); this.rollAgain(btn.dataset.initAgain); });
             });
             listEl.querySelectorAll("[data-init-del]").forEach(btn => {
               btn.addEventListener("click", (ev) => {
                 ev.stopPropagation();
                 const i = this.entries.findIndex(x => x.id === btn.dataset.initDel);
                 if (i !== -1) {
+                  const activeId = this.entries[this.activeIndex]?.id;
                   this.entries.splice(i, 1);
-                  if (this.activeIndex >= this.entries.length) this.activeIndex = this.entries.length - 1;
+                  this.activeIndex = activeId ? this.entries.findIndex(e => e.id === activeId) : -1;
+                  if (this.activeIndex < 0 && this.entries.length) this.activeIndex = Math.min(i, this.entries.length - 1);
                   this.sync();
                 }
               });
@@ -16586,6 +17711,8 @@
         },
 
         getSpeakerName() {
+          // A room player's name comes from the DM's page (the DM's page sets it on every message too)
+          if (typeof RoomPlayers !== "undefined" && RoomPlayers.isRoomClient() && RoomPlayers.me.name) return RoomPlayers.me.name;
           if (this.customName) return this.customName;
           if (State.viewMode === "dm") return "DM";
           const sel = typeof TokenManager !== "undefined" ? TokenManager.getSelected() : null;
@@ -16707,7 +17834,7 @@
           this.pushEntry(entry, { local });
         },
 
-        logEvent(text, { category = "world", secret = false, broadcast = true, id = null, playerText = null } = {}) {
+        logEvent(text, { category = "world", secret = false, broadcast = true, id = null, playerText = null, forceLive = false } = {}) {
           const clean = String(text || "").trim();
           if (!clean) return null;
           const entry = {
@@ -16723,7 +17850,7 @@
           // DM keeps `text`; players receive `playerText` instead (see toPlayerEntry)
           if (playerText) entry.playerText = String(playerText).trim();
           const added = this.pushEntry(entry, { local: false });
-          if (added && broadcast && !entry.secret && State.viewMode === "dm" && SceneManager.isViewingLiveScene()) {
+          if (added && broadcast && !entry.secret && State.viewMode === "dm" && (SceneManager.isViewingLiveScene() || forceLive)) {
             SyncManager.broadcastChatEntry(entry);
           }
           return entry;
@@ -28381,14 +29508,25 @@
           document.getElementById("btn-toggle-init")?.addEventListener("click", () => InitiativeTracker.toggle());
           document.getElementById("btn-close-init")?.addEventListener("click", () => InitiativeTracker.toggle(false));
           document.getElementById("btn-init-next")?.addEventListener("click", () => InitiativeTracker.nextTurn());
-          document.getElementById("btn-init-add-all")?.addEventListener("click", () => InitiativeTracker.addTokens(State.tokens));
-          document.getElementById("btn-init-add-sel")?.addEventListener("click", () => {
-            const ids = new Set(SelectionManager.getIds("tokens"));
-            const picked = State.tokens.filter(t => ids.has(t.id));
-            if (picked.length === 0) UI.showToast("Select one or more tokens first.");
-            else InitiativeTracker.addTokens(picked);
+          document.getElementById("btn-init-roll-sel")?.addEventListener("click", () => InitiativeTracker.rollSelected());
+          document.getElementById("btn-init-reroll")?.addEventListener("click", () => InitiativeTracker.askRerollAll());
+          document.getElementById("btn-init-roll-rest")?.addEventListener("click", () => InitiativeTracker.rollRest());
+          document.getElementById("btn-init-next-codm")?.addEventListener("click", () => {
+            if (!CoDm.isCoDmClient()) return;
+            SyncManager.sendPlayerAction({ kind: "init-next", stamp: InitiativeTracker.stamp || "" });
           });
-          document.getElementById("btn-init-roll-all")?.addEventListener("click", () => InitiativeTracker.rollAll());
+          document.getElementById("btn-init-roll-codm")?.addEventListener("click", () => {
+            if (!CoDm.isCoDmClient()) return;
+            const ids = State.tokens.filter(t => SelectionManager.isSelected("tokens", t.id) && CoDm.picks(t)).map(t => t.id).slice(0, 100);
+            if (!ids.length) { UI.showToast("Select the tokens in the fight first"); return; }
+            SyncManager.sendPlayerAction({ kind: "init-start", ids });
+          });
+          const autoChk = document.getElementById("chk-init-autoroll");
+          if (autoChk) {
+            autoChk.checked = InitiativeTracker.autoRoll();
+            autoChk.addEventListener("change", () => InitiativeTracker.setAutoRoll(autoChk.checked));
+          }
+          document.getElementById("btn-rp-name")?.addEventListener("click", () => RoomPlayers.openWindow(""));
           document.getElementById("btn-init-clear")?.addEventListener("click", () => InitiativeTracker.clear());
 
           // Shared Table Chat & Activity Log bindings
