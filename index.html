@@ -13963,10 +13963,275 @@
       /* CharForge link: linked hero tokens. One HP per hero across every scene. */
       const CharForge = {
         enabled: CHARFORGE_ENABLED,
-        key: null,
+        // Only the DM's own page talks to CharForge: never the Player TV or an Online Room client
+        dmRoute: !/^#(player|room=)/i.test(window.location.hash || "") && !/[?&]player\b/i.test(window.location.search || ""),
+        STORE_KEY: "arcanetable_charforge_table_v1",
+        QUEUE_KEY: "arcanetable_charforge_queue_v1",
+        key: null,          // the table key: kept in this browser only (scoped localStorage)
+        table: null,        // { id, name }
+        last: null,         // the last cf_table_read result
+        lastReadAt: 0,
+        queue: [],          // unsent HP changes: { hero, kind, amount, key, at }
+        status: "off",      // off | connecting | ok | retrying | stopped
+        statusMsg: "",
+        running: false,
+        _timer: null,
+        _busy: false,
+        _failures: 0,
+        _listeners: [],
 
         hasKey() { return Boolean(this.enabled && this.key); },
         isLinked(tok) { return Boolean(tok && tok.cfHero && this.hasKey()); },
+        canConnect() { return Boolean(this.enabled && this.dmRoute); },
+
+        /* ---------- storage (scoped per StorageScope; never in exports or autosaves) ---------- */
+        loadStored() {
+          try {
+            const rec = JSON.parse(localStorage.getItem(this.STORE_KEY) || "null");
+            if (rec && typeof rec.key === "string" && rec.key.length >= 8 && rec.key.length <= 200) {
+              this.key = rec.key;
+              this.table = rec.table && typeof rec.table === "object" ? { id: String(rec.table.id || ""), name: String(rec.table.name || "") } : null;
+              this.room = rec.room && typeof rec.room === "object" ? { code: String(rec.room.code || ""), channel: rec.room.channel === "preview" ? "preview" : "live" } : null;
+              this.deleted = Array.isArray(rec.deleted) ? rec.deleted.filter(x => typeof x === "string").slice(0, 200) : [];
+            }
+          } catch (_) {}
+          try {
+            const q = JSON.parse(localStorage.getItem(this.QUEUE_KEY) || "[]");
+            this.queue = Array.isArray(q) ? q.filter(e => e && typeof e.hero === "string" && (e.kind === "damage" || e.kind === "heal")
+              && Number.isInteger(e.amount) && e.amount >= 1 && e.amount <= 999 && /^[A-Za-z0-9_-]{8,64}$/.test(String(e.key || ""))).slice(0, 500) : [];
+          } catch (_) { this.queue = []; }
+        },
+        saveStored() {
+          try {
+            if (!this.key) { localStorage.removeItem(this.STORE_KEY); return; }
+            localStorage.setItem(this.STORE_KEY, JSON.stringify({ key: this.key, table: this.table, room: this.room || null, deleted: this.deleted || [] }));
+          } catch (_) {}
+        },
+        saveQueue() {
+          try { localStorage.setItem(this.QUEUE_KEY, JSON.stringify(this.queue)); } catch (_) {}
+        },
+
+        init() {
+          if (!this.canConnect()) return;
+          this.loadStored();
+          document.addEventListener("visibilitychange", () => { if (this.running && !document.hidden) this.schedule(200); });
+          if (this.key) this.start();
+        },
+
+        onChange(fn) { this._listeners.push(fn); },
+        emit() { for (const fn of this._listeners) { try { fn(); } catch (_) {} } },
+        setStatus(st, msg = "") {
+          const changed = st !== this.status || msg !== this.statusMsg;
+          this.status = st; this.statusMsg = msg;
+          if (changed) this.emit();
+        },
+
+        /* ---------- network ---------- */
+        async rpc(name, args = {}) {
+          if (!this.canConnect()) throw Object.assign(new Error("not allowed here"), { code: "local:route" });
+          let r;
+          try {
+            r = await fetch(CHARFORGE_CFG.url.replace(/\/+$/, "") + "/rest/v1/rpc/" + name, {
+              method: "POST",
+              headers: { apikey: CHARFORGE_CFG.key, Authorization: "Bearer " + CHARFORGE_CFG.key, "Content-Type": "application/json" },
+              body: JSON.stringify(args),
+              cache: "no-store"
+            });
+          } catch (_) {
+            throw Object.assign(new Error("offline"), { code: "local:offline" });
+          }
+          const text = await r.text().catch(() => "");
+          let j = null;
+          try { j = text ? JSON.parse(text) : null; } catch (_) {}
+          const code = j && typeof j === "object" && !Array.isArray(j)
+            ? (typeof j.error === "string" ? j.error : (!r.ok && typeof j.message === "string" ? j.message : null))
+            : null;
+          if (code || !r.ok) {
+            const ra = Number(j && j.retry_after) || Number(r.headers.get("Retry-After")) || 0;
+            throw Object.assign(new Error(code || `HTTP ${r.status}`), { code: code || `http:${r.status}`, retryAfter: ra > 0 ? Math.min(600, ra) : 0 });
+          }
+          return j;
+        },
+
+        start() {
+          if (!this.canConnect() || !this.key) return;
+          this.running = true;
+          if (this.status === "off" || this.status === "stopped") this.setStatus("connecting");
+          this.schedule(0);
+        },
+        stop(st = "off", msg = "") {
+          this.running = false;
+          clearTimeout(this._timer); this._timer = null;
+          this.setStatus(st, msg);
+        },
+        schedule(ms) {
+          if (!this.running) return;
+          clearTimeout(this._timer);
+          this._timer = setTimeout(() => this.tick(), Math.max(0, ms));
+        },
+        // After a local change: send it soon, then read
+        kick() { if (this.running && !this._busy) this.schedule(150); else this._kickAfter = true; },
+
+        async tick() {
+          if (!this.running) return;
+          if (this._busy) { this._kickAfter = true; return; }
+          this._busy = true; this._kickAfter = false;
+          let next = document.hidden ? 15000 : 3000;
+          try {
+            await this.flush();
+            const r = await this.rpc("cf_table_read", { p_key: this.key });
+            this.onRead(r);
+            this._failures = 0;
+            if (this.status !== "ok") this.setStatus("ok");
+          } catch (e) {
+            next = this.handleError(e, next);
+          } finally {
+            this._busy = false;
+          }
+          if (!this.running) return;
+          this.schedule(this._kickAfter ? 150 : next);
+        },
+
+        handleError(e, next) {
+          const code = String(e && e.code || "");
+          if (code === "cf:bad-table" || code === "cf:bad-key") {
+            this.stop("stopped", code === "cf:bad-key"
+              ? "This browser's CharForge table key no longer works (it was replaced or removed). Linked tokens work as ordinary tokens."
+              : "This CharForge table no longer exists. Linked tokens work as ordinary tokens.");
+            UI.showToast("CharForge link stopped: " + this.statusMsg);
+            return next;
+          }
+          this._failures++;
+          const backoff = Math.min(60000, 3000 * Math.pow(2, Math.min(5, this._failures - 1)));
+          const wait = e && e.retryAfter ? Math.max(e.retryAfter * 1000, 1000) : backoff;
+          this.setStatus("retrying", code === "local:offline" ? "Can't reach CharForge. Retrying…" : code === "cf:rate" ? "CharForge asked us to slow down. Retrying…" : `CharForge error (${code}). Retrying…`);
+          return Math.max(next, wait);
+        },
+
+        // Send every unsent change, oldest first, with its own key (resending is safe)
+        async flush() {
+          while (this.running && this.queue.length > 0) {
+            const ev = this.queue[0];
+            try {
+              await this.rpc("cf_table_hp", { p_key: this.key, p_hero: ev.hero, p_kind: ev.kind, p_amount: ev.amount, p_event_key: ev.key });
+            } catch (e) {
+              const code = String(e && e.code || "");
+              if (code === "cf:bad-payload" || code === "cf:not-joined") {
+                // This change can never be accepted: drop it and say so
+                this.queue.shift(); this.saveQueue();
+                const tok = State.tokens.find(t => t.cfHero === ev.hero);
+                UI.showToast(`${tok ? tok.name : "Hero"}: change of ${ev.kind === "damage" ? "-" : "+"}${ev.amount} HP not sent (${code === "cf:not-joined" ? "the hero has left the table" : "refused"})`);
+                continue;
+              }
+              throw e;
+            }
+            // Accepted (or already accepted earlier under the same key)
+            if (this.queue[0] === ev) this.queue.shift(); else this.queue = this.queue.filter(x => x !== ev);
+            this.saveQueue();
+          }
+        },
+
+        async createTable(name) {
+          const nm = String(name || "").trim().slice(0, 60);
+          if (!nm) throw Object.assign(new Error("Give the table a name"), { code: "local:name" });
+          const r = await this.rpc("cf_table_create", { p_name: nm });
+          if (!r || typeof r.key !== "string" || !r.table) throw Object.assign(new Error("bad reply"), { code: "local:bad-read" });
+          this.key = r.key;
+          this.table = { id: String(r.table.id || ""), name: String(r.table.name || nm) };
+          this.deleted = [];
+          this.saveStored();
+          this.start();
+          this.emit();
+          return this.table;
+        },
+
+        makeEventKey() {
+          const a = new Uint8Array(15); crypto.getRandomValues(a);
+          const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+          return "bm_" + Array.from(a, b => abc[b % 62]).join("");
+        },
+
+        // Queue a raw HP change for a hero (the sheet works out ward, temp and HP)
+        queueHp(heroId, kind, amount) {
+          const amt = Math.round(Number(amount));
+          if (!heroId || (kind !== "damage" && kind !== "heal") || !Number.isFinite(amt) || amt < 1) return null;
+          const ev = { hero: heroId, kind, amount: Math.min(999, amt), key: this.makeEventKey(), at: Date.now() };
+          this.queue.push(ev);
+          this.saveQueue();
+          this.refreshHero(heroId);
+          this.kick();
+          return ev;
+        },
+
+        // Changes of ours not yet included in the last read ("now" already holds waiting ones)
+        pendingFor(heroId) {
+          const inWaiting = new Set(((this.last && this.last.waiting) || []).map(w => w && w.key).filter(Boolean));
+          return this.queue.filter(e => e.hero === heroId && !inWaiting.has(e.key));
+        },
+        waitingFor(heroId) {
+          const w = ((this.last && this.last.waiting) || []).filter(x => x && x.hero === heroId).length;
+          return w + this.pendingFor(heroId).length;
+        },
+
+        // Damage uses ward, then temp, then HP; healing never goes past max
+        project(now, max, events) {
+          let hp = Math.max(0, Math.round(Number(now && now.hp) || 0));
+          let temp = Math.max(0, Math.round(Number(now && now.temp) || 0));
+          let ward = Math.max(0, Math.round(Number(now && now.ward) || 0));
+          for (const e of events) {
+            if (e.kind === "damage") {
+              let a = e.amount;
+              const w = Math.min(ward, a); ward -= w; a -= w;
+              const t = Math.min(temp, a); temp -= t; a -= t;
+              hp = Math.max(0, hp - a);
+            } else {
+              hp = max != null ? Math.min(max, hp + e.amount) : hp + e.amount;
+            }
+          }
+          return { hp, temp, ward };
+        },
+
+        heroFromRead(heroId) {
+          return ((this.last && this.last.heroes) || []).find(h => h && h.id === heroId) || null;
+        },
+        // The values a hero's tokens should show: the last read plus our unsent changes
+        heroValues(h) {
+          const max = Number.isFinite(Number(h.max)) && h.max !== null ? Math.max(1, Math.round(Number(h.max))) : null;
+          const now = h.now && typeof h.now === "object" ? h.now : { hp: h.hp, temp: h.temp, ward: h.ward };
+          const p = this.project(now, max, this.pendingFor(h.id));
+          const optNum = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+          return { name: typeof h.name === "string" ? h.name : undefined, hp: p.hp, tempHp: p.temp, ward: p.ward, maxHp: max, ac: optNum(h.ac), speed: optNum(h.speed) };
+        },
+        refreshHero(heroId) {
+          const h = this.heroFromRead(heroId);
+          if (h) { this.applyHero(heroId, this.heroValues(h)); return; }
+          // Not in a read yet: show our own change on the token straight away
+          const tok = State.tokens.find(t => t.cfHero === heroId);
+          if (!tok) return;
+          const ev = this.queue[this.queue.length - 1];
+          const p = this.project({ hp: tok.hp, temp: tok.tempHp, ward: tok.ward }, tok.maxHp, ev && ev.hero === heroId ? [ev] : []);
+          this.applyHero(heroId, { hp: p.hp, tempHp: p.temp, ward: p.ward });
+        },
+
+        onRead(r) {
+          if (!r || typeof r !== "object" || r.v !== 1) throw Object.assign(new Error("bad read"), { code: "local:bad-read" });
+          this.last = {
+            table: r.table && typeof r.table === "object" ? r.table : null,
+            party: r.party && typeof r.party === "object" ? r.party : null,
+            invites: Array.isArray(r.invites) ? r.invites.filter(x => x && typeof x === "object").slice(0, 200) : [],
+            heroes: Array.isArray(r.heroes) ? r.heroes.filter(h => h && typeof h.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(h.id)).slice(0, 50) : [],
+            waiting: Array.isArray(r.waiting) ? r.waiting.filter(w => w && typeof w === "object").slice(0, 500) : []
+          };
+          this.lastReadAt = Date.now();
+          if (this.last.table && this.last.table.name && this.table) this.table.name = String(this.last.table.name).slice(0, 80);
+          let any = false;
+          for (const h of this.last.heroes) {
+            if (this.applyHero(h.id, this.heroValues(h), { broadcast: false })) any = true;
+          }
+          if (any) SyncManager.broadcastNow({ includeMap: false, includeFog: false });
+          if (typeof this.afterRead === "function") this.afterRead();
+          this.emit();
+        },
 
         heroInfoHtml(tok) {
           if (!this.enabled || !tok || !tok.cfHero) return "";
@@ -14007,7 +14272,12 @@
             }
             const toInt = (v, min, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : undefined; };
             if (vals.maxHp !== null && vals.maxHp !== undefined) set("maxHp", toInt(vals.maxHp, 1, 9999));
-            if (vals.hp !== undefined && vals.hp !== null) set("hp", Math.min(t.maxHp, toInt(vals.hp, 0, 9999) ?? t.hp));
+            if (vals.hp !== undefined && vals.hp !== null) {
+              const hp = toInt(vals.hp, 0, 9999) ?? t.hp;
+              // The sheet has no max HP: never cap its HP at a guessed max
+              if ((vals.maxHp === null || vals.maxHp === undefined) && hp > t.maxHp) set("maxHp", hp);
+              set("hp", Math.min(t.maxHp, hp));
+            }
             if (vals.tempHp !== undefined && vals.tempHp !== null) set("tempHp", toInt(vals.tempHp, 0, 9999));
             if (vals.ward !== undefined && vals.ward !== null) set("ward", toInt(vals.ward, 0, 9999));
             if (vals.ac !== undefined) set("ac", vals.ac === null ? null : toInt(vals.ac, 0, 99));
@@ -26969,6 +27239,7 @@
           State.hasUnsavedChanges = false;
           if (typeof LocalFolderManager !== "undefined") LocalFolderManager.restoreSavedHandle();
           AutosaveManager.offerRestore().catch(() => AutosaveManager.start());
+          CharForge.init();
         }
         TableChat.loadHistory();
       }
