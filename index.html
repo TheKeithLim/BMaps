@@ -156,6 +156,9 @@
       flex: 0 0 auto;
     }
 
+    .sync-dot.reconnecting { background: var(--text-muted); animation: syncDotPulse 1.2s ease-in-out infinite; }
+    @keyframes syncDotPulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+
     .sync-dot.connected {
       background: var(--green);
       box-shadow: 0 0 8px rgba(63, 185, 124, 0.85);
@@ -12618,6 +12621,106 @@
         connections: [],  // DM host: array of open PeerJS DataConnections
         hostConn: null,   // Player client: DataConnection to DM host
         rxBuffers: new Map(),
+        // Player client reconnects by itself: the code it keeps trying until Leave Room
+        wantCode: "",
+        _retryTimer: null,
+        _retryAttempt: 0,
+        _lostAt: 0,
+        _openTimer: null,
+        _pingTimer: null,
+        PING_MS: 4000,
+        SILENT_MS: 12000,     // no word from the other side for this long = connection lost
+        RETRY_MAX_MS: 15000,
+        CLOSED_RETRY_MS: 30000,
+
+        // Both sides ping each other; a side that has seen pings can tell a dead link quickly
+        startPings() {
+          if (this._pingTimer) return;
+          this._pingTimer = setInterval(() => {
+            const now = Date.now();
+            const ping = { __raw: JSON.stringify({ type: "room-ping" }) };
+            if (this.role === "host") {
+              for (const c of [...this.connections]) {
+                if (c.__pinging && now - (c.__seenAt || 0) > this.SILENT_MS + 3000) { this.dropConnection(c); continue; }
+                try { if (c.open) c.send(ping); } catch (_) {}
+              }
+            } else if (this.role === "client" && this.status === "connected" && this.hostConn) {
+              if (this.hostConn.__pinging && now - (this.hostConn.__seenAt || 0) > this.SILENT_MS) { this.lostConnection("silent"); return; }
+              try { if (this.hostConn.open) this.hostConn.send(ping); } catch (_) {}
+            }
+          }, this.PING_MS);
+        },
+
+        dropConnection(conn) {
+          const had = this.connections.includes(conn);
+          this.connections = this.connections.filter(c => c !== conn);
+          try { conn.close(); } catch (_) {}
+          if (had) {
+            SyncManager.updateSyncUI();
+            this.renderModal();
+            if (typeof TableChat !== "undefined") TableChat.logEvent(`Player left Online Room (${this.connections.length} online)`, { category: "presence" });
+          }
+        },
+
+        // Close this client's peer without forgetting which room it wants
+        teardownClient() {
+          clearTimeout(this._openTimer); this._openTimer = null;
+          if (this.hostConn) { const c = this.hostConn; this.hostConn = null; c.__dead = true; try { c.close(); } catch (_) {} }
+          if (this.peer) { try { this.peer.destroy(); } catch (_) {} this.peer = null; }
+          this.rxBuffers.clear();
+        },
+
+        // A room player lost the DM: keep trying the same code, with growing gaps
+        lostConnection(reason = "lost") {
+          if (this.role !== "client" || !this.wantCode) return;
+          const closed = reason === "closed";
+          const wasConnected = this.status === "connected";
+          this.teardownClient();
+          if (!this._lostAt) this._lostAt = Date.now();
+          this.status = closed ? "closed" : "reconnecting";
+          this.errorMsg = closed ? "The DM closed this room. You'll rejoin by yourself if they open it again." : "";
+          if (wasConnected) UI.showToast(closed ? "The DM closed the Online Room" : "Lost the DM's Online Room. Reconnecting…");
+          clearTimeout(this._retryTimer);
+          const wait = closed ? this.CLOSED_RETRY_MS : Math.min(this.RETRY_MAX_MS, 1000 * Math.pow(2, this._retryAttempt));
+          this._retryAttempt = Math.min(this._retryAttempt + 1, 10);
+          this._retryTimer = setTimeout(() => this.retryNow(), wait);
+          SyncManager.updateSyncUI();
+          this.renderModal();
+        },
+
+        retryNow() {
+          clearTimeout(this._retryTimer); this._retryTimer = null;
+          if (this.role !== "client" || !this.wantCode || this.status === "connected") return;
+          if (this.status === "loading" || this.status === "connecting") return;
+          this.joinRoom(this.wantCode, { retry: true });
+        },
+
+        // Hours-long gaps (a phone that locked, a dropped network): try at once when back
+        bindReconnectTriggers() {
+          if (this._boundReconnect) return;
+          this._boundReconnect = true;
+          const now = () => {
+            if (this.role !== "client" || !this.wantCode) return;
+            if (this.status === "reconnecting" || this.status === "closed") { this.retryNow(); return; }
+            // Back from a locked phone: a link that went quiet is gone, don't wait for the timeout
+            const c = this.hostConn;
+            if (this.status === "connected" && c && c.__pinging && Date.now() - (c.__seenAt || 0) > this.PING_MS * 1.5) {
+              this.lostConnection("lost");
+              this.retryNow();
+            }
+          };
+          document.addEventListener("visibilitychange", () => { if (!document.hidden) now(); });
+          window.addEventListener("online", now);
+          window.addEventListener("pageshow", now);
+        },
+
+        statusLabel() {
+          if (this.role !== "client") return "";
+          if (this.status === "connected") return `Online Room: ${this.roomCode}`;
+          if (this.status === "closed") return "Room closed by the DM";
+          const long = this._lostAt && Date.now() - this._lostAt > 30000;
+          return long ? `Reconnecting to ${this.roomCode}… (new room? use the DM's new link)` : "Reconnecting…";
+        },
 
         generateCode() {
           const words = ["DRAGON", "ARCANE", "DUNGEON", "GOBLIN", "TAVERN", "CRYPT", "WYVERN", "MIMIC", "TORCH", "LICH"];
@@ -12669,11 +12772,31 @@
           }
         },
 
+        // One connection per player page: a rejoining player replaces its old connection
+        notePlayerId(msg, conn) {
+          if (this.role !== "host" || !msg || typeof msg.senderId !== "string" || !conn) return;
+          if (conn.__pid === msg.senderId) return;
+          conn.__pid = msg.senderId;
+          for (const c of [...this.connections]) {
+            if (c !== conn && c.__pid === msg.senderId) {
+              c.__replaced = true;
+              this.connections = this.connections.filter(x => x !== c);
+              try { c.close(); } catch (_) {}
+            }
+          }
+          SyncManager.updateSyncUI();
+          this.renderModal();
+        },
+
         handleRawData(pkt, conn) {
           if (!pkt || typeof pkt !== "object") return;
+          if (conn) conn.__seenAt = Date.now();
           if (pkt.__raw) {
             try {
               const msg = JSON.parse(pkt.__raw);
+              if (msg && msg.type === "room-ping") { if (conn) conn.__pinging = true; return; }
+              if (msg && msg.type === "room-closed") { if (this.role === "client" && conn === this.hostConn) this.lostConnection("closed"); return; }
+              this.notePlayerId(msg, conn);
               SyncManager.handleIncoming(msg, null, conn);
             } catch (_) {}
             return;
@@ -12732,6 +12855,7 @@
 
             peer.on("open", () => {
               this.status = "hosting";
+              this.startPings();
               this.renderModal();
               SyncManager.updateSyncUI();
               UI.showToast(`Online Room LIVE: ${code}`);
@@ -12759,6 +12883,7 @@
               });
               conn.on("data", (data) => this.handleRawData(data, conn));
               conn.on("close", () => {
+                if (conn.__replaced) return;
                 const hadConn = this.connections.includes(conn);
                 this.connections = this.connections.filter(c => c !== conn);
                 SyncManager.updateSyncUI();
@@ -12789,13 +12914,21 @@
           }
         },
 
-        async joinRoom(rawCode) {
+        async joinRoom(rawCode, { retry = false } = {}) {
           const code = this.sanitizeCode(rawCode);
           if (!code) {
             UI.showToast("Please enter a valid Room Code.");
             return;
           }
-          this.disconnect({ silent: true });
+          if (retry) this.teardownClient();
+          else {
+            this.disconnect({ silent: true });
+            this.wantCode = code;
+            this._retryAttempt = 0;
+            this._lostAt = 0;
+          }
+          this.bindReconnectTriggers();
+          this.startPings();
           this.roomCode = code;
           this.role = "client";
           this.status = "loading";
@@ -12807,54 +12940,81 @@
           try {
             await this.ensurePeerJS();
           } catch (err) {
+            if (retry) { this.status = "reconnecting"; this.lostConnection("lost"); return; }
             this.status = "error";
             this.errorMsg = "Could not load WebRTC library (PeerJS). Check internet connection.";
             this.renderModal();
             return;
           }
+          if (this.wantCode !== code || this.role !== "client") return; // left meanwhile
 
           this.status = "connecting";
           this.renderModal();
 
           const peer = new window.Peer(undefined, { debug: 0 });
           this.peer = peer;
+          const failed = (msg) => {
+            if (this.peer !== peer) return;          // an older attempt
+            if (!this.wantCode) return;
+            if (retry || this._lostAt) { this.lostConnection("lost"); return; }
+            // First try: say why, and keep trying in the background (the DM may not be hosting yet)
+            this._lostAt = Date.now();
+            this.lostConnection("lost");
+            this.errorMsg = msg;
+            this.renderModal();
+          };
+          // No answer from the DM in time: try again
+          clearTimeout(this._openTimer);
+          this._openTimer = setTimeout(() => { if (this.peer === peer && this.status !== "connected") failed(`Room "${code}" did not answer. Still trying…`); }, 10000);
 
           peer.on("open", () => {
+            if (this.peer !== peer) return;
             const conn = peer.connect(this.PEER_PREFIX + code, { reliable: true });
             this.hostConn = conn;
             conn.on("open", () => {
+              if (conn.__dead || this.hostConn !== conn) return;
+              clearTimeout(this._openTimer); this._openTimer = null;
+              const rejoined = Boolean(this._lostAt);
               this.status = "connected";
+              this.errorMsg = "";
+              this._retryAttempt = 0;
+              this._lostAt = 0;
+              conn.__seenAt = Date.now();
               this.closeModal();
               SyncManager.updateSyncUI();
               this.sendChunked(conn, { type: "player-hello", __vttSync: true, senderId: SyncManager.tabId });
-              UI.showToast(`Connected to Online Room: ${code}`);
+              UI.showToast(rejoined ? `Reconnected to Online Room: ${code}` : `Connected to Online Room: ${code}`);
             });
             conn.on("data", (data) => this.handleRawData(data, conn));
             conn.on("close", () => {
-              this.status = "idle";
-              this.hostConn = null;
-              SyncManager.updateSyncUI();
-              UI.showToast("Disconnected from DM's Online Room");
+              if (conn.__dead || this.hostConn !== conn) return;
+              this.lostConnection("lost");
             });
             conn.on("error", () => {
-              this.status = "error";
-              this.errorMsg = `Could not connect to room "${code}". Make sure the DM is hosting it.`;
-              this.renderModal();
-              SyncManager.updateSyncUI();
+              if (conn.__dead || this.hostConn !== conn) return;
+              failed(`Could not connect to room "${code}". Make sure the DM is hosting it. Still trying…`);
             });
           });
-
+          peer.on("disconnected", () => { if (this.peer === peer && this.status !== "connected") failed("Lost the connection server. Still trying…"); });
           peer.on("error", (err) => {
-            this.status = "error";
-            this.errorMsg = err?.type === "peer-unavailable"
-              ? `Room "${code}" was not found. Ask your DM to confirm the Room Code.`
-              : `Connection error: ${err?.message || err?.type || "Failed"}`;
-            this.renderModal();
-            SyncManager.updateSyncUI();
+            failed(err?.type === "peer-unavailable"
+              ? `Room "${code}" was not found yet. If the DM gave you a new link, use that. Still trying…`
+              : `Connection error: ${err?.message || err?.type || "Failed"}. Still trying…`);
           });
         },
 
         disconnect({ silent = false } = {}) {
+          // Stop Hosting: tell players the room is closed (not just lost)
+          if (this.role === "host") {
+            const bye = { __raw: JSON.stringify({ type: "room-closed" }) };
+            this.connections.forEach(c => { try { if (c.open) c.send(bye); } catch (_) {} });
+          }
+          // Leave Room: stop reconnecting
+          this.wantCode = "";
+          clearTimeout(this._retryTimer); this._retryTimer = null;
+          clearTimeout(this._openTimer); this._openTimer = null;
+          this._retryAttempt = 0; this._lostAt = 0;
+          if (this.hostConn) this.hostConn.__dead = true;
           this.connections.forEach(c => { try { c.close(); } catch (_) {} });
           this.connections = [];
           if (this.hostConn) { try { this.hostConn.close(); } catch (_) {} this.hostConn = null; }
@@ -12988,9 +13148,9 @@
               ${this.errorMsg ? `<div style="color:#f28b8b; font-size:12px;">${this.errorMsg}</div>` : ""}
               <div class="btn-row">
                 <button class="btn btn-primary" id="btn-confirm-join" ${this.status === "loading" || this.status === "connecting" ? "disabled" : ""}>
-                  ${this.status === "loading" ? "Loading WebRTC…" : this.status === "connecting" ? "Connecting…" : "Join Live Table"}
+                  ${this.status === "loading" ? "Loading WebRTC…" : this.status === "connecting" ? "Connecting…" : (this.status === "reconnecting" || this.status === "closed") ? "Try again now" : "Join Live Table"}
                 </button>
-                ${this.status === "connected" ? `<button class="btn btn-danger" id="btn-leave-room">Leave Room</button>` : ""}
+                ${this.status === "connected" || (this.wantCode && this.role === "client") ? `<button class="btn btn-danger" id="btn-leave-room">Leave Room</button>` : ""}
               </div>
             `;
             document.getElementById("btn-confirm-join").addEventListener("click", () => {
@@ -13944,12 +14104,17 @@
 
           const plDot = document.getElementById("player-sync-dot");
           const plTxt = document.getElementById("player-sync-text");
-          const isOnlineClient = OnlineRoom.status === "connected";
-          const isSyncedPlayer = isOnlineClient || this.connectedPeerCount > 0 || (window.opener && !window.opener.closed);
-          if (plDot) plDot.classList.toggle("connected", isSyncedPlayer);
+          const isRoomClient = OnlineRoom.role === "client";
+          const isOnlineClient = isRoomClient && OnlineRoom.status === "connected";
+          // A room player is green only while its DM connection is open
+          const isSyncedPlayer = isRoomClient ? isOnlineClient : (this.connectedPeerCount > 0 || (window.opener && !window.opener.closed));
+          if (plDot) {
+            plDot.classList.toggle("connected", isSyncedPlayer);
+            plDot.classList.toggle("reconnecting", isRoomClient && !isOnlineClient);
+          }
           if (plTxt) {
-            plTxt.textContent = isOnlineClient
-              ? `Online Room: ${OnlineRoom.roomCode}`
+            plTxt.textContent = isRoomClient
+              ? OnlineRoom.statusLabel()
               : isSyncedPlayer
                 ? "Synced with DM"
                 : "Local Player View";
