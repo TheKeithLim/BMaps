@@ -3914,9 +3914,10 @@
          CHARFORGE LINK — the only network calls besides PeerJS. Made only from the DM's
          own page, to CharForge's database, once the DM opens the CharForge panel or
          already has a table. CHARFORGE_ON_LIVE is the one switch for the live site:
-         false keeps the link off there. /preview/ always has it; /pr-N/ builds never do.
+         false turns the link off there (table keys and tokens stay saved). /preview/
+         always has it; /pr-N/ builds never do.
          ===================================================================== */
-      const CHARFORGE_ON_LIVE = false;
+      const CHARFORGE_ON_LIVE = true;
       const CHARFORGE_CFG = {
         url: "https://vkldwyjjtsrczkvgvqdo.supabase.co",
         key: "sb_publishable_owqkiGyGm-lx7YQxCETWJg_S7wkbZkn"

@@ -14,15 +14,17 @@ hook = ("      window.__T = { State, Coords, SampleDungeon, MapManager, Geometry
 anchor = "\n      init();\n    })();"
 assert s.count(anchor) == 1, "init() anchor not found exactly once: update build.sh"
 out = s.replace(anchor, "\n" + hook + anchor)
-open("app.html", "w").write(out)
-# app-cf.html: the same build with the CharForge link switched on and pointed at the
-# stand-in server (cf-standin.js on 127.0.0.1:8766). Tests never reach the real database.
-on = "      const CHARFORGE_ON_LIVE = false;"
-assert out.count(on) == 1, "CHARFORGE_ON_LIVE switch not found: update build.sh"
-cf = out.replace(on, "      const CHARFORGE_ON_LIVE = true;")
 import re
-cf, n = re.subn(r'url: "https://[a-z0-9]+\.supabase\.co"', 'url: "http://127.0.0.1:8766"', cf)
-assert n == 1, "CharForge URL not found: update build.sh"
+# Tests never reach the real database. app.html keeps the shipped switch but points the
+# CharForge URL at 127.0.0.1:8767, where nothing listens (cfoff.js counts any call to it).
+url = r'url: "https://[a-z0-9]+\.supabase\.co"'
+assert len(re.findall(url, out)) == 1, "CharForge URL not found: update build.sh"
+open("app.html", "w").write(re.sub(url, 'url: "http://127.0.0.1:8767"', out))
+# app-cf.html: the link switched on and pointed at the stand-in (cf-standin.js on 127.0.0.1:8766).
+on = r"      const CHARFORGE_ON_LIVE = (true|false);"
+assert len(re.findall(on, out)) == 1, "CHARFORGE_ON_LIVE switch not found: update build.sh"
+cf = re.sub(on, "      const CHARFORGE_ON_LIVE = true;", out)
+cf = re.sub(url, 'url: "http://127.0.0.1:8766"', cf)
 open("app-cf.html", "w").write(cf)
 print("built app.html, app-cf.html")
 PY

@@ -82,9 +82,9 @@ Everything lives inside one IIFE in `index.html`. Each module is a `const Name =
 - `#player`: the **Player TV**. It pairs with one DM tab (`boundDmId`, `dm-alive`/`dm-bye`).
 - `#room=<code>`: an **Online Room** player client. It reconnects by itself: it keeps trying the same code (gaps up to 15 s, at once when visible or back online) until Leave Room. Both sides send `room-ping` every 4 s; a link silent for 12 s counts as lost. New room codes look like `DRAGON-4821-K7QM`; older typed codes still work.
 
-### CharForge link (preview only for now)
+### CharForge link
 - Links tokens to heroes on CharForge (the owner's character-sheet app). HP changes made at the table go to the hero's sheet, and the sheet's own changes come back.
-- **Switch:** `CHARFORGE_ON_LIVE` near the top of the IIFE, `false`. `/preview/` always has the link; `/pr-N/` builds never do. Flip the constant only when the owner says so.
+- **Switch:** `CHARFORGE_ON_LIVE` near the top of the IIFE, `true` since the owner turned it on for the live site. `/preview/` always has the link; `/pr-N/` builds never do. To turn it off on live, set it to `false`: table keys and tokens stay saved. Change it only when the owner says so.
 - **Who calls:** only the DM's own page (`CharForge.dmRoute`: not `#player`, not `#room=`), and only once the DM has made a table or opens the panel with one. URL and publishable key in `CHARFORGE_CFG` (from CharForgeII's `cloud-config.js`).
 - **Calls:** `POST {url}/rest/v1/rpc/cf_table_*`: create, search, invite, room, close_room, new_key, party, remove, portraits, hp, read. Errors arrive as `{error:"cf:..."}` or a non-2xx `{message:"cf:..."}`. `cf:bad-table` stops the link; `cf:bad-payload`, `cf:bad-key` (malformed event key) and `cf:not-joined` drop that one change; `cf:rate` waits `retry_after`; `cf:full` keeps the change queued.
 - **Reads:** every 3 s visible, 15 s hidden, and right after a send; backs off to 60 s on errors. Shown HP = the read's `now` + our own unsent or just-accepted changes not yet in `waiting` (matched by event key). Damage uses ward, then temp, then HP. HP null from the sheet means full when max is known, otherwise "not known yet": the token shows 1/1 with a note, never 0. A table CharForge deleted (`cf:bad-table`) can be replaced from the panel ("Make a new table").
@@ -140,7 +140,7 @@ cd qa/harness && ./run-all.sh
 ```
 
 - **Requirements:** Node, the Playwright package with Chromium, python3.
-- **What `run-all.sh` does:** builds `app.html`, a copy of `index.html` with a `window.__T = { State, ... }` hook added before `init()`, and `app-cf.html`, the same with the CharForge switch on and pointed at `cf-standin.js`. It serves them on `127.0.0.1:8765` (use http, not file://, so BroadcastChannel works), starts the stand-in on `127.0.0.1:8766`, and runs every script.
+- **What `run-all.sh` does:** builds `app.html`, a copy of `index.html` with a `window.__T = { State, ... }` hook added before `init()` and the CharForge URL pointed at a dead local port (127.0.0.1:8767), and `app-cf.html`, the same with the switch on and pointed at `cf-standin.js`. It serves them on `127.0.0.1:8765` (use http, not file://, so BroadcastChannel works), starts the stand-in on `127.0.0.1:8766`, and runs every script.
 - **CharForge tests never touch the real database.** `cf-standin.js` is an in-memory copy of the `cf_table_*` contract with test controls under `/__ctl/` (join, leave, player heal, sheet apply, failures).
 - **Online Room tests:** `lib.js` fakes PeerJS between browser contexts, so these run without the internet. A **real** two-device Online Room has never been tested from the agent environment; ask the owner to check one after any sync change.
 - **Expected result at `992101c`:** 0 failures. Accepted non-passes:
@@ -163,6 +163,7 @@ cd qa/harness && ./run-all.sh
   - `cffix2` CF-N1–N9: HP not known yet (null), darkvision note, dead table replaced, Replace key mid-read, skipped-invite reasons.
   - `cfdead` CF-D1–D3: after CharForge deletes the table, linked tokens are ordinary straight away.
   - `cfjoint` CF-J1–J8: darkvision filled in once from a later read (also after a reload, also 0), quick bar ⧗ clears, panel success messages not red.
+  - `cfoff` CF-O1–O3: the shipped build (switch as in `index.html`) has the link on, and with no table the DM, Player TV and Room player make no CharForge calls.
 - **Harness traps:**
   - `page.evaluate()` counts as a user gesture.
   - On the fog layer, lights win clicks.
@@ -179,7 +180,7 @@ cd qa/harness && ./run-all.sh
 
 ## 7. History of shipped work (newest first)
 
-- **CharForge link** (on preview only, switched off on the live site): linked hero tokens, invites from the Online Room window, HP changes sent to the hero's sheet. Online Room players now reconnect by themselves and room codes are longer.
+- **CharForge link** (on for the live site after a joint test against the real CharForge): linked hero tokens, invites from the Online Room window, HP changes sent to the hero's sheet. Online Room players now reconnect by themselves and room codes are longer.
 - **Agent brief and QA suite** added to the repo (`AGENTS.md`, `CLAUDE.md`, `qa/`).
 - **Preview builds keep separate saves** (PR #5): `/preview/` and `/pr-N/` use their own storage, sync channel and TV window names.
 - **Layout redesign:**
@@ -212,7 +213,7 @@ Ordered by priority. None of these is committed work; propose them to the owner 
 
 1. **Real Online Room not verified** since the video-map and share changes. Ask the owner for a two-device test, including a DM reload and a phone that locks (reconnect).
 2. **Room players can move any visible hero token**, not only their own: the room doesn't know which hero a player is. The owner accepted this for now.
-3. **The CharForge link on the live site** waits for the owner to flip `CHARFORGE_ON_LIVE`.
+3. **The CharForge link is on for the live site.** Watch the first real sessions; the off switch is `CHARFORGE_ON_LIVE = false`.
 4. **Inconsistent storage key names:** `arcanetable.dockCollapsed` and `arcanetable.sheetSnap` should be `arcanetable_dock_collapsed_v1` and `arcanetable_sheet_snap_v1`. Rename with a one-time migration so nobody loses their setting, and keep going through the scoped `localStorage` wrapper.
 5. **Partial colour sweep:** about 800 hard-coded hex colours remain in inline styles and JS-built HTML. Some panels still show the old amber or blue accents.
 6. **Phone sheet peek** shows only the inspector header, not a quick HP row. The token quick bar on the map covers HP for now.
