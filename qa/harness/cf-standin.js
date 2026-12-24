@@ -86,7 +86,12 @@ const RPC = {
     if (!['damage', 'heal'].includes(a.p_kind) || !Number.isInteger(a.p_amount) || a.p_amount < 1 || a.p_amount > 999) return err('cf:bad-payload');
     if (!t.joined.includes(a.p_hero)) return err('cf:not-joined');
     const prev = S.events[key];
-    if (prev) return { id: prev.id, status: prev.status };
+    if (prev) {
+      if (prev.hero !== a.p_hero || prev.kind !== a.p_kind || prev.amount !== a.p_amount) return err('cf:bad-payload');
+      return { id: prev.id, status: prev.status };
+    }
+    t.today = (t.today || 0) + 1;
+    if (t.today > (S.dailyCap ?? 500)) return err('cf:full');
     const ev = { id: 'e_' + crypto.randomBytes(4).toString('hex'), hero: a.p_hero, kind: a.p_kind, amount: a.p_amount, from: 'dm', key, created_at: now(), status: 'waiting' };
     S.events[key] = ev; t.waiting.push(ev);
     return { id: ev.id, status: ev.status };
@@ -105,6 +110,7 @@ const RPC = {
 // Test controls (not part of the contract)
 const CTL = {
   reset() { reset(); return { ok: true }; },
+  cap(b) { S.dailyCap = b.n; return { ok: true }; },
   state() { return { tables: Object.values(S.tables).map(t => ({ ...t, key: t.key })), heroes: S.heroes, events: S.events }; },
   log() { return S.log; },
   fail(b) { S.fail[b.name] = { mode: b.mode, code: b.code, retry_after: b.retry_after, ms: b.ms, times: b.times ?? 1 }; return { ok: true }; },

@@ -67,6 +67,18 @@ const hpOf = (p) => p.evaluate(() => window.__T.State.tokens.find(t => t.cfHero 
   const sentNine = Object.values(st4.events).some(e => e.amount === 9);
   const q4 = await dm.evaluate(() => window.__T.CharForge.queue.length);
   L.check('CF-F4', 'Queue', "A new table doesn't receive the old table's unsent hits; the DM is told", !sentNine && q4 === 0 && /discard|not sent/i.test(toast), 'not sent, toast', `sent=${sentNine} queue=${q4} toast="${toast}"`);
+  // F6: daily cap (cf:full): the change waits in the queue, reads go on, the DM is told
+  await ctl('cap', { n: 0 });
+  await dm.evaluate(() => window.__T.CharForge.queueHp('h_brin', 'damage', 1));
+  await dm.waitForTimeout(4000);
+  const f6 = await dm.evaluate(() => { const C = window.__T.CharForge; return [C.queue.length, /daily limit/.test(C.statusMsg), Date.now() - C.lastReadAt < 4000].join(','); });
+  await ctl('cap', { n: 500 });
+  L.check('CF-F6', 'Queue', 'cf:full: the change waits, reads go on, the DM is told', f6 === '1,true,true', '1,true,true', f6);
+  // F7: same event key with different details is refused (cf:bad-payload) and dropped
+  const f7 = await dm.evaluate(async () => { const C = window.__T.CharForge; await new Promise(r => setTimeout(r, 6500)); const k = Object.keys(C).length; return C.queue.length; });
+  const st7 = await ctl('state'); const ev = Object.values(st7.events).find(e => e.amount === 1);
+  const r7 = await fetch(`${CF}/rest/v1/rpc/cf_table_hp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_key: st7.tables.find(t => t.name === 'New table').key, p_hero: 'h_brin', p_kind: 'heal', p_amount: 2, p_event_key: ev ? ev.key : 'none_key_1' }) }).then(r => r.json());
+  L.check('CF-F7', 'Stand-in', 'Reused event key with other details → cf:bad-payload; the queued change got through after the cap', f7 === 0 && r7.error === 'cf:bad-payload', 'queue 0, cf:bad-payload', `queue=${f7} ${JSON.stringify(r7)}`);
   L.check('CF-F5', 'Console', 'No page errors', dm.__errs.length === 0, '0', dm.__errs.join(' | ') || '0');
   L.save('cffix');
   await b.close();

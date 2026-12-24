@@ -1041,6 +1041,7 @@
     .cf-hero-info { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; font-size:11px; color:var(--text-secondary); padding:6px 8px; border:1px solid var(--border); border-radius:6px; background:rgba(95,168,154,0.07); }
     .cf-hero-info b { color:var(--text-primary); font-family:var(--font-mono); font-weight:600; }
     .cf-hero-info.cf-unlinked { background:rgba(255,255,255,0.03); }
+    .cf-wait { display:inline-block; margin-right:6px; font-size:10px; color:var(--accent); font-family:var(--font-mono); }
     .cf-pill { display:inline-flex; align-items:center; height:18px; padding:0 7px; border-radius:9px; font-size:10px; font-weight:600; background:rgba(255,255,255,0.08); color:var(--text-secondary); }
     .cf-pill.cf-linked { background:rgba(95,168,154,0.2); color:var(--accent); }
     .token-row.selected {
@@ -14259,15 +14260,17 @@
           let next = document.hidden ? 15000 : 3000;
           try {
             const sendErr = await this.flush();
-            const readStart = Date.now();
+            // Everything accepted before this read starts is in its "now" once it lands
+            const acceptedBefore = new Set(this.accepted);
             const r = await this.rpc("cf_table_read", { p_key: this.key });
-            // Accepted events are in "now" once a read that started after them has landed
-            this.accepted = this.accepted.filter(a => a.at >= readStart);
+            this.accepted = this.accepted.filter(a => !acceptedBefore.has(a));
             this.onRead(r);
             if (sendErr) {
               // The read worked; retry the refused change with the usual backoff
               next = this.handleError(sendErr, next);
-              this.setStatus("retrying", `An HP change couldn't be sent (${sendErr.code || "error"}). Retrying…`);
+              this.setStatus("retrying", sendErr.code === "cf:full"
+                ? "CharForge's daily limit of HP changes for this table is reached. Changes wait here and are retried."
+                : `An HP change couldn't be sent (${sendErr.code || "error"}). Retrying…`);
             } else {
               this._failures = 0;
               if (this.status !== "ok") this.setStatus("ok");
@@ -14426,8 +14429,41 @@
             if (this.applyHero(h.id, this.heroValues(h), { broadcast: false })) any = true;
           }
           if (any) SyncManager.broadcastNow({ includeMap: false, includeFog: false });
+          // The waiting mark can change without any HP change
+          const sel = TokenManager.getSelected();
+          if (sel && this.isLinked(sel) && State.activeLayer === "tokens") {
+            const want = this.waitingMarkHtml(sel) ? String(this.waitingFor(sel.cfHero)) : "";
+            const el = document.getElementById("tok-cf-wait");
+            const have = el ? (el.textContent.match(/\d+/) || [""])[0] : "";
+            if (want !== have && el && !want) el.remove();
+            else if (want !== have && el) el.textContent = `⧗ ${want}`;
+            else if (want !== have) {
+              const ae = document.activeElement;
+              const typing = ae && ae.closest && ae.closest(".rightbar") && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+              if (typing) this._inspectorStale = true; else UI.renderInspector();
+            }
+          }
           if (typeof this.afterRead === "function") this.afterRead();
           this.emit();
+        },
+
+        // A linked token's HP buttons and box only queue the raw change; the sheet works it out.
+        // Returns true when it handled the change (also for a refused one).
+        linkedDelta(tok, delta) {
+          if (!this.isLinked(tok)) return false;
+          const d = Math.round(Number(delta));
+          if (!Number.isFinite(d) || d === 0) return true;
+          const ev = this.queueHp(tok.cfHero, d < 0 ? "damage" : "heal", Math.abs(d));
+          if (!ev) { UI.showToast("This CharForge table isn't ready yet: HP change not sent"); return true; }
+          // Logged once, when the DM makes it (changes made on the sheet are not logged)
+          if (typeof TableChat !== "undefined") TableChat.logHpDelta(tok, d < 0 ? -ev.amount : ev.amount);
+          State.hasUnsavedChanges = true;
+          return true;
+        },
+        waitingMarkHtml(tok) {
+          if (!this.isLinked(tok)) return "";
+          const n = this.waitingFor(tok.cfHero);
+          return n > 0 ? `<span class="cf-wait" id="tok-cf-wait" title="${n} HP change${n === 1 ? "" : "s"} waiting for the CharForge sheet">⧗ ${n}</span>` : "";
         },
 
         heroInfoHtml(tok) {
@@ -23559,7 +23595,9 @@
           const initBtn = document.getElementById("qbar-add-init");
           if (nameEl) nameEl.textContent = tok.name;
           if (hpEl) {
-            hpEl.textContent = `${tok.hp}/${tok.maxHp}`;
+            const nWait = CharForge.isLinked(tok) ? CharForge.waitingFor(tok.cfHero) : 0;
+            hpEl.textContent = `${nWait > 0 ? "⧗ " : ""}${tok.hp}/${tok.maxHp}`;
+            hpEl.title = nWait > 0 ? `${nWait} HP change${nWait === 1 ? "" : "s"} waiting for the CharForge sheet` : "";
             const pct = tok.maxHp > 0 ? tok.hp / tok.maxHp : 0;
             hpEl.classList.toggle("mid", pct <= 0.5 && pct > 0.25);
             hpEl.classList.toggle("low", pct <= 0.25);
@@ -24194,13 +24232,13 @@
                 <div class="card">
                   <div class="card-title">
                     <span>Hit Points &amp; Status</span>
-                    <span style="font-family:var(--font-mono); color:var(--text-primary); white-space:nowrap;" id="tok-hp-summary">${sel.hp} / ${sel.maxHp} HP</span>
+                    <span style="font-family:var(--font-mono); color:var(--text-primary); white-space:nowrap;" id="tok-hp-summary">${CharForge.waitingMarkHtml(sel)}${sel.hp} / ${sel.maxHp} HP</span>
                   </div>
 
                   <div class="field-grid-2">
                     <div>
                       <label class="field-label" for="tok-hp">Current HP (or ±delta)</label>
-                      <input type="text" inputmode="text" class="text-input" id="tok-hp" value="${sel.hp}" placeholder="-12, +8, or 45" title="Enter exact HP (e.g. 24) or relative damage/healing (e.g. -12 or +8)" />
+                      <input type="text" inputmode="text" class="text-input" id="tok-hp" value="${sel.hp}" placeholder="${CharForge.isLinked(sel) ? "-12 or +8" : "-12, +8, or 45"}" title="${CharForge.isLinked(sel) ? "Linked CharForge hero: enter damage or healing (e.g. -12 or +8)" : "Enter exact HP (e.g. 24) or relative damage/healing (e.g. -12 or +8)"}" />
                     </div>
                     <div>
                       <label class="field-label" for="tok-max-hp">Max HP</label>
@@ -24878,6 +24916,19 @@
               const applyHpExpr = (raw) => {
                 const s = String(raw ?? "").trim();
                 const rel = s.match(/^([+-])\s*(\d+)$/);
+                if (CharForge.isLinked(sel)) {
+                  const inp = document.getElementById("tok-hp");
+                  if (rel) {
+                    const delta = (rel[1] === "-" ? -1 : 1) * parseInt(rel[2], 10);
+                    CharForge.linkedDelta(sel, delta);
+                    UI.showToast(`${sel.name}: ${delta >= 0 ? "+" + delta : delta} HP sent to CharForge`);
+                    this.renderInspector();
+                  } else {
+                    if (s !== "" && s !== String(sel.hp)) UI.showToast("Linked hero: enter a change like -12 or +8, not a number");
+                    if (inp) inp.value = sel.hp;
+                  }
+                  return;
+                }
                 if (rel) {
                   const delta = (rel[1] === "-" ? -1 : 1) * parseInt(rel[2], 10);
                   updateHp(sel.hp + delta, sel.maxHp);
@@ -24912,9 +24963,16 @@
                 updateHp(sel.hp, e.target.value);
               });
               document.querySelectorAll("[data-hp-delta]").forEach((btn) => {
-                btn.addEventListener("click", () => updateHp(sel.hp + Number(btn.dataset.hpDelta), sel.maxHp));
+                btn.addEventListener("click", () => {
+                  if (CharForge.linkedDelta(sel, Number(btn.dataset.hpDelta))) { this.renderInspector(); return; }
+                  updateHp(sel.hp + Number(btn.dataset.hpDelta), sel.maxHp);
+                });
               });
-              document.getElementById("btn-hp-full").addEventListener("click", () => updateHp(sel.maxHp, sel.maxHp));
+              document.getElementById("btn-hp-full").addEventListener("click", () => {
+                // Linked: heal the gap between max and what is shown
+                if (CharForge.isLinked(sel)) { if (sel.maxHp - sel.hp > 0) CharForge.linkedDelta(sel, sel.maxHp - sel.hp); this.renderInspector(); return; }
+                updateHp(sel.maxHp, sel.maxHp);
+              });
 
               document.querySelectorAll("[data-tok-status]").forEach((chip) => {
                 chip.addEventListener("click", () => {
@@ -26914,8 +26972,13 @@
             btn.addEventListener("click", () => {
               const tok = TokenManager.getSelected();
               if (!tok) return;
-              const prevHp = tok.hp;
               const delta = parseInt(btn.dataset.qbarHp, 10) || 0;
+              if (CharForge.linkedDelta(tok, delta)) {
+                if (State.activeLayer === "tokens") this.renderInspector();
+                this.updateTokenQuickBar();
+                return;
+              }
+              const prevHp = tok.hp;
               tok.hp = Math.max(0, Math.min(tok.maxHp, tok.hp + delta));
               const diff = tok.hp - prevHp;
               if (diff !== 0 && typeof TableChat !== "undefined") {
