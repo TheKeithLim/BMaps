@@ -14264,6 +14264,7 @@
               this.table = rec.table && typeof rec.table === "object" ? { id: String(rec.table.id || ""), name: String(rec.table.name || "") } : null;
               this.room = rec.room && typeof rec.room === "object" ? { code: String(rec.room.code || ""), channel: rec.room.channel === "preview" ? "preview" : "live" } : null;
               this.deleted = Array.isArray(rec.deleted) ? rec.deleted.filter(x => typeof x === "string").slice(0, 200) : [];
+              this.condSync = rec.condSync === true;
             }
           } catch (_) {}
           try {
@@ -14300,7 +14301,7 @@
         saveStored() {
           try {
             if (!this.key) { localStorage.removeItem(this.STORE_KEY); return; }
-            localStorage.setItem(this.STORE_KEY, JSON.stringify({ key: this.key, table: this.table, room: this.room || null, deleted: this.deleted || [] }));
+            localStorage.setItem(this.STORE_KEY, JSON.stringify({ key: this.key, table: this.table, room: this.room || null, deleted: this.deleted || [], condSync: this.condSync === true }));
           } catch (_) {}
         },
         saveQueue() {
@@ -14466,6 +14467,7 @@
           this.table = { id: String(r.table.id || ""), name: String(r.table.name || nm) };
           this.deleted = [];
           this.room = null;
+          this.condSync = false;
           this.dead = false;
           this._seenOnLive = {};
           this.last = null;
@@ -14583,7 +14585,15 @@
           const tok = State.tokens.find(t => t.cfHero === heroId);
           if (!tok) return;
           const ev = this.queue[this.queue.length - 1];
-          const p = this.project({ hp: tok.hp, temp: tok.tempHp, ward: tok.ward }, tok.maxHp, ev && ev.hero === heroId ? [ev] : []);
+          if (ev && ev.hero === heroId && ev.kind === "condition") {
+            const on = new Set((tok.statuses || []).map(st => CF_CONDITION_ID[st]).filter(Boolean));
+            let spell = tok.statuses.includes("Concentrating") ? (tok.cfSpell || null) : null;
+            if (ev.condition === "concentrating") { if (spell === ev.spell) spell = null; }
+            else if (ev.on) on.add(ev.condition); else on.delete(ev.condition);
+            this.applyHero(heroId, { conditions: Object.keys(CF_CONDITIONS).filter(c => on.has(c)), spell, exhaustion: tok.cfExhaustion || 0 });
+            return;
+          }
+          const p = this.project({ hp: tok.hp, temp: tok.tempHp, ward: tok.ward }, tok.maxHp, ev && ev.hero === heroId && ev.kind !== "condition" ? [ev] : []);
           this.applyHero(heroId, { hp: p.hp, tempHp: p.temp, ward: p.ward });
         },
 
@@ -14598,6 +14608,11 @@
             waitingConditions: Array.isArray(r.waiting_conditions) ? r.waiting_conditions.filter(w => w && typeof w === "object").slice(0, 500) : []
           };
           this.lastReadAt = Date.now();
+          // Remember (with the table) whether CharForge sends conditions, for the time before the next read after a reload
+          if (this.last.heroes.length > 0) {
+            const has = this.last.heroes.some(h => h.now && typeof h.now === "object" && Array.isArray(h.now.conditions));
+            if (has !== (this.condSync === true)) { this.condSync = has; this.saveStored(); }
+          }
           if (this.last.table && this.last.table.name && this.table) this.table.name = String(this.last.table.name).slice(0, 80);
           let any = false;
           let dvFilled = false;
@@ -15050,6 +15065,8 @@
         },
         // Conditions on this token follow the CharForge sheet (the database sends them)
         condSynced(heroId) {
+          // No read yet (just after a reload, or CharForge unreachable): go by what this table's last reads said
+          if (!this.last) return this.condSync === true && Boolean(heroId);
           const h = this.heroFromRead(heroId);
           return Boolean(h && h.now && typeof h.now === "object" && Array.isArray(h.now.conditions));
         },
