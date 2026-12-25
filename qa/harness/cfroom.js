@@ -51,10 +51,12 @@ const heroTok = (p, id) => p.evaluate((id) => { const T = window.__T; const t = 
   await ctl('join', { hero: 'h_brin' }); await dm.waitForTimeout(3800);
   const r3 = await heroTok(dm, 'h_brin');
   const geo = await dm.evaluate(() => { const T = window.__T; const c = T.Coords.screenToWorld(T.Viewport.width / 2, T.Viewport.height / 2); return { cx: c.x, cy: c.y, W: T.State.map.width, H: T.State.map.height, cell: T.State.grid.cellSize }; });
-  const near = r3 && Math.hypot(r3.x - geo.cx, r3.y - geo.cy) < geo.cell * 4 && r3.x > 0 && r3.y > 0 && r3.x < geo.W && r3.y < geo.H;
+  // B8 review: a joining hero goes beside a hero players can see (not the middle of the view), inside the map
+  const heroesNow = await dm.evaluate(() => window.__T.State.tokens.filter(t => t.type === 'player' && !t.hidden && t.cfHero !== 'h_brin').map(t => ({ x: t.x, y: t.y })));
+  const near = r3 && heroesNow.some(h => Math.hypot(r3.x - h.x, r3.y - h.y) <= geo.cell * 2.9) && r3.x > 0 && r3.y > 0 && r3.x < geo.W && r3.y < geo.H;
   await tv.waitForTimeout(800);
   const tvHas = await tv.evaluate(() => window.__T.State.tokens.some(t => t.name === 'Brin Ashfoot'));
-  L.check('CF-R3', 'Placement', 'Hero joins while the DM is on the live scene: one token near the middle of the view, on the TV', !!near && tvHas, 'placed near centre, TV shows it', `${JSON.stringify(r3)} centre=${Math.round(geo.cx)},${Math.round(geo.cy)} tv=${tvHas}`);
+  L.check('CF-R3', 'Placement', 'Hero joins while the DM is on the live scene: one token beside a hero players can see, on the TV', !!near && tvHas, 'placed beside a hero, TV shows it', `${JSON.stringify(r3)} centre=${Math.round(geo.cx)},${Math.round(geo.cy)} tv=${tvHas}`);
   // R4: join while prepping another scene
   const scenes = await dm.evaluate(async () => { const T = window.__T; const live = T.SceneManager.activeSceneId; T.SceneManager.setLiveScene(live); await T.SceneManager.createNewScene(); return { live, prep: T.SceneManager.activeSceneId }; });
   await ctl('join', { hero: 'h_mira' }); await dm.waitForTimeout(3800);

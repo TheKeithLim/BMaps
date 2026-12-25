@@ -10,7 +10,7 @@ node cf-standin.js >/dev/null 2>&1 & CFS=$!
 trap 'kill $SRV $CFS' EXIT
 sleep 1
 mkdir -p runs
-for t in pass1 pass2 pass2b pass3 pass4 pass5 pass5b pass6 pass7 pass8 pass9 pass10 pass11 hpstates doors share props vscene layout reconnect cflink cfconn cffix cfhp cfroom cffix2 cfdead cfjoint cfoff cfcond cfcond2 codm codm2 b8 b8sel b8scene; do
+for t in pass1 pass2 pass2b pass3 pass4 pass5 pass5b pass6 pass7 pass8 pass9 pass10 pass11 hpstates doors share props vscene layout reconnect cflink cfconn cffix cfhp cfroom cffix2 cfdead cfjoint cfoff cfcond cfcond2 codm codm2 b8 b8sel b8scene b8join; do
   timeout 900 node $t.js > runs/$t.log 2>&1
   echo "$t exit=$? $(grep -oE '^(Pass|Fail|Unknown|Blocked)\b' runs/$t.log | sort | uniq -c | tr -s ' \n' ' ')"
 done

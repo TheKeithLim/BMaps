@@ -13220,6 +13220,8 @@
         },
         async linkHash(secret) { return (await this.sha("arcanetable-link:" + secret)) || ("raw:" + secret); },
         normName(s) { return String(s ?? "").toLowerCase().replace(/\s+/g, ""); },
+        // For matching a typed name to a token: a note in brackets at the end ("Aldric (Fighter)") is ignored
+        baseName(s) { return this.normName(String(s ?? "").replace(/\s*\([^()]*\)\s*$/, "")) || this.normName(s); },
         cleanName(raw) {
           return String(raw ?? "").normalize("NFC")
             .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>]/g, "")
@@ -13501,10 +13503,10 @@
           if (mine && (mine.heroes.length || mine.self)) { refuse("linked"); return; }
           if (this.reserved(key) || this.takenBy(key, mine)) { refuse("taken"); return; }
           const toks = this.liveTokens();
-          const same = toks.filter(t => t.type === "player" && !t.cfHero && this.normName(t.name) === key);
-          if (same.some(t => this.ownerOf(t))) { refuse("taken"); return; }
-          const free = same.find(t => !t.hidden);
-          if (free) { this.askDm(conn, free, name); return; }
+          const base = this.baseName(name);
+          const same = toks.filter(t => t.type === "player" && !t.cfHero && (this.normName(t.name) === key || this.baseName(t.name) === base));
+          const free = same.filter(t => !t.hidden && !this.ownerOf(t));
+          if (free.length) { this.askDm(conn, free, name); return; }
           if (same.length) { refuse("taken"); return; }
           const dev = conn.__device || "";
           if (dev && this.selfDevices.includes(dev)) { refuse("one"); return; }
@@ -13521,14 +13523,12 @@
           this.changed(conn);
           if (typeof TableChat !== "undefined") TableChat.logEvent(`${name} joined the room`, { category: "presence" });
         },
-        // Placed as CharForge heroes are: on the LIVE scene, near the middle of its view, away from walls
+        // Placed as CharForge heroes are: on the LIVE scene, beside a hero players can see (CharForge.joinPlace)
         placeOwn(name) {
           const toks = CharForge.liveSceneTokens();
           if (!toks) return null;
-          const spot = CharForge.findSpot(CharForge.liveGeometry(), toks);
           const tok = TokenManager.makeTokenObject({ type: "player", name, maxHp: 10, hp: 10 });
-          tok.x = spot.x; tok.y = spot.y;
-          toks.push(tok);
+          CharForge.joinPlace(tok, toks);
           State.hasUnsavedChanges = true;
           FogEngine.markDirty(true);
           Renderer.requestRender();
@@ -13537,20 +13537,27 @@
           return tok;
         },
         // An unowned hero token has that name: the DM decides
-        askDm(conn, tok, name) {
+        // One matching token: Link / No. Several: the DM picks which one
+        askDm(conn, toksIn, name) {
           if (this._asking) { CoDm.sendTo(conn, { type: "hero-name-refused", why: "busy" }); return; }
+          const list = (Array.isArray(toksIn) ? toksIn : [toksIn]).slice(0, 20);
           this._asking = true;
           CoDm.sendTo(conn, { type: "hero-wait" });
-          const tokId = tok.id;
           const who = conn.__num ? `Player ${conn.__num}` : "A player";
+          const one = list.length === 1;
+          const typed = this.cleanName(name);
+          const removePick = () => document.getElementById("rp-dm-pick")?.remove();
           UI.openPromptModal({
-            title: `Link ${tok.name}?`,
-            label: `${who} in the Online Room says they play ${tok.name}. Link them to that token?`,
+            title: one ? `Link ${list[0].name}?` : `Which token does ${typed} play?`,
+            label: one ? `${who} in the Online Room says they play ${list[0].name}. Link them to that token?` : `${who} in the Online Room says they play ${typed}. Choose their token, or No.`,
             hideInput: true,
             confirmText: "Link",
             cancelText: "No",
             onConfirm: async () => {
               this._asking = false;
+              const sel = document.getElementById("rp-dm-pick");
+              const tokId = one ? list[0].id : (sel ? sel.value : "");
+              removePick();
               const t = this.liveTokens().find(x => x.id === tokId);
               if (!t || !OnlineRoom.connections.includes(conn) || this.ownerOf(t)) { CoDm.sendTo(conn, { type: "hero-name-refused", why: "taken" }); return; }
               const l = await this.linkConn(conn);
@@ -13559,8 +13566,18 @@
               this.changed(conn);
               if (typeof TableChat !== "undefined") TableChat.logEvent(`${this.linkName(l)} joined the room`, { category: "presence" });
             },
-            onCancel: () => { this._asking = false; CoDm.sendTo(conn, { type: "hero-name-refused", why: "declined" }); }
+            onCancel: () => { removePick(); this._asking = false; CoDm.sendTo(conn, { type: "hero-name-refused", why: "declined" }); }
           });
+          removePick();
+          if (!one) {
+            const labelEl = document.getElementById("prompt-modal-label");
+            const selEl = document.createElement("select");
+            selEl.id = "rp-dm-pick";
+            selEl.className = "rp-add";
+            selEl.style.cssText = "display:block; width:100%; margin-top:8px;";
+            for (const t of list) { const o = document.createElement("option"); o.value = t.id; o.textContent = String(t.name).slice(0, 80); selEl.appendChild(o); }
+            labelEl?.insertAdjacentElement("afterend", selEl);
+          }
         },
         async onWatch(conn) {
           this.ensure();
@@ -13598,7 +13615,7 @@
           if (conn) {
             const opts = this.liveTokens().filter(t => t.type === "player" && !t.hidden && !(l && l.heroes.some(h => this.heroMatches(h, t)))).slice(0, 60).map(t => {
               const o = this.ownerOf(t);
-              return `<option value="${esc(t.id)}">${esc(t.name)}${o ? ` (now ${esc(this.linkName(o))})` : ""}</option>`;
+              return `<option value="${esc(t.id)}">${esc(t.name)}${o ? ` (now ${esc(o.num ? `Player ${o.num}` : this.linkName(o))})` : ""}</option>`;
             }).join("");
             if (opts) pick = `<select class="text-input rp-add" data-rp-add="${esc(conn.__key)}" aria-label="Add a hero for this player"><option value="">+ Hero…</option>${opts}</select>`;
           }
@@ -13751,7 +13768,11 @@
                 try { if (c.open) c.send(ping); } catch (_) {}
               }
             } else if (this.role === "client" && this.status === "connected" && this.hostConn) {
-              if (this.hostConn.__pinging && now - (this.hostConn.__seenAt || 0) > this.SILENT_MS) { this.lostConnection("silent"); return; }
+              // Every host pings, so a link silent this long is lost, also one that hasn't had its first ping yet
+              // (a player who reconnected just before the DM's page reloaded would otherwise wait forever)
+              const hc = this.hostConn;
+              if (!hc.__seenAt) hc.__seenAt = now;
+              if (now - hc.__seenAt > this.SILENT_MS) { this.lostConnection("silent"); return; }
               try { if (this.hostConn.open) this.hostConn.send(ping); } catch (_) {}
             }
           }, this.PING_MS);
@@ -15979,7 +16000,10 @@
         liveId() { return SceneManager.liveSceneId || SceneManager.activeSceneId || ""; },
         deletedKey(heroId) { return `${this.liveId()}:${heroId}`; },
         isDeleted(heroId) { return (this.deleted || []).includes(this.deletedKey(heroId)); },
-        afterSwitch() { if (this._placePending) { this._placePending = false; this.afterRead(); } },
+        afterSwitch() {
+          if (this.checkLater.size) setTimeout(() => this.checkHeld(), 600);
+          if (this._placePending) { this._placePending = false; this.afterRead(); }
+        },
 
         afterRead() {
           if (!this.last) return;
@@ -16063,7 +16087,128 @@
             cx = (Viewport.width / 2 - cam.x) / cam.zoom;
             cy = (Viewport.height / 2 - cam.y) / cam.zoom;
           }
-          return { W, H, cell, obstacles, cx, cy, viewing };
+          const lightOn = Boolean(viewing ? State.lighting.enabled : snap && snap.lighting && snap.lighting.enabled);
+          return { W, H, cell, obstacles, cx, cy, viewing, lightOn };
+        },
+        /* ---------- where a joining token goes (CharForge heroes and self-named room players) ----------
+           Beside a hero players can see, reachable without crossing a wall or closed door, in an area players
+           see now. Joining must never change the explored area or make anything newly seen: on the live scene
+           the token's vision is tried and kept only if it changes nothing; otherwise (and with no hero in view)
+           its vision stays off until the DM moves it or turns it on. Kept in memory only, never sent. */
+        held: new Set(),
+        checkLater: new Set(),
+        joinPlace(tok, toks) {
+          const g = this.liveGeometry();
+          const c = g.cell;
+          const others = toks.filter(t => t && t !== tok);
+          const heroes = others.filter(t => t.type === "player" && !t.hidden && Number.isFinite(t.x) && Number.isFinite(t.y));
+          const seers = g.lightOn ? heroes.filter(t => t.visionEnabled !== false && !this.held.has(t.id)) : heroes;
+          const blocks = g.obstacles.filter(o => o && ObstacleManager.blocksMovement(o));
+          const cross = (ax, ay, bx, by, o) => {
+            const d = (bx - ax) * (o.y2 - o.y1) - (by - ay) * (o.x2 - o.x1);
+            if (Math.abs(d) < 1e-9) return false;
+            const t = ((o.x1 - ax) * (o.y2 - o.y1) - (o.y1 - ay) * (o.x2 - o.x1)) / d;
+            const u = ((o.x1 - ax) * (by - ay) - (o.y1 - ay) * (bx - ax)) / d;
+            return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+          };
+          const reach = (h, x, y) => !blocks.some(o => cross(h.x, h.y, x, y, o));
+          const free = (x, y) => !others.some(t => Math.hypot(t.x - x, t.y - y) < c * 0.6);
+          const inMap = (x, y) => x >= c / 2 && y >= c / 2 && x <= g.W - c / 2 && y <= g.H - c / 2;
+          const seeNow = (x, y) => !g.lightOn || !g.viewing || ["color", "darkvision"].includes(FogEngine.getVisibilityAt(x, y));
+          if (g.lightOn && g.viewing) FogEngine.recompute();
+          const cands = [];
+          for (const h of seers) {
+            for (let ring = 1; ring <= 2; ring++) {
+              for (let dc = -ring; dc <= ring; dc++) for (let dr = -ring; dr <= ring; dr++) {
+                if (Math.max(Math.abs(dc), Math.abs(dr)) !== ring) continue;
+                const x = h.x + dc * c, y = h.y + dr * c;
+                if (inMap(x, y) && free(x, y) && reach(h, x, y) && seeNow(x, y)) cands.push({ x, y, d: Math.hypot(dc, dr) });
+              }
+            }
+          }
+          cands.sort((a, b) => a.d - b.d);
+          // No free square: a hero's own spot (overlapping is fine)
+          for (const h of seers) cands.push({ x: h.x, y: h.y, d: 99 });
+          tok.visionEnabled = tok.type === "player";
+          if (!seers.length) {
+            const spot = this.findSpot(g, others);
+            tok.x = spot.x; tok.y = spot.y;
+            toks.push(tok);
+            if (g.lightOn) { this.hold(tok, "none"); }
+            return tok;
+          }
+          if (!g.lightOn) { tok.x = cands[0].x; tok.y = cands[0].y; toks.push(tok); return tok; }
+          if (!g.viewing) {
+            // Prep: the live scene's fog isn't running here; try its vision when the DM is back on the live scene
+            tok.x = cands[0].x; tok.y = cands[0].y; toks.push(tok);
+            this.hold(tok, null);
+            this.checkLater.add(tok.id);
+            return tok;
+          }
+          tok.visionEnabled = false;
+          toks.push(tok);
+          for (const cand of cands.slice(0, 16)) {
+            tok.x = cand.x; tok.y = cand.y;
+            if (this.tryVision(tok)) return tok;
+          }
+          tok.x = cands[0].x; tok.y = cands[0].y;
+          this.hold(tok, "beside");
+          return tok;
+        },
+        hold(tok, why) {
+          tok.visionEnabled = false;
+          this.held.add(tok.id);
+          if (why === "none") UI.showToast(`${tok.name} joined. No hero is in view, so their token's vision is off until you move it or turn its vision on.`);
+          if (why === "beside") UI.showToast(`${tok.name} joined beside the party with vision off, so nothing new is revealed. Move it or turn its vision on when ready.`);
+          if (why && typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name}'s token has vision off until you move it or turn it on`, { category: "presence", secret: true, broadcast: false });
+        },
+        // The DM moved it or switched its vision on: an ordinary token from now on
+        release(tok) {
+          if (!tok || !this.held.has(tok.id)) return;
+          this.held.delete(tok.id); this.checkLater.delete(tok.id);
+          tok.visionEnabled = true;
+          FogEngine.markDirty();
+        },
+        // Live scene, being viewed, lighting on: turn the token's vision on and keep it only if nothing new is explored or seen
+        tryVision(tok) {
+          const ex = FogEngine.exploredCanvas;
+          if (!ex || !ex._ctx || !State.map.image) return false;
+          FogEngine.recompute();
+          const ctx = ex._ctx;
+          const before = ctx.getImageData(0, 0, ex.width, ex.height);
+          const obsSeen = State.obstacles.map(o => o.seen);
+          const propSeen = (State.mapProps || []).map(p => p.seen);
+          const seenMon = new Set(State.tokens.filter(t => t.type === "monster" && !t.hidden && FogEngine.getTokenVisibility(t) !== "hidden").map(t => t.id));
+          const lastKey = FogEngine._lastExploredVisKey;
+          tok.visionEnabled = true;
+          FogEngine.recompute();
+          const after = ctx.getImageData(0, 0, ex.width, ex.height).data;
+          const b = before.data;
+          let grew = false;
+          for (let i = 3; i < b.length; i += 4) { if (b[i] <= 28 && after[i] > 28) { grew = true; break; } }
+          const newMon = State.tokens.some(t => t.type === "monster" && !t.hidden && !seenMon.has(t.id) && FogEngine.getTokenVisibility(t) !== "hidden");
+          const newSeen = State.obstacles.some((o, i) => o.seen !== obsSeen[i]) || (State.mapProps || []).some((p, i) => p.seen !== propSeen[i]);
+          if (!grew && !newMon && !newSeen) return true;
+          ctx.putImageData(before, 0, 0);
+          State.obstacles.forEach((o, i) => { if (obsSeen[i] === undefined) delete o.seen; else o.seen = obsSeen[i]; });
+          (State.mapProps || []).forEach((p, i) => { if (propSeen[i] === undefined) delete p.seen; else p.seen = propSeen[i]; });
+          tok.visionEnabled = false;
+          FogEngine._lastExploredVisKey = lastKey;
+          FogEngine.recompute();
+          return false;
+        },
+        // Back on the live scene after a join during prep
+        checkHeld() {
+          if (!this.checkLater.size || !SceneManager.isViewingLiveScene() || !State.lighting.enabled) return;
+          for (const id of [...this.checkLater]) {
+            this.checkLater.delete(id);
+            const tok = TokenManager.getById(id);
+            if (!tok || !this.held.has(id)) continue;
+            if (this.tryVision(tok)) { this.held.delete(id); }
+            else this.hold(tok, "beside");
+          }
+          FogEngine.markDirty(true);
+          SyncManager.broadcastNow({ includeMap: false, includeFog: true });
         },
         // Near the middle of the live scene's view, inside the map, on a free square away from walls
         findSpot(g, toks) {
@@ -16089,8 +16234,6 @@
           return { x: sx, y: sy };
         },
         placeHero(h, toks) {
-          const g = this.liveGeometry();
-          const spot = this.findSpot(g, toks);
           const v = this.heroValues(h);
           const dv = Number(h.darkvision);
           const tok = TokenManager.makeTokenObject({
@@ -16107,13 +16250,12 @@
               cfSpell: v.spell || null, cfExhaustion: v.exhaustion || 0
             } : {})
           });
-          tok.x = spot.x; tok.y = spot.y; // exact square centre of the live map (its grid may differ)
           if (!(Number.isFinite(dv) && h.darkvision !== null && h.darkvision !== undefined)) {
             tok.cfDvPending = true;
             UI.showToast(`${tok.name}: darkvision isn't on the CharForge sheet, so it's 0. Set it by hand if they have it.`);
           }
           if (this.portraits && h.portrait && this.portraits[h.portrait]) tok.avatarDataUrl = this.portraits[h.portrait];
-          toks.push(tok);
+          this.joinPlace(tok, toks);
           if (tok.avatarDataUrl) TokenManager.getAvatarImage(tok.avatarDataUrl);
           (this._seenOnLive = this._seenOnLive || {});
           const liveId = this.liveId();
@@ -22486,6 +22628,7 @@
             if (State.viewMode === "dm" && typeof UndoManager !== "undefined") {
               UndoManager.recordPositions(`Move ${tok.name}`, "tokens", [{ id: tok.id, x: tok.x, y: tok.y }]);
             }
+            if (State.viewMode === "dm") CharForge.release(tok);
             FogEngine.stampCommittedPath(tok, resolved.validPoints);
             tok.x = finalPos.x;
             tok.y = finalPos.y;
@@ -23974,6 +24117,7 @@
                 if (State.viewMode === "dm" && typeof UndoManager !== "undefined") {
                   UndoManager.recordPositions(`Move ${tok.name}`, "tokens", [{ id: tok.id, x: tok.x, y: tok.y }]);
                 }
+                if (State.viewMode === "dm") CharForge.release(tok);
                 FogEngine.stampCommittedPath(tok, resolved.validPoints);
                 tok.x = finalPos.x;
                 tok.y = finalPos.y;
@@ -24173,6 +24317,7 @@
               if (State.viewMode === "dm" && typeof UndoManager !== "undefined") {
                 UndoManager.recordPositions(undoLabel, layer, beforeSnaps);
               }
+              if (State.viewMode === "dm" && layer === "tokens") beforeSnaps.forEach(sn => CharForge.release(TokenManager.getById(sn.id)));
               FogEngine.markDirty();
               SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
               if (cnt > 1) {
@@ -27408,6 +27553,7 @@
               });
 
               document.getElementById("chk-tok-vision").addEventListener("change", (e) => {
+                CharForge.held.delete(sel.id); CharForge.checkLater.delete(sel.id);
                 sel.visionEnabled = e.target.checked;
                 FogEngine.markDirty();
                 Renderer.requestRender();
