@@ -29,7 +29,7 @@ const joinedTok = (dm, name) => dm.evaluate(n => {
   const heroes = toks.filter(x => x !== t && x.type === 'player' && !x.hidden);
   const c = T.State.grid.cellSize || 70;
   const near = heroes.length ? Math.min(...heroes.map(h => Math.hypot(h.x - t.x, h.y - t.y))) / c : 99;
-  return { id: t.id, x: t.x, y: t.y, vision: t.visionEnabled, near: Math.round(near * 10) / 10, held: Boolean(T.CharForge.held && T.CharForge.held.has(t.id)) };
+  return { id: t.id, x: t.x, y: t.y, vision: t.visionEnabled, near: Math.round(near * 10) / 10, held: Boolean(t.joinHold || (T.CharForge.held && T.CharForge.held.has && T.CharForge.held.has(t.id))) };
 }, name);
 async function typeName(p, name) {
   await p.waitForSelector('#rp-name-modal.visible', { timeout: 15000 });

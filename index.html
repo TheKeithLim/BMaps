@@ -4032,7 +4032,14 @@
           cfExhaustion: id ? (int(o.cfExhaustion, 0, 6) ?? 0) : 0
         };
       };
-      const withoutHeroLink = (t) => ({ ...t, cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null, cfDvPending: false, cfSpell: null, cfExhaustion: 0 });
+      // Copies also drop a join hold (CharForge.joinPlace): a copy is a token the DM placed, so its vision is on
+      const withoutHeroLink = (t) => {
+        const { joinHold, ...rest } = t || {};
+        return { ...rest, ...(joinHold ? { visionEnabled: true } : {}), cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null, cfDvPending: false, cfSpell: null, cfExhaustion: 0 };
+      };
+      // A joined token whose vision is held off: "held" (until the DM or a Co-DM moves it or turns vision on) or
+      // "check" (joined during prep; its vision is tried when the DM is back on the live scene). DM's side only.
+      const joinHoldOf = (t) => (t && (t.joinHold === "held" || t.joinHold === "check") ? t.joinHold : null);
 
       const escapeHtml = (str) => String(str ?? "")
         .replace(/&/g, "&amp;")
@@ -9552,7 +9559,7 @@
           const idSet = new Set(ids);
           if (layer === "tokens") {
             for (const tok of State.tokens) {
-              if (idSet.has(tok.id)) { tok.x += dx; tok.y += dy; }
+              if (idSet.has(tok.id)) { if (State.viewMode === "dm") CharForge.release(tok); tok.x += dx; tok.y += dy; }
             }
           } else if (layer === "walls") {
             for (const obs of State.obstacles) {
@@ -11340,6 +11347,8 @@
                 isSample: Boolean(t.isSample),
                 // Players' pages only: this hero's conditions are changed on the CharForge sheet
                 ...(fromSync && State.viewMode === "player" && t.sheetConds === true ? { sheetConds: true } : {}),
+                // The DM's own page only (scene switches and undo import with fromSync too); players never receive it
+                ...(CharForge.dmRoute && joinHoldOf(t) ? { joinHold: joinHoldOf(t) } : {}),
                 ...heroFields(t)
               };
             });
@@ -12010,6 +12019,7 @@
                 // The hero link, temp HP, ward, AC and speed stay on the DM's side
                 const t = { ...t0 };
                 for (const f of HERO_FIELDS) delete t[f];
+                delete t.joinHold;
                 // One yes/no mark: this hero's conditions come from a sheet (nothing else about the link)
                 delete t.sheetConds;
                 if (t0.cfHero && CharForge.condSyncedTok(t0)) t.sheetConds = true;
@@ -13042,6 +13052,7 @@
             const cy = Math.max(s * 0.5, Math.min((State.map.height || 1120) - s * 0.5, dest.y));
             if (Math.hypot(cx - tok.x, cy - tok.y) <= 1) continue;
             before.push({ id: tok.id, x: tok.x, y: tok.y });
+            CharForge.release(tok);
             if (resolved.validPoints && resolved.validPoints.length >= 2) FogEngine.stampCommittedPath(tok, resolved.validPoints);
             tok.x = cx; tok.y = cy;
             moved++;
@@ -14625,7 +14636,7 @@
           // What the heroes see may have changed: monsters they now see join the players' turn order
           if (typeof InitiativeTracker !== "undefined") InitiativeTracker.refreshSeen();
           if (typeof RoomPlayers !== "undefined") RoomPlayers.tellAll();
-          if (typeof CharForge !== "undefined") CharForge.reconcileSoon();
+          if (typeof CharForge !== "undefined") { CharForge.reconcileSoon(); CharForge.checkHeldSoon(); }
           const payload = SceneManager.getLiveScenePayload({
             includeMap,
             includeFog,
@@ -14961,6 +14972,7 @@
                     FogEngine.stampCommittedPath(tok, resolved.validPoints);
                   }
                   const movedFar = Math.hypot(clampedX - tok.x, clampedY - tok.y) > 1;
+                  if (coDmGrant && movedFar) CharForge.release(tok);
                   tok.x = clampedX;
                   tok.y = clampedY;
                   if (coDmGrant && movedFar) CoDm.logBy(coDmGrant, `moved ${tok.name}`);
@@ -16000,8 +16012,13 @@
         liveId() { return SceneManager.liveSceneId || SceneManager.activeSceneId || ""; },
         deletedKey(heroId) { return `${this.liveId()}:${heroId}`; },
         isDeleted(heroId) { return (this.deleted || []).includes(this.deletedKey(heroId)); },
+        // A join during prep is checked once the DM is on the live scene: after a switch, a reload or a load
+        checkHeldSoon() {
+          if (this._checkTimer || State.viewMode !== "dm" || !State.tokens.some(t => t.joinHold === "check")) return;
+          this._checkTimer = setTimeout(() => this.checkHeld(), 600);
+        },
         afterSwitch() {
-          if (this.checkLater.size) setTimeout(() => this.checkHeld(), 600);
+          this.checkHeldSoon();
           if (this._placePending) { this._placePending = false; this.afterRead(); }
         },
 
@@ -16095,14 +16112,13 @@
            see now. Joining must never change the explored area or make anything newly seen: on the live scene
            the token's vision is tried and kept only if it changes nothing; otherwise (and with no hero in view)
            its vision stays off until the DM moves it or turns it on. Kept in memory only, never sent. */
-        held: new Set(),
-        checkLater: new Set(),
+        isHeld(t) { return Boolean(joinHoldOf(t)); },
         joinPlace(tok, toks) {
           const g = this.liveGeometry();
           const c = g.cell;
           const others = toks.filter(t => t && t !== tok);
           const heroes = others.filter(t => t.type === "player" && !t.hidden && Number.isFinite(t.x) && Number.isFinite(t.y));
-          const seers = g.lightOn ? heroes.filter(t => t.visionEnabled !== false && !this.held.has(t.id)) : heroes;
+          const seers = g.lightOn ? heroes.filter(t => t.visionEnabled !== false && !this.isHeld(t)) : heroes;
           const blocks = g.obstacles.filter(o => o && ObstacleManager.blocksMovement(o));
           const cross = (ax, ay, bx, by, o) => {
             const d = (bx - ax) * (o.y2 - o.y1) - (by - ay) * (o.x2 - o.x1);
@@ -16142,7 +16158,6 @@
             // Prep: the live scene's fog isn't running here; try its vision when the DM is back on the live scene
             tok.x = cands[0].x; tok.y = cands[0].y; toks.push(tok);
             this.hold(tok, null);
-            this.checkLater.add(tok.id);
             return tok;
           }
           tok.visionEnabled = false;
@@ -16157,15 +16172,15 @@
         },
         hold(tok, why) {
           tok.visionEnabled = false;
-          this.held.add(tok.id);
+          tok.joinHold = why === null ? "check" : "held";
           if (why === "none") UI.showToast(`${tok.name} joined. No hero is in view, so their token's vision is off until you move it or turn its vision on.`);
           if (why === "beside") UI.showToast(`${tok.name} joined beside the party with vision off, so nothing new is revealed. Move it or turn its vision on when ready.`);
           if (why && typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name}'s token has vision off until you move it or turn it on`, { category: "presence", secret: true, broadcast: false });
         },
         // The DM moved it or switched its vision on: an ordinary token from now on
         release(tok) {
-          if (!tok || !this.held.has(tok.id)) return;
-          this.held.delete(tok.id); this.checkLater.delete(tok.id);
+          if (!this.isHeld(tok)) return;
+          delete tok.joinHold;
           tok.visionEnabled = true;
           FogEngine.markDirty();
         },
@@ -16199,12 +16214,13 @@
         },
         // Back on the live scene after a join during prep
         checkHeld() {
-          if (!this.checkLater.size || !SceneManager.isViewingLiveScene() || !State.lighting.enabled) return;
-          for (const id of [...this.checkLater]) {
-            this.checkLater.delete(id);
-            const tok = TokenManager.getById(id);
-            if (!tok || !this.held.has(id)) continue;
-            if (this.tryVision(tok)) { this.held.delete(id); }
+          this._checkTimer = null;
+          if (State.viewMode !== "dm" || !SceneManager.isViewingLiveScene() || SceneManager._switching || !State.lighting.enabled || !State.map.image) return;
+          const due = State.tokens.filter(t => t.joinHold === "check");
+          if (!due.length) return;
+          for (const tok of due) {
+            tok.joinHold = "held";
+            if (this.tryVision(tok)) delete tok.joinHold;
             else this.hold(tok, "beside");
           }
           FogEngine.markDirty(true);
@@ -27553,7 +27569,7 @@
               });
 
               document.getElementById("chk-tok-vision").addEventListener("change", (e) => {
-                CharForge.held.delete(sel.id); CharForge.checkLater.delete(sel.id);
+                delete sel.joinHold;
                 sel.visionEnabled = e.target.checked;
                 FogEngine.markDirty();
                 Renderer.requestRender();
