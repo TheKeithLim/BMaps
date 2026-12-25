@@ -6388,6 +6388,7 @@
         },
 
         seedSampleTokens() {
+          if (typeof WaitingRoom !== "undefined") WaitingRoom.tokensReplaced();
           State.tokens = [];
           const cell = SampleDungeon.CELL;
           const atCell = (c, r) => ({ x: (c + 0.5) * cell, y: (r + 0.5) * cell });
@@ -11403,6 +11404,7 @@
 
           if (Array.isArray(data.tokens)) {
             const missingAvatarHashes = [];
+            if (!fromSync && typeof WaitingRoom !== "undefined") WaitingRoom.tokensReplaced();
             State.tokens = data.tokens.map(t => {
               let resolvedUrl = t.avatarDataUrl || null;
               let avHash = t.avatarHash || null;
@@ -12320,6 +12322,7 @@
           State.drawTool.activeStroke = null;
           State.drawTool.isErasing = false;
           SelectionManager.clear();
+          if (typeof WaitingRoom !== "undefined") WaitingRoom.tokensReplaced();
           State.tokens = [];
           if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
         },
@@ -13372,18 +13375,19 @@
             this.selfCount = Number.isInteger(r.selfCount) ? r.selfCount : 0;
             this.nextGuest = Number.isInteger(r.nextGuest) && r.nextGuest > 0 ? r.nextGuest : 1;
             this.used = Array.isArray(r.used) ? r.used.filter(u => u && typeof u.h === "string" && Number.isFinite(u.at)) : [];
+            this.gone = Array.isArray(r.gone) ? r.gone.filter(x => typeof x === "string").slice(-200) : [];
           } catch (_) {}
         },
         save() {
           this.pruneUsed();
           try {
-            localStorage.setItem(this.KEY, JSON.stringify({ code: this.code, links: this.links, selfDevices: this.selfDevices, selfCount: this.selfCount, nextGuest: this.nextGuest, used: this.used }));
+            localStorage.setItem(this.KEY, JSON.stringify({ code: this.code, links: this.links, selfDevices: this.selfDevices, selfCount: this.selfCount, nextGuest: this.nextGuest, used: this.used, gone: this.gone || [] }));
           } catch (_) {}
         },
         pruneUsed() { const old = Date.now() - 20 * 60000; this.used = (this.used || []).filter(u => u.at > old).slice(-500); },
         reset(code) {
           this.code = code || "";
-          this.links = []; this.selfDevices = []; this.selfCount = 0; this.nextGuest = 1; this.used = [];
+          this.links = []; this.selfDevices = []; this.selfCount = 0; this.nextGuest = 1; this.used = []; this.gone = [];
           this.pending.clear();
           this.save();
         },
@@ -13541,7 +13545,30 @@
           conn.__link = l.id;
           if (l.num) conn.__num = l.num; else l.num = conn.__num || 0;
           if (conn.__device && l.num) { CoDm.ensure(); CoDm.devices[conn.__device] = l.num; CoDm.save(); }
+          this.restoreSelf(l);
           this.changed(conn);
+        },
+        // Token ids of self-named players the DM deleted (per room): never brought back by themselves
+        noteGone(ids) {
+          this.ensure();
+          if (!Array.isArray(ids) || !ids.length) return;
+          this.gone = [...new Set([...(this.gone || []), ...ids.filter(x => typeof x === "string")])].slice(-200);
+          this.save();
+        },
+        // A typed-name player back in the room whose token is on no scene (a new DM session) gets it again,
+        // under the same name, outside the one-per-device and per-room limits
+        restoreSelf(l) {
+          if (!l || !l.self || OnlineRoom.role !== "host") return;
+          const key = this.normName(l.self);
+          const h = l.heroes.find(x => x && x.tok && x.key === key);
+          if (!h || (this.gone || []).includes(h.tok)) return;
+          const onSome = SceneManager.scenes.some(sc => (WaitingRoom.sceneTokens(sc) || []).some(t => t && t.type === "player" && (t.id === h.tok || this.normName(t.name) === key)));
+          if (onSome) return;
+          if (SceneManager._switching) { setTimeout(() => this.restoreSelf(l), 400); return; }
+          const tok = this.placeOwn(l.self);
+          if (!tok) return;
+          h.tok = tok.id;
+          this.save();
         },
         noteHello(conn) {
           conn.__hello = true;
@@ -13650,6 +13677,8 @@
         },
         // Placed as CharForge heroes are: on the LIVE scene, beside a hero players can see (CharForge.joinPlace)
         placeOwn(name) {
+          // A player who names themselves after the Waiting Room's scene was replaced by one with no heroes
+          if (WaitingRoom.needed()) WaitingRoom.open(name);
           const toks = CharForge.liveSceneTokens();
           if (!toks) return null;
           const tok = TokenManager.makeTokenObject({ type: "player", name, maxHp: 10, hp: 10 });
@@ -13868,6 +13897,7 @@
         NAME: "Waiting Room",
         HOLD_MS: 6000,
         _choosing: null,
+        _here: new Set(),     // devices seen in the room since this page began hosting (memory only)
         isMarked(sc) { return Boolean(sc && sc.waitingRoom === true); },
         find() { return (SceneManager.scenes || []).find(sc => this.isMarked(sc)) || null; },
         liveIsWaiting() { return this.isMarked(SceneManager.getLiveScene()); },
@@ -13934,10 +13964,21 @@
           conn.__wrTimer = setTimeout(() => this.decide(conn, false, true), this.HOLD_MS);
           return true;
         },
+        // Returning = this device was already in the room since this page began hosting. The stored device
+        // list isn't enough: a new DM session hosting the same code would skip the Waiting Room for everyone.
         knownDevice(device) {
-          CoDm.ensure();
           const dev = CoDm.cleanDevice(device);
-          return Boolean(dev && CoDm.devices && CoDm.devices[dev]);
+          return Boolean(dev && this._here.has(dev));
+        },
+        noteDevice(device) {
+          const dev = CoDm.cleanDevice(device);
+          if (dev) this._here.add(dev);
+        },
+        // A load replaced the scene's tokens (sample, session file, fresh scene): heroes gone from it weren't deleted
+        tokensReplaced() {
+          if (State.viewMode !== "dm" || typeof SceneManager === "undefined" || !SceneManager.activeSceneId) return;
+          const id = SceneManager.activeSceneId;
+          if (CharForge._seenOnLive && CharForge._seenOnLive[id]) delete CharForge._seenOnLive[id];
         },
         // From player-hello (returning = this device was in the room before) or the hold timer
         decide(conn, returning, fromTimer = false) {
@@ -14029,6 +14070,7 @@
           if (!sc || !Array.isArray(list)) return;
           const keys = list.filter(t => t && t.type === "player").map(t => this.partyKey(t));
           if (!keys.length) return;
+          RoomPlayers.noteGone(list.filter(t => t && t.type === "player" && !t.cfHero).map(t => t.id));
           sc.partyGone = [...new Set([...(Array.isArray(sc.partyGone) ? sc.partyGone : []), ...keys])].slice(-200);
           // A Herobinder hero deleted from a scene is also not placed there again when it's live (CharForge.isDeleted)
           const cf = list.filter(t => t && t.cfHero).map(t => `${sc.id}:${t.cfHero}`);
@@ -14060,8 +14102,20 @@
           if (this._choosing) return;
           const p = this.plan(targetId);
           if (!p) { SceneManager.setLiveScene(targetId); return; }
+          this.tellStayed(p);
           if (!p.missing.length || this.isMarked(p.target)) { this.finish(p, null); return; }
           this.beginChoose(p.target.id);
+        },
+        // Someone left out because the DM deleted their token from that scene: say so, so no one sits in the dark
+        tellStayed(p) {
+          const have = new Set([...p.missing, ...p.already.map(([from]) => from)].map(t => t.id));
+          const stayed = p.party.filter(t => !have.has(t.id));
+          if (!stayed.length) return;
+          const names = stayed.map(t => String(t.name || "A hero").slice(0, 40));
+          const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+          const msg = `${who} stayed behind: you deleted ${names.length === 1 ? "their token" : "their tokens"} from "${String(p.target.name).slice(0, 40)}". Use + Player or Place token to bring them in.`;
+          UI.showToast(msg);
+          if (typeof TableChat !== "undefined") TableChat.logEvent(msg, { category: "presence", secret: true, broadcast: false });
         },
         beginChoose(targetId) {
           this._choosing = { targetId, liveId: SceneManager.liveSceneId };
@@ -14403,6 +14457,7 @@
               this.notePlayerId(msg, conn);
               if (msg && msg.type === "player-hello" && this.role === "host") {
                 const returning = conn && conn.__wrHold ? WaitingRoom.knownDevice(msg.device) : false;
+                WaitingRoom.noteDevice(msg.device);
                 CoDm.noteHello(conn, msg.device); RoomPlayers.noteHello(conn);
                 if (conn && conn.__wrHold) {
                   WaitingRoom.decide(conn, returning);
@@ -14441,6 +14496,7 @@
 
         async hostRoom(customCode, { _retried = false } = {}) {
           this.disconnect({ silent: true, closeCharForge: false });
+          if (!_retried) WaitingRoom._here.clear();
           const code = this.sanitizeCode(customCode) || this.generateCode();
           this.roomCode = code;
           this.role = "host";
@@ -23151,17 +23207,42 @@
           ["pointerdown", "pointerup", "click"].forEach(ev => partyBanner.addEventListener(ev, (e) => e.stopPropagation()));
           document.getElementById("btn-party-spot-cancel")?.addEventListener("click", () => WaitingRoom.cancelChoose());
         }
-        const partyPick = (e) => {
-          if (!WaitingRoom._choosing || State.viewMode !== "dm") return;
-          if (e.target && e.target.closest && e.target.closest("#party-spot-banner, #map-dock, .floating-panel, button, input, select, textarea")) return;
+        // A tap or a left click that ends near where it began, with one finger, picks the spot. Everything else
+        // (drag pan, pinch, wheel, right-drag, Space-drag) reaches the map as usual; no long press, right or middle click.
+        const pick = { downs: new Map(), first: null, spoiled: false };
+        const PICK_SLOP_MOUSE = 6, PICK_SLOP_TOUCH = 12, PICK_MAX_MS = 550;
+        const onPanel = (e) => Boolean(e.target && e.target.closest && e.target.closest("#party-spot-banner, #map-dock, .floating-panel, .float-panel, button, input, select, textarea"));
+        viewportEl.addEventListener("pointerdown", (e) => {
+          if (!WaitingRoom._choosing || State.viewMode !== "dm" || onPanel(e)) return;
+          pick.downs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pick.downs.size === 1) {
+            pick.first = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), type: e.pointerType };
+            pick.spoiled = e.button !== 0 || State.pointer.spaceDown || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
+          } else pick.spoiled = true;   // a second finger: a pinch
+        }, { capture: true });
+        viewportEl.addEventListener("pointermove", (e) => {
+          if (!pick.first || e.pointerId !== pick.first.id) return;
+          const slop = pick.first.type === "mouse" ? PICK_SLOP_MOUSE : PICK_SLOP_TOUCH;
+          if (Math.hypot(e.clientX - pick.first.x, e.clientY - pick.first.y) > slop) pick.spoiled = true;
+        }, { capture: true });
+        const pickEnd = (e) => {
+          if (!pick.downs.has(e.pointerId)) return;
+          pick.downs.delete(e.pointerId);
+          const f = pick.first;
+          if (!f || e.pointerId !== f.id) return;
+          pick.first = null;
+          const ok = e.type === "pointerup" && !pick.spoiled && pick.downs.size === 0 && WaitingRoom._choosing && State.viewMode === "dm"
+            && performance.now() - f.t <= PICK_MAX_MS
+            && Math.hypot(e.clientX - f.x, e.clientY - f.y) <= (f.type === "mouse" ? PICK_SLOP_MOUSE : PICK_SLOP_TOUCH);
+          if (!ok) return;
           e.preventDefault();
           e.stopImmediatePropagation();
-          if (e.type !== "pointerdown") return;
           const r = viewportEl.getBoundingClientRect();
-          const w = Coords.screenToWorld(e.clientX - r.left, e.clientY - r.top);
+          const w = Coords.screenToWorld(f.x - r.left, f.y - r.top);
           WaitingRoom.chosen(w.x, w.y);
         };
-        ["pointerdown", "pointermove", "pointerup", "mousedown", "touchstart"].forEach(ev => viewportEl.addEventListener(ev, partyPick, { capture: true, passive: false }));
+        viewportEl.addEventListener("pointerup", pickEnd, { capture: true });
+        viewportEl.addEventListener("pointercancel", pickEnd, { capture: true });
         window.addEventListener("keydown", (e) => {
           if (WaitingRoom._choosing && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); WaitingRoom.cancelChoose(); }
         }, { capture: true });

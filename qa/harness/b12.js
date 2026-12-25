@@ -190,6 +190,8 @@ async function partyRun(b, vp, touch) {
   await ctl('reset');
   const b = await L.chromium.launch();
 
+  // B12_FIXES_ONLY=1 runs only the review-fix cases
+  if (process.env.B12_FIXES_ONLY !== '1') {
   try { await partyRun(b, 1440, false); } catch (e) { chk('B12-party@1440', 'The party run stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
   try { await partyRun(b, 1024, false); } catch (e) { chk('B12-party@1024', 'The party run stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
   try { await partyRun(b, 390, true); } catch (e) { chk('B12-party@390', 'The party run stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
@@ -424,6 +426,152 @@ async function partyRun(b, vp, touch) {
     chk('B12-W-phone', 'A phone that locks and returns: back in the Waiting Room with the same single token', (r2.scenes.filter(s => s.wr).length === 1 && r2.scenes.find(s => s.wr).toks.filter(t => t.name === 'Wren').length === 1 && pa2.toks.filter(t => t.name === 'Wren').length === 1 && !pa2.leak) ? 'Pass' : 'Fail', JSON.stringify({ wr: r2.scenes.find(s => s.wr)?.toks.map(t => t.name), ptoks: pa2.toks.map(t => t.name), leak: pa2.leak }));
     await A.__ctx.close(); await cx.close();
   } catch (e) { chk('B12-section', 'A section stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
+
+  }
+  // ---------- Review fixes ----------
+  // F1: a player who names themselves only after the DM sent a scene with no heroes still goes to the Waiting Room
+  try {
+    const cx = await L.newContext(b, { plainStart: true }); const dm = await openPage(cx, '', 'DM');
+    await prepSecret(dm);
+    await host(dm, 'SLOW-4821-K7QM'); await wait(dm, 1200);
+    const pcx = await L.newContext(b, { plainStart: true, nameWindow: true }); const P = await openPage(pcx, '#room=SLOW-4821-K7QM', 'P');
+    await P.waitForSelector('#rp-name-modal.visible', { timeout: 15000 });
+    const w0 = await dmInfo(dm);
+    await clickSend(dm);   // nobody in the party yet: straight live
+    const w1 = await dmInfo(dm);
+    await P.fill('#rp-name-input', 'Wren'); await P.click('#rp-join'); await wait(P, 2500);
+    const w2 = await dmInfo(dm); const wr = w2.scenes.find(s => s.wr); const pw = await playerInfo(P);
+    const tok = wr && wr.toks.find(t => t.name === 'Wren');
+    chk('B12-F1', 'A slow name after the DM sent a scene with no heroes: the player goes to the Waiting Room, not into the dark', (w0.scenes.some(s => s.wr) && w1.live === SECRET && wr && w2.live === wr.name && tok && !tok.hold && !sceneBy(w2, SECRET).toks.some(t => t.name === 'Wren') && pw.toks.some(t => t.name === 'Wren') && pw.light === false) ? 'Pass' : 'Fail', JSON.stringify({ wrFirst: w0.scenes.some(s => s.wr), sentLive: w1.live, live: w2.live, tok, ogre: sceneBy(w2, SECRET).toks.map(t => t.name) }));
+    await pcx.close(); await cx.close();
+  } catch (e) { chk('B12-section', 'A section stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
+  try {
+    // F1 with a running fight: as before (on the live scene)
+    const cx = await L.newContext(b, { plainStart: true }); const dm = await openPage(cx, '', 'DM');
+    await prepSecret(dm);
+    await dm.evaluate(() => { const T = window.__T; const m = T.State.tokens.find(t => t.type === 'monster'); T.InitiativeTracker.entries.push({ id: 'ie_1', tokenId: m.id, name: m.name, init: 12, roll: 12 }); });
+    await host(dm, 'SLOF-4821-K7QM'); await wait(dm, 1200);
+    const P = await join(b, 'SLOF-4821-K7QM', 'Wren');
+    const f = await dmInfo(dm);
+    chk('B12-F1-fight', 'A named join during a running fight stays on the live scene, no Waiting Room', (!f.scenes.some(s => s.wr) && sceneBy(f, SECRET).toks.some(t => t.name === 'Wren')) ? 'Pass' : 'Fail', JSON.stringify(f.scenes.map(s => [s.name, s.toks.map(t => t.name)])));
+    await P.__ctx.close(); await cx.close();
+  } catch (e) { chk('B12-section', 'A section stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
+
+  // F2: a new DM session hosting the same code: the named player goes to the Waiting Room with their token again
+  try {
+    const cx = await L.newContext(b, { plainStart: true }); let dm = await openPage(cx, '', 'DM1');
+    const CODE = 'AGAIN-4821-K7QM';
+    await host(dm, CODE); await wait(dm, 1200);
+    const P = await join(b, CODE, 'Wren');
+    const s1 = await dmInfo(dm);
+    await dm.close();
+    const reconnected = (p) => p.waitForFunction((c) => /connected|Online Room/i.test(document.getElementById('player-sync-text')?.textContent || '') && window.__T.State.tokens.some(t => t.name === 'Wren') && (window.__rxMark === undefined || window.__rx.length > window.__rxMark), CODE, { timeout: 50000 }).catch(() => {});
+    const again = async (label) => {
+      await P.evaluate(() => { window.__rx = []; window.__rxMark = 0; });
+      const d = await openPage(cx, '', label);
+      await prepSecret(d);
+      await host(d, CODE); await wait(d, 1200);
+      await P.waitForFunction(() => (window.__rx || []).some(m => JSON.stringify(m).includes('dm-state')), null, { timeout: 50000 }).catch(() => {});
+      await wait(P, 3500);
+      return d;
+    };
+    dm = await again('DM2');
+    const s2 = await dmInfo(dm); const wr = s2.scenes.find(s => s.wr); const p2 = await playerInfo(P);
+    const asked = await P.evaluate(() => document.getElementById('rp-name-modal')?.classList.contains('visible'));
+    chk('B12-F2', 'A new DM session with the same code: the player goes to the Waiting Room, gets their token again, is not asked for a name', (s1.scenes.some(s => s.wr) && wr && s2.live === wr.name && wr.toks.filter(t => t.name === 'Wren').length === 1 && !sceneBy(s2, SECRET).toks.some(t => t.name === 'Wren') && !p2.leak && p2.toks.some(t => t.name === 'Wren') && !asked) ? 'Pass' : 'Fail', JSON.stringify({ live: s2.live, wr: wr && wr.toks.map(t => t.name), leak: p2.leak, ptoks: p2.toks.map(t => t.name), asked }));
+    // The DM deletes that token: a further new session doesn't bring it back by itself
+    await dm.evaluate(() => { const T = window.__T, S = T.SceneManager; const w = S.scenes.find(s => s.waitingRoom); S.switchToScene(w.id); });
+    await wait(dm, 900);
+    await dm.evaluate(() => { const T = window.__T; const t = T.State.tokens.find(t => t.name === 'Wren'); T.TokenManager.deleteToken(t.id); });
+    await wait(dm, 500);
+    await dm.close();
+    dm = await again('DM3');
+    const s3 = await dmInfo(dm);
+    const anyWren = s3.scenes.some(s => s.toks.some(t => t.name === 'Wren'));
+    chk('B12-F2-deleted', 'A token the DM deleted is not brought back by a later session', (!anyWren) ? 'Pass' : 'Fail', JSON.stringify(s3.scenes.map(s => [s.name, s.toks.map(t => t.name)])));
+    await P.__ctx.close(); await cx.close();
+  } catch (e) { chk('B12-section', 'A section stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
+
+  // F3: choosing the spot: pans, pinches, wheel, right/middle clicks, long presses and Space-drags don't pick
+  for (const [vp, touch] of [[1440, false], [390, true]]) {
+    try {
+      const cx = await L.newContext(b, touch ? { plainStart: true, ...PHONE } : { plainStart: true, viewport: { width: 1440, height: 900 } });
+      const dm = await openPage(cx, '', 'DM');
+      await prepSecret(dm);
+      const code = `GEST-${vp}-K7QM`;
+      await host(dm, code); await wait(dm, 1200);
+      const A = await join(b, code, 'Wren', touch ? PHONE : {});
+      const wrName = (await dmInfo(dm)).scenes.find(s => s.wr).name;
+      await clickSend(dm);
+      await centreOn(dm, 700, 300); await wait(dm, 300);
+      const c = await screenOf(dm, 700, 300);
+      const cam0 = await dm.evaluate(() => ({ ...window.__T.State.camera }));
+      const tries = [];
+      const still = async (what) => { const i = await dmInfo(dm); tries.push([what, i.banner && i.live === wrName]); };
+      if (touch) {
+        const cdp = await dm.context().newCDPSession(dm);
+        const tp = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })) });
+        // one-finger drag (pan)
+        await tp('touchStart', [c]); for (let i = 1; i <= 8; i++) { await tp('touchMove', [{ x: c.x + i * 12, y: c.y + i * 6 }]); await wait(dm, 30); } await tp('touchEnd', []); await wait(dm, 600);
+        const cam1 = await dm.evaluate(() => ({ ...window.__T.State.camera }));
+        await still('drag'); tries.push(['panned', Math.abs(cam1.x - cam0.x) > 20]);
+        // pinch
+        await tp('touchStart', [{ x: c.x - 30, y: c.y }, { x: c.x + 30, y: c.y }]);
+        for (let i = 1; i <= 6; i++) { await tp('touchMove', [{ x: c.x - 30 - i * 10, y: c.y }, { x: c.x + 30 + i * 10, y: c.y }]); await wait(dm, 30); }
+        await tp('touchEnd', []); await wait(dm, 600); await still('pinch');
+        // long press
+        await tp('touchStart', [c]); await wait(dm, 900); await tp('touchEnd', []); await wait(dm, 600); await still('long press');
+        // a tap picks
+        await dm.touchscreen.tap(c.x, c.y); await wait(dm, 1500);
+      } else {
+        await dm.mouse.click(c.x, c.y, { button: 'right' }); await wait(dm, 400); await still('right click');
+        await dm.mouse.click(c.x, c.y, { button: 'middle' }); await wait(dm, 400); await still('middle click');
+        await dm.mouse.move(c.x, c.y); await dm.mouse.wheel(0, -300); await wait(dm, 500); await still('wheel');
+        await dm.mouse.move(c.x, c.y); await dm.mouse.down({ button: 'right' }); for (let i = 1; i <= 6; i++) await dm.mouse.move(c.x + i * 15, c.y); await dm.mouse.up({ button: 'right' }); await wait(dm, 500); await still('right drag');
+        await dm.keyboard.down('Space'); await dm.mouse.move(c.x, c.y); await dm.mouse.down(); for (let i = 1; i <= 6; i++) await dm.mouse.move(c.x + i * 15, c.y + i * 5); await dm.mouse.up(); await dm.keyboard.up('Space'); await wait(dm, 500); await still('space drag');
+        await dm.mouse.move(c.x, c.y); await dm.mouse.down(); await wait(dm, 900); await dm.mouse.up(); await wait(dm, 500); await still('long press');
+        await dm.mouse.move(c.x, c.y); await dm.mouse.down(); for (let i = 1; i <= 6; i++) await dm.mouse.move(c.x + i * 20, c.y + i * 10); await dm.mouse.up(); await wait(dm, 500); await still('left drag');
+        const c2 = await screenOf(dm, 700, 300);
+        await dm.mouse.click(c2.x, c2.y); await wait(dm, 1500);
+      }
+      const fin = await dmInfo(dm);
+      chk(`B12-F3@${vp}`, 'Only a short tap or left click picks the spot; pans, pinches, wheel, other buttons and long presses keep choosing', (tries.every(([, ok]) => ok) && !fin.banner && fin.live === SECRET && sceneBy(fin, SECRET).toks.some(t => t.name === 'Wren')) ? 'Pass' : 'Fail', JSON.stringify({ tries, live: fin.live }));
+      await A.__ctx.close(); await cx.close();
+    } catch (e) { chk('B12-section', 'A section stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
+  }
+
+  // F4: who stayed behind is named; a load over the live scene isn't a deletion (Herobinder heroes come back)
+  try {
+    const cx = await L.newContext(b, { plainStart: true }); const dm = await openPage(cx, '', 'DM');
+    await prepSecret(dm);
+    await host(dm, 'STAY-4821-K7QM'); await wait(dm, 1200);
+    const A = await join(b, 'STAY-4821-K7QM', 'Wren'); const B = await join(b, 'STAY-4821-K7QM', 'Lux');
+    const wrName = (await dmInfo(dm)).scenes.find(s => s.wr).name;
+    await clickSend(dm); await pickSpot(dm, 700, 300);
+    await switchTo(dm, wrName); await clickSend(dm);
+    await switchTo(dm, SECRET);
+    await dm.evaluate(() => { const T = window.__T; const t = T.State.tokens.find(t => t.name === 'Lux'); T.TokenManager.deleteToken(t.id); });
+    await clickSend(dm); await wait(dm, 600);
+    const g = await dmInfo(dm);
+    const said = await dm.evaluate(() => (window.__T.TableChat.entries || []).some(m => m.secret && /Lux stayed behind: you deleted their token/.test(m.text || '')));
+    const told = await B.evaluate(() => JSON.stringify(window.__rx || []).includes('stayed behind'));
+    chk('B12-F4', 'The DM is told who stayed behind and why (DM only)', (said && !told && g.live === SECRET) ? 'Pass' : 'Fail', JSON.stringify({ said, toldPlayer: told, live: g.live }));
+    await A.__ctx.close(); await B.__ctx.close(); await cx.close();
+  } catch (e) { chk('B12-section', 'A section stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
+  try {
+    await ctl('reset');
+    const cx = await L.newContext(b, { plainStart: true }); const dm = await openPage(cx, '', 'DM');
+    await dm.evaluate(async () => { await window.__T.CharForge.createTable('Load table'); });
+    await ctl('join', { hero: 'h_brin' }); await wait(dm, 4500);   // no room: the hero is on the live scene
+    const live0 = await dm.evaluate(() => window.__T.SceneManager.liveSceneId);
+    await dm.click('#btn-campaign-menu'); await wait(dm, 200); await dm.click('#btn-sample-map'); await wait(dm, 900);
+    if (await dm.evaluate(() => document.getElementById('prompt-modal')?.classList.contains('visible'))) { await dm.click('#btn-prompt-confirm'); await wait(dm, 1200); }
+    await wait(dm, 7000);   // two reads
+    const r = await dm.evaluate((id) => { const T = window.__T; return { deleted: (T.CharForge.deleted || []).filter(k => k.startsWith(id + ':')), back: T.State.tokens.filter(t => t.cfHero === 'h_brin').length, sample: T.State.map.isSample }; }, live0);
+    chk('B12-F4-load', 'Loading the sample over the live scene is not deleting a Herobinder hero: they come back', (r.sample && r.deleted.length === 0 && r.back === 1) ? 'Pass' : 'Fail', JSON.stringify(r));
+    await cx.close(); await ctl('reset');
+  } catch (e) { chk('B12-section', 'A section stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
+
 
   await b.close();
   L.save('b12');
