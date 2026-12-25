@@ -86,7 +86,8 @@ const initCalls = async () => (await calls('cf_table_initiative')).map(c => c.ar
   await waitLinked(P2.p, 15000); await wait(P2.p, 1200);
   const l2 = await label(P2.p);
   L.check('B8-T2', 'Ticket', 'A late ticket (hash in the read 6 s after the player connects) still links', l2.startsWith('Brin Ashfoot'), 'Brin Ashfoot', l2);
-  await PX.p.waitForSelector('#rp-name-modal.visible', { timeout: 40000 }).catch(() => {});
+  // Each page shows its name window on its own schedule (after the DM's ticket wait): wait for all three
+  await Promise.all([PX, PW, PC].map(x => x.p.waitForSelector('#rp-name-modal.visible', { timeout: 40000 }).catch(() => {})));
   await wait(PX.p, 1500);
   const wx = await win(PX.p), ww = await win(PW.p), wc = await win(PC.p);
   const lx = await label(PX.p), lc = await label(PC.p), lw = await label(PW.p);
@@ -260,11 +261,17 @@ const initCalls = async () => (await calls('cf_table_initiative')).map(c => c.ar
   await dm.reload(); await dm.waitForFunction(() => window.__T && window.__T.State); await wait(dm, 900);
   const rt = await dm.evaluate(() => { const m = document.getElementById('prompt-modal'); return m && m.classList.contains('visible') ? document.getElementById('prompt-modal-title').textContent : ''; });
   if (/Restore/.test(rt)) { await dm.click('#btn-prompt-confirm'); await wait(dm, 1500); }
-  await dm.evaluate((c) => window.__T.OnlineRoom.hostRoom(c), CODE); await wait(dm, 6000);
+  await dm.evaluate((c) => window.__T.OnlineRoom.hostRoom(c), CODE);
+  // A player notices the old page is gone when its link has been silent for 12 s (sooner if the link closes), then
+  // rejoins within a retry gap: wait until Mira's player is really connected to the reloaded page (limit 45 s).
+  // A fixed wait read the label of the old, dead link, which still said "connected" until the 12 s were up.
+  const rejoined = await dm.waitForFunction(() => { const T = window.__T; return T.OnlineRoom.connections.some(c => c.open !== false && T.RoomPlayers.nameFor(c).startsWith('Mira Vell')); }, null, { timeout: 45000 }).then(() => true).catch(() => false);
+  await P1.p.waitForFunction(() => window.__T.OnlineRoom.status === 'connected', null, { timeout: 10000 }).catch(() => {});
+  await wait(dm, 1200);
   const afterReload = await dmInit(dm);
   const askAfter = (await initCalls()).flat().filter(x => x.state === 'ask').length;
   const p1Back = await label(P1.p);
-  L.check('B8-R1', 'Reload', 'A DM reload (autosave restore) keeps the fight with the same numbers and asks no one to roll again; linked players come back by name', afterReload.length === di1.length && afterReload.every(e => e.init !== null) && askAfter === askBefore && p1Back.startsWith('Mira Vell'), 'kept', `init=${JSON.stringify(afterReload.map(e => [e.name, e.init]))} asks ${askBefore}->${askAfter} P1=${p1Back}`);
+  L.check('B8-R1', 'Reload', 'A DM reload (autosave restore) keeps the fight with the same numbers and asks no one to roll again; linked players come back by name', afterReload.length === di1.length && afterReload.every(e => e.init !== null) && askAfter === askBefore && rejoined && p1Back.startsWith('Mira Vell'), 'kept', `init=${JSON.stringify(afterReload.map(e => [e.name, e.init]))} asks ${askBefore}->${askAfter} rejoined=${rejoined} P1=${p1Back}`);
 
   // Clear sends "off" for CharForge heroes
   await dm.evaluate(() => window.__T.InitiativeTracker.clear()); await wait(dm, 3500);

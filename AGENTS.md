@@ -1,4 +1,4 @@
-# Dungeonbinder (repository BMaps): brief for agents that manage tasks and features
+# Dungeonbinder: brief for agents that manage tasks and features
 
 Written 2026-12-24 at commit `c65d28b` (main); CharForge link and room reconnect added on `preview`. Read this before planning or changing anything, and keep it up to date when a change makes part of it wrong.
 
@@ -19,10 +19,11 @@ The app's main job is to show players exactly what their characters can see and 
 
 | Item | Value |
 |---|---|
-| Repo | `TheKeithLim/BMaps` (GitHub), to be renamed `dungeonbinder` on release day; GitHub then forwards the old git address |
+| Repo | `TheKeithLim/dungeonbinder` (GitHub), called `TheKeithLim/BMaps` until 2026-12. Never create a repository with the old name. Set an old clone's remote with `git remote set-url origin https://github.com/TheKeithLim/dungeonbinder.git` |
 | App | `index.html`: all HTML, CSS and JS, about 26,800 lines and 2.8 MB |
+| Herobinder | https://thekeithlim.github.io/herobinder/ (the character app, its own repository and agent) |
 | Other files | `AGENTS.md` (this file); `qa/QA_PROMPT.md` and `qa/harness/` (browser test suite); `tests/storage-scope.test.js` (dependency-free node test); `README.md`; `.github/workflows/pages.yml`; `builds/` (old snapshots from 2026-12-08, now stale) |
-| Live | https://thekeithlim.github.io/dungeonbinder/ (built from `main`; /BMaps/ until the rename, then a forwarding page) |
+| Live | https://thekeithlim.github.io/dungeonbinder/ (built from `main`). The old /BMaps/ addresses return 404, with no forwarding pages; the owner accepted that |
 | Preview | https://thekeithlim.github.io/dungeonbinder/preview/ (built from `preview`) |
 | PR builds | https://thekeithlim.github.io/dungeonbinder/pr-N/ for open same-repo PRs |
 
@@ -211,7 +212,8 @@ cd qa/harness && ./run-all.sh
   - `b8scene` B8-S1: "off" when another scene goes live, resent with the same roll id when it's live again.
   - `b8join` B8-J1–J7, N9–N11: a self-named player and a CharForge hero join (live, during prep, no hero in view, lighting off) without changing the explored area or the monsters players see (DM, Room, TV); bracketed names; "(now Player n)".
   - `b8hold` B8-H1–H8: a held token stays held through a DM reload and autosave restore, a session file, and a prep join with a reload before going live; DM drag, arrow keys and a Co-DM's move release it, an ordinary player's move doesn't; vision turned off by hand stays off; copies aren't blind; the flag never reaches the Room or TV.
-  - `b9` B9-U1–U4, T1, W1, M1, F1–F3: a browser used with 117c56c (autosave, monster sets, folder store, Herobinder table, room code, a Co-DM, a player link) keeps everything on the new build; an old player page with a new DM and a new player page with an old DM (name, token, Co-DM, damage); old and new files open in both; no old name in visible text; the names fit at 320/390/768/1440. `run-all.sh` builds `old-app*.html` from `OLD_REV` (default 117c56c) for it.
+  - `b8` waits: B8-T3 waits for each ticket page's name window; B8-R1 waits (up to 45 s) until Mira's player has really rejoined the reloaded DM page. In the fake PeerJS a player learns the old page is gone only from the 12 s silence, so a fixed wait read the dead link's "connected" label.
+  - `b9` B9-U1–U4, T1, W1, M1, F1–F3: a browser used with 117c56c (autosave, monster sets, folder store, Herobinder table, room code, a Co-DM, a player link) keeps everything on the new build; an old player page with a new DM and a new player page with an old DM (name, token, Co-DM, damage); old and new files open in both; no old name in visible text; the names fit at 320/390/768/1100/1200/1440. `run-all.sh` builds `old-app*.html` from `OLD_REV` (default 117c56c) for it.
   - `cfoff` CF-O1–O3: the shipped build (switch as in `index.html`) has the link on, and with no table the DM, Player TV and Room player make no CharForge calls.
 - **Harness traps:**
   - `page.evaluate()` counts as a user gesture.
@@ -231,7 +233,7 @@ cd qa/harness && ./run-all.sh
 
 ## 7. History of shipped work (newest first)
 
-- **B9** (on preview): renamed to Dungeonbinder; CharForge shown as Herobinder; new download names; new web addresses. Stored data, saved files, room messages and the CharForge contract keep their old names (see 1, Names). Test `b9` checks an old browser's data after the update, files both ways, old and new pages in one room, widths and leftover names.
+- **B9** (live): renamed to Dungeonbinder; CharForge shown as Herobinder; new download names; new web addresses. Stored data, saved files, room messages and the CharForge contract keep their old names (see 1, Names). Test `b9` checks an old browser's data after the update, files both ways, old and new pages in one room, widths and leftover names.
 - **B8** (live): room players play their own heroes (CharForge ticket, the DM's panel or a typed name) and go by their hero's name; initiative rolls by selection, with players' Roll buttons, CharForge sync, Auto-roll and unseen monsters kept from players; Co-DM group selection, group moves, initiative start and Next; the DM's touch box is now double tap and drag.
 - **Co-DM** (live): the DM can let Online Room players help run a fight; every action is checked on the DM's page.
 - `.claude/settings.json` lets agent sessions message the coordinating session without a prompt each time.
