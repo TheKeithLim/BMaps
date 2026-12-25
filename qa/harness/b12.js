@@ -573,6 +573,106 @@ async function partyRun(b, vp, touch) {
   } catch (e) { chk('B12-section', 'A section stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
 
 
+  // F5: while choosing, the map is a neutral pan tool whatever the tool and layer; nothing is left over afterwards
+  for (const [vp, touch] of [[1440, false], [390, true]]) {
+    try {
+      const cx = await L.newContext(b, touch ? { plainStart: true, ...PHONE } : { plainStart: true, viewport: { width: 1440, height: 900 } });
+      const dm = await openPage(cx, '', 'DM');
+      await prepSecret(dm);
+      const code = `TOOL-${vp}-K7QM`;
+      await host(dm, code); await wait(dm, 1200);
+      const A = await join(b, code, 'Wren', touch ? PHONE : {});
+      const wrName = (await dmInfo(dm)).scenes.find(s => s.wr).name;
+      const cdp = touch ? await dm.context().newCDPSession(dm) : null;
+      const tp = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })) });
+      const snap = () => dm.evaluate(() => {
+        const T = window.__T, S = T.State;
+        return { tool: S.activeTool, layer: S.activeLayer, sel: S.selectedTokenId || null, multi: (S.multiSelect.ids || []).length, marquee: !!(S.multiSelect.marquee && S.multiSelect.marquee.active),
+          panning: !!S.pointer.isPanning, touchPts: S.touch.pointers.size, pinching: !!S.touch.pinching, stroke: !!(S.drawTool && S.drawTool.activeStroke),
+          fx: S.groundEffects.length, notes: S.annotations.length, draws: S.drawings.length, props: S.mapProps.length, obs: S.obstacles.length, lights: S.lights.length,
+          ogre: (S.tokens.find(t => t.name === 'Secret Ogre') || {}).x, modal: [...document.querySelectorAll('.modal-backdrop.visible')].map(m => m.id).join(','), cam: [Math.round(S.camera.x), Math.round(S.camera.y)] };
+      });
+      const pings = () => A.evaluate(() => (window.__rx || []).filter(m => JSON.stringify(m).includes('map-ping')).length);
+      const bad = [];
+      const cases = [];
+      for (const tool of ['select', 'pan', 'ping', 'tap-path', 'ruler', 'aoe', 'draw', 'terrain', 'annotate', 'align-grid']) cases.push({ layer: 'tokens', tool, on: 'empty' });
+      cases.push({ layer: 'tokens', tool: 'select', on: 'token' });
+      for (const layer of ['walls', 'fog', 'map', 'effects']) cases.push({ layer, tool: 'select', on: 'empty' });
+      for (const c of cases) { try {
+        // back to: the Waiting Room live with Wren in it, the DM on the Ogre Lair without her
+        await dm.evaluate(([layer, tool]) => {
+          document.querySelector(`[data-layer="${layer}"]`)?.click();
+          document.querySelector(`[data-tool="${tool}"]`)?.click();
+          const T = window.__T; T.State.selectedTokenId = null; T.SelectionManager.clear && T.SelectionManager.clear();
+          T.UI.renderInspector && T.UI.renderInspector();
+        }, [c.layer, c.tool]);
+        await wait(dm, 250);
+        await centreOn(dm, 315, 315); await wait(dm, 250);
+        const at = c.on === 'token' ? await screenOf(dm, 315, 315) : await screenOf(dm, 455, 315);
+        const s0 = await snap(); const p0 = await pings();
+        await clickSend(dm);
+        if (!(await dmInfo(dm)).banner) { throw new Error('no banner'); }
+        if (touch) { await tp('touchStart', [at]); await wait(dm, 60); await tp('touchEnd', []); }
+        else await dm.mouse.click(at.x, at.y);
+        await wait(dm, 1200);
+        const s1 = await snap();
+        // move with no button held (mouse) / one-finger pan right after the pick (touch)
+        if (touch) {
+          await tp('touchStart', [{ x: at.x, y: at.y - 70 }]); for (let i = 1; i <= 8; i++) { await tp('touchMove', [{ x: at.x + i * 12, y: at.y - 70 }]); await wait(dm, 25); } await tp('touchEnd', []);
+        } else {
+          for (let i = 1; i <= 8; i++) { await dm.mouse.move(at.x + i * 20, at.y + i * 12); await wait(dm, 25); }
+        }
+        await wait(dm, 500);
+        const s2 = await snap(); const p2 = await pings();
+        const info = await dmInfo(dm);
+        // after the pick a finger drag uses the DM's tool as usual (a pen draws): on touch only the pick itself must change nothing
+        const same = (k) => s0[k] === s1[k] && (touch || s0[k] === s2[k]);
+        const keys = ['tool', 'layer', 'sel', 'multi', 'fx', 'notes', 'draws', 'props', 'obs', 'lights', 'ogre'];
+        const diff = keys.filter(k => !same(k));
+        const left = ['marquee', 'panning', 'stroke', 'pinching'].filter(k => s1[k] || s2[k]);
+        if (s1.touchPts || s2.touchPts) left.push('touchPts');
+        if (s1.modal || s2.modal) left.push('modal:' + (s1.modal || s2.modal));
+        if (p2 !== p0) left.push('ping');
+        if (!touch && (s2.cam[0] !== s1.cam[0] || s2.cam[1] !== s1.cam[1])) left.push('cam moved with no button');
+        if (touch && s2.cam[0] === s1.cam[0] && c.layer === 'tokens' && c.tool === 'select') left.push('one-finger pan did not pan');
+        const placed = info.live === SECRET && sceneBy(info, SECRET).toks.some(t => t.name === 'Wren');
+        if (diff.length || left.length || !placed || info.banner) bad.push([`${c.layer}/${c.tool}/${c.on}`, diff, left, placed]);
+        } catch (e) { bad.push([`${c.layer}/${c.tool}/${c.on}`, 'stopped: ' + String(e.message || e).split('\n')[0].slice(0, 80)]); }
+        // reset for the next case (a choice still open is cancelled first)
+        if ((await dmInfo(dm)).banner) { await dm.keyboard.press('Escape'); await wait(dm, 300); }
+        await dm.evaluate(() => { const T = window.__T; T.WaitingRoom.cancelChoose && T.WaitingRoom.cancelChoose(); document.querySelectorAll('.modal-backdrop.visible').forEach(m => m.classList.remove('visible')); });
+        if ((await dmInfo(dm)).live !== wrName) { await switchTo(dm, wrName); await clickSend(dm); }
+        await switchTo(dm, SECRET);
+        await dm.evaluate(() => { const T = window.__T; T.State.tokens = T.State.tokens.filter(t => t.name !== 'Wren'); T.SceneManager.captureCurrentIntoActive(); });
+      }
+      chk(`B12-F5@${vp}`, 'While choosing the spot no tool acts: nothing drawn, placed, selected, moved, pinged or opened, and no press, pan, box, stroke or touch left over', !bad.length ? 'Pass' : 'Fail', JSON.stringify(bad).slice(0, 900));
+      // Esc in the middle of a drag: nothing left over, nothing picked
+      await dm.evaluate(() => document.querySelector('[data-tool="select"]')?.click());
+      await clickSend(dm);
+      const m = await screenOf(dm, 455, 315);
+      if (touch) { await tp('touchStart', [m]); for (let i = 1; i <= 4; i++) { await tp('touchMove', [{ x: m.x + i * 15, y: m.y }]); await wait(dm, 25); } }
+      else { await dm.mouse.move(m.x, m.y); await dm.mouse.down(); for (let i = 1; i <= 4; i++) await dm.mouse.move(m.x + i * 15, m.y); }
+      await dm.keyboard.press('Escape'); await wait(dm, 300);
+      if (touch) { await tp('touchMove', [{ x: m.x + 90, y: m.y }]); await tp('touchEnd', []); } else { await dm.mouse.move(m.x + 90, m.y); await dm.mouse.up(); }
+      await wait(dm, 400);
+      for (let i = 1; i <= 5; i++) { await dm.mouse.move(m.x + i * 20, m.y + 40); await wait(dm, 25); }
+      const e1 = await snap(); const ei = await dmInfo(dm);
+      chk(`B12-F5-esc@${vp}`, 'Esc in the middle of a drag while choosing: nothing sent, no box, pan or touch left over', (!ei.banner && ei.live === wrName && !e1.marquee && !e1.panning && !e1.touchPts && !e1.sel) ? 'Pass' : 'Fail', JSON.stringify({ banner: ei.banner, live: ei.live, e1 }));
+      if (touch) {
+        // the map uncovered by the test, so the tap reaches it on any build: no touch pointer or pan left, and the next one-finger pan pans
+        await dm.evaluate(() => { document.getElementById('rightbar').style.setProperty('--sheet-h', '60px'); document.querySelector('[data-layer="tokens"]')?.click(); document.querySelector('[data-tool="select"]')?.click(); });
+        await wait(dm, 300); await clickSend(dm);
+        const q = await screenOf(dm, 455, 315);
+        await tp('touchStart', [q]); await wait(dm, 60); await tp('touchEnd', []); await wait(dm, 900);
+        const t1 = await snap(); const ti = await dmInfo(dm);
+        await tp('touchStart', [{ x: q.x, y: q.y - 70 }]); for (let i = 1; i <= 8; i++) { await tp('touchMove', [{ x: q.x + i * 12, y: q.y - 70 }]); await wait(dm, 25); } await tp('touchEnd', []);
+        await wait(dm, 400); const t2 = await snap();
+        chk('B12-F5-touch@390', 'A tap picks the spot and leaves no touch pointer or pan; the next one-finger touch pans the map (not a pinch)', (!ti.banner && ti.live === SECRET && !t1.touchPts && !t1.panning && !t1.pinching && !t2.touchPts && !t2.pinching && t2.cam[0] !== t1.cam[0]) ? 'Pass' : 'Fail', JSON.stringify({ banner: ti.banner, live: ti.live, t1, t2 }));
+      }
+      await A.__ctx.close(); await cx.close();
+    } catch (e) { chk('B12-section', 'A section stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
+  }
+
   await b.close();
   L.save('b12');
 })().catch(e => { console.error(e); L.save('b12'); process.exit(1); });

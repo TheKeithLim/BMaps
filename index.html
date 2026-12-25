@@ -14117,8 +14117,17 @@
           UI.showToast(msg);
           if (typeof TableChat !== "undefined") TableChat.logEvent(msg, { category: "presence", secret: true, broadcast: false });
         },
+        // No press, pan, box, stroke or touch pointer of the map's own is left over around choosing
+        settleMapInput() {
+          State.pointer.isPanning = false;
+          if (State.touch) { State.touch.pointers.clear(); State.touch.pinching = false; State.touch.tapCandidate = null; State.touch.dragPointerId = null; State.touch.panPointerId = null; }
+          if (State.multiSelect && State.multiSelect.marquee) State.multiSelect.marquee.active = false;
+          if (State.drawTool) State.drawTool.activeStroke = null;
+          Renderer.requestRender();
+        },
         beginChoose(targetId) {
-          this._choosing = { targetId, liveId: SceneManager.liveSceneId };
+          this.settleMapInput();
+          this._choosing = { targetId, liveId: SceneManager.liveSceneId, sheet: this._sheet ? this._sheet.fold() : null };
           const ban = document.getElementById("party-spot-banner");
           const sc = SceneManager.scenes.find(x => x.id === targetId);
           if (ban) {
@@ -14129,7 +14138,10 @@
         },
         cancelChoose(why = "") {
           if (!this._choosing) return;
+          const sheetWas = this._choosing.sheet;
           this._choosing = null;
+          this.settleMapInput();
+          if (sheetWas && this._sheet) this._sheet.restore(sheetWas);
           document.getElementById("party-spot-banner")?.classList.remove("visible");
           document.querySelector(".viewport")?.classList.remove("party-spot-mode");
           if (why) UI.showToast(why);
@@ -23207,42 +23219,83 @@
           ["pointerdown", "pointerup", "click"].forEach(ev => partyBanner.addEventListener(ev, (e) => e.stopPropagation()));
           document.getElementById("btn-party-spot-cancel")?.addEventListener("click", () => WaitingRoom.cancelChoose());
         }
-        // A tap or a left click that ends near where it began, with one finger, picks the spot. Everything else
-        // (drag pan, pinch, wheel, right-drag, Space-drag) reaches the map as usual; no long press, right or middle click.
-        const pick = { downs: new Map(), first: null, spoiled: false };
+        // While the DM chooses the party's spot the map behaves as a neutral pan tool, whatever tool and layer are
+        // set: the map's own handlers get no press, move or release. One finger, left, right or Space drag pans; two
+        // fingers pinch; the wheel zooms (its own handler). Only a short left click or one-finger tap that ends
+        // where it began picks. A press that began while choosing is swallowed through its release (also after Esc).
+        const pick = { pts: new Map(), first: null, spoiled: false, pan: null, pinch: null };
         const PICK_SLOP_MOUSE = 6, PICK_SLOP_TOUCH = 12, PICK_MAX_MS = 550;
         const onPanel = (e) => Boolean(e.target && e.target.closest && e.target.closest("#party-spot-banner, #map-dock, .floating-panel, .float-panel, button, input, select, textarea"));
+        const pickReset = () => { pick.pts.clear(); pick.first = null; pick.spoiled = false; pick.pan = null; pick.pinch = null; };
+        WaitingRoom._pickReset = pickReset;
+        const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+        const pinchFrom = () => {
+          const [a, b] = [...pick.pts.values()];
+          const r = viewportEl.getBoundingClientRect();
+          return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top };
+        };
         viewportEl.addEventListener("pointerdown", (e) => {
           if (!WaitingRoom._choosing || State.viewMode !== "dm" || onPanel(e)) return;
-          pick.downs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          if (pick.downs.size === 1) {
+          swallow(e);
+          try { viewportEl.setPointerCapture(e.pointerId); } catch (_) {}
+          pick.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pick.pts.size === 1) {
             pick.first = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), type: e.pointerType };
             pick.spoiled = e.button !== 0 || State.pointer.spaceDown || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
-          } else pick.spoiled = true;   // a second finger: a pinch
+            pick.pan = { x: e.clientX, y: e.clientY, camX: State.camera.x, camY: State.camera.y };
+            pick.pinch = null;
+          } else {
+            pick.spoiled = true;   // a second finger: a pinch, never a pick
+            pick.pan = null;
+            if (pick.pts.size === 2) { const p0 = pinchFrom(); pick.pinch = { d: p0.d, mx: p0.mx, my: p0.my }; }
+          }
         }, { capture: true });
         viewportEl.addEventListener("pointermove", (e) => {
-          if (!pick.first || e.pointerId !== pick.first.id) return;
-          const slop = pick.first.type === "mouse" ? PICK_SLOP_MOUSE : PICK_SLOP_TOUCH;
-          if (Math.hypot(e.clientX - pick.first.x, e.clientY - pick.first.y) > slop) pick.spoiled = true;
+          if (!pick.pts.has(e.pointerId)) {
+            // Hovering while choosing: nothing on the map reacts
+            if (WaitingRoom._choosing && State.viewMode === "dm" && !onPanel(e)) e.stopImmediatePropagation();
+            return;
+          }
+          swallow(e);
+          pick.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const f = pick.first;
+          if (f && e.pointerId === f.id && Math.hypot(e.clientX - f.x, e.clientY - f.y) > (f.type === "mouse" ? PICK_SLOP_MOUSE : PICK_SLOP_TOUCH)) pick.spoiled = true;
+          if (!WaitingRoom._choosing) return;
+          if (pick.pinch && pick.pts.size >= 2) {
+            const now = pinchFrom();
+            State.camera.x += now.mx - pick.pinch.mx;
+            State.camera.y += now.my - pick.pinch.my;
+            Viewport.zoomByFactor(now.d / pick.pinch.d, now.mx, now.my);
+            pick.pinch = now;
+            Renderer.requestRender();
+          } else if (pick.pan && pick.pts.size === 1 && f && e.pointerId === f.id && pick.spoiled) {
+            State.camera.x = pick.pan.camX + (e.clientX - pick.pan.x);
+            State.camera.y = pick.pan.camY + (e.clientY - pick.pan.y);
+            Renderer.requestRender();
+          }
         }, { capture: true });
         const pickEnd = (e) => {
-          if (!pick.downs.has(e.pointerId)) return;
-          pick.downs.delete(e.pointerId);
+          if (!pick.pts.has(e.pointerId)) return;
+          swallow(e);
+          try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) {}
+          pick.pts.delete(e.pointerId);
           const f = pick.first;
+          if (pick.pts.size < 2) pick.pinch = null;
+          if (pick.pts.size === 0) { pick.first = null; pick.pan = null; }
           if (!f || e.pointerId !== f.id) return;
-          pick.first = null;
-          const ok = e.type === "pointerup" && !pick.spoiled && pick.downs.size === 0 && WaitingRoom._choosing && State.viewMode === "dm"
+          const ok = e.type === "pointerup" && !pick.spoiled && pick.pts.size === 0 && WaitingRoom._choosing && State.viewMode === "dm"
             && performance.now() - f.t <= PICK_MAX_MS
             && Math.hypot(e.clientX - f.x, e.clientY - f.y) <= (f.type === "mouse" ? PICK_SLOP_MOUSE : PICK_SLOP_TOUCH);
           if (!ok) return;
-          e.preventDefault();
-          e.stopImmediatePropagation();
           const r = viewportEl.getBoundingClientRect();
           const w = Coords.screenToWorld(f.x - r.left, f.y - r.top);
           WaitingRoom.chosen(w.x, w.y);
         };
         viewportEl.addEventListener("pointerup", pickEnd, { capture: true });
         viewportEl.addEventListener("pointercancel", pickEnd, { capture: true });
+        ["mousedown", "mouseup", "click", "dblclick"].forEach(ev => viewportEl.addEventListener(ev, (e) => {
+          if ((WaitingRoom._choosing || pick.pts.size) && State.viewMode === "dm" && !onPanel(e)) e.stopImmediatePropagation();
+        }, { capture: true }));
         window.addEventListener("keydown", (e) => {
           if (WaitingRoom._choosing && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); WaitingRoom.cancelChoose(); }
         }, { capture: true });
@@ -30471,6 +30524,11 @@
               if (persist) { try { localStorage.setItem("arcanetable.sheetSnap", name); } catch (e) {} }
             };
             apply(snap, false);
+            // While the DM chooses the party's spot on a phone, the sheet folds to its peek so the map shows
+            WaitingRoom._sheet = {
+              fold() { if (!window.matchMedia("(max-width: 768px)").matches || snap === "peek") return null; const was = snap; apply("peek", false); return was; },
+              restore(name) { if (order.includes(name)) apply(name, false); }
+            };
             let startY = null, startH = 0, moved = false;
             grab.addEventListener("pointerdown", (e) => {
               startY = e.clientY;
