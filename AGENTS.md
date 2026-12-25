@@ -226,7 +226,7 @@ cd qa/harness && ./run-all.sh
 
 ## 7. History of shipped work (newest first)
 
-- **B8** (on preview): room players play their own heroes (CharForge ticket, the DM's panel or a typed name) and go by their hero's name; initiative rolls by selection, with players' Roll buttons, CharForge sync, Auto-roll and unseen monsters kept from players; Co-DM group selection, group moves, initiative start and Next; the DM's touch box is now double tap and drag.
+- **B8** (live): room players play their own heroes (CharForge ticket, the DM's panel or a typed name) and go by their hero's name; initiative rolls by selection, with players' Roll buttons, CharForge sync, Auto-roll and unseen monsters kept from players; Co-DM group selection, group moves, initiative start and Next; the DM's touch box is now double tap and drag.
 - **Co-DM** (live): the DM can let Online Room players help run a fight; every action is checked on the DM's page.
 - `.claude/settings.json` lets agent sessions message the coordinating session without a prompt each time.
 - **CharForge link** (on for the live site after a joint test against the real CharForge): linked hero tokens, invites from the Online Room window, HP changes sent to the hero's sheet. Online Room players now reconnect by themselves and room codes are longer.
