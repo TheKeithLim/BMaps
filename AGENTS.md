@@ -1,10 +1,12 @@
-# ArcaneTable (BMaps): brief for agents that manage tasks and features
+# Dungeonbinder (repository BMaps): brief for agents that manage tasks and features
 
 Written 2026-12-24 at commit `c65d28b` (main); CharForge link and room reconnect added on `preview`. Read this before planning or changing anything, and keep it up to date when a change makes part of it wrong.
 
 ## 1. What the product is
 
-ArcaneTable is a D&D 5e virtual tabletop that runs as one HTML file in the browser, with no backend.
+Dungeonbinder (called ArcaneTable until 2026-12) is a D&D 5e virtual tabletop that runs as one HTML file in the browser, with no backend.
+
+**Names (B9):** people see "Dungeonbinder" and "Herobinder" (the character app, called CharForge until 2026-12). Everything stored or sent keeps its old name so nobody loses data: storage keys and database names (`arcanetable_*`, `arcanetable.*`, `ArcaneTableLocalFS`, the `__preview` suffix), the sync channel and window names (`arcanetable-vtt-sync`, `ArcaneTablePlayerScreen`), hash prefixes, room message types, the `app:` markers inside saved files (`ArcaneTable VTT`, `… Campaign`, `… Monster Sets`), and the CharForge database contract, code names (`CharForge`, `CHARFORGE_*`, `cf_*`) and comments. Downloads are named `dungeonbinder-campaign.json` and `dungeonbinder-monster-sets.json`. Never show the old names in new text.
 
 The owner is a DM who runs **in-person games**:
 - The DM drives the app on a laptop, often in a dim room.
@@ -17,12 +19,14 @@ The app's main job is to show players exactly what their characters can see and 
 
 | Item | Value |
 |---|---|
-| Repo | `TheKeithLim/BMaps` (GitHub) |
+| Repo | `TheKeithLim/BMaps` (GitHub), to be renamed `dungeonbinder` on release day; GitHub then forwards the old git address |
 | App | `index.html`: all HTML, CSS and JS, about 26,800 lines and 2.8 MB |
 | Other files | `AGENTS.md` (this file); `qa/QA_PROMPT.md` and `qa/harness/` (browser test suite); `tests/storage-scope.test.js` (dependency-free node test); `README.md`; `.github/workflows/pages.yml`; `builds/` (old snapshots from 2026-12-08, now stale) |
-| Live | https://thekeithlim.github.io/BMaps/ (built from `main`) |
-| Preview | https://thekeithlim.github.io/BMaps/preview/ (built from `preview`) |
-| PR builds | https://thekeithlim.github.io/BMaps/pr-N/ for open same-repo PRs |
+| Live | https://thekeithlim.github.io/dungeonbinder/ (built from `main`; /BMaps/ until the rename, then a forwarding page) |
+| Preview | https://thekeithlim.github.io/dungeonbinder/preview/ (built from `preview`) |
+| PR builds | https://thekeithlim.github.io/dungeonbinder/pr-N/ for open same-repo PRs |
+
+Nothing in the app or the workflow names the repository: the scope comes from the last folder of the path (`/preview/`, `/pr-N/`), and Copy Link and the Player TV use the page's own address. Keep it that way.
 
 The `Deploy Live & Preview Pages` workflow runs on every push to `main` or `preview`. It always rebuilds both URLs. The site updates in about 1–2 minutes; check it with `curl <url> | grep <new marker>`.
 
@@ -163,7 +167,7 @@ The keys below are the base names (DM-side, per browser):
 4. **Live vs. prep:** players only ever see the live scene. Editing a prep scene must never leak to the TV or the room. That includes uploading a video map into a prep scene.
 5. **Canvas taint:** never draw a non-CORS image into a canvas that is read back. Load web-URL maps with `crossOrigin="anonymous"`, retrying without it on failure. The player compositor uses its own `composeCanvas`.
 6. **Video maps:** always send their geometry (width, height and rotation) with the video. The TV must size the map from the scene, not from the raw video.
-7. **BMaps players can't change HP.** Players roll; the DM applies the result. The one other source is a linked CharForge hero's own sheet, whose changes come back through the CharForge link.
+7. **Dungeonbinder players can't change HP.** Players roll; the DM applies the result. The one other source is a linked CharForge hero's own sheet, whose changes come back through the CharForge link.
 8. **Preview builds never touch live saves.** Anything new that persists or syncs goes through `StorageScope`.
 9. **No network** except the PeerJS CDNs and one exception: the CharForge link, called only from the DM's own page (never `#player` or `#room=`), and only behind its switch. The old AI Map Assistant was removed, so there are no OpenAI or Gemini calls, and none should be added without the owner's say-so.
 
@@ -207,6 +211,7 @@ cd qa/harness && ./run-all.sh
   - `b8scene` B8-S1: "off" when another scene goes live, resent with the same roll id when it's live again.
   - `b8join` B8-J1–J7, N9–N11: a self-named player and a CharForge hero join (live, during prep, no hero in view, lighting off) without changing the explored area or the monsters players see (DM, Room, TV); bracketed names; "(now Player n)".
   - `b8hold` B8-H1–H8: a held token stays held through a DM reload and autosave restore, a session file, and a prep join with a reload before going live; DM drag, arrow keys and a Co-DM's move release it, an ordinary player's move doesn't; vision turned off by hand stays off; copies aren't blind; the flag never reaches the Room or TV.
+  - `b9` B9-U1–U4, T1, W1, M1, F1–F3: a browser used with 117c56c (autosave, monster sets, folder store, Herobinder table, room code, a Co-DM, a player link) keeps everything on the new build; an old player page with a new DM and a new player page with an old DM (name, token, Co-DM, damage); old and new files open in both; no old name in visible text; the names fit at 320/390/768/1440. `run-all.sh` builds `old-app*.html` from `OLD_REV` (default 117c56c) for it.
   - `cfoff` CF-O1–O3: the shipped build (switch as in `index.html`) has the link on, and with no table the DM, Player TV and Room player make no CharForge calls.
 - **Harness traps:**
   - `page.evaluate()` counts as a user gesture.
@@ -226,6 +231,7 @@ cd qa/harness && ./run-all.sh
 
 ## 7. History of shipped work (newest first)
 
+- **B9** (on preview): renamed to Dungeonbinder; CharForge shown as Herobinder; new download names; new web addresses. Stored data, saved files, room messages and the CharForge contract keep their old names (see 1, Names). Test `b9` checks an old browser's data after the update, files both ways, old and new pages in one room, widths and leftover names.
 - **B8** (live): room players play their own heroes (CharForge ticket, the DM's panel or a typed name) and go by their hero's name; initiative rolls by selection, with players' Roll buttons, CharForge sync, Auto-roll and unseen monsters kept from players; Co-DM group selection, group moves, initiative start and Next; the DM's touch box is now double tap and drag.
 - **Co-DM** (live): the DM can let Online Room players help run a fight; every action is checked on the DM's page.
 - `.claude/settings.json` lets agent sessions message the coordinating session without a prompt each time.

@@ -38,8 +38,11 @@ function loadScope(pathname, storage) {
   return vm.runInContext(`${block}\n;({ StorageScope, localStorage });`, ctx);
 }
 
-const LIVE_PATHS = ["/BMaps/", "/BMaps/index.html", "/", "/C:/Users/keith/Desktop/index.html", "/BMaps/builds/BMaps-2026-12-08.html"];
+const LIVE_PATHS = ["/dungeonbinder/", "/dungeonbinder/index.html", "/dungeonbinder", "/BMaps/", "/BMaps/index.html", "/", "/C:/Users/keith/Desktop/index.html", "/BMaps/builds/BMaps-2026-12-08.html"];
 const SCOPED_PATHS = [
+  ["/dungeonbinder/preview/", "preview"],
+  ["/dungeonbinder/preview/index.html", "preview"],
+  ["/dungeonbinder/pr-4/", "pr-4"],
   ["/BMaps/preview/", "preview"],
   ["/BMaps/preview", "preview"],
   ["/BMaps/preview/index.html", "preview"],

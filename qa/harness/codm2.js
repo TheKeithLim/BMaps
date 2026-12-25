@@ -98,7 +98,7 @@ const toastSpy = async (p) => { p.__toasts = []; await p.exposeFunction('__toast
   await A.evaluate((id) => window.__T.SyncManager.sendPlayerAction({ kind: 'codm-status', tokenId: id, status: 'Concentrating', on: true }), hero.id); await settle(dm);
   const c4c = (await calls('cf_table_condition')).length;
   const dm4 = await tok(dm, "t.cfHero === 'h_brin'");
-  L.check('CDC-4', 'CharForge', 'Co-DM ends concentration (DM sends the spell), can\'t start it (button or forged), and never receives the spell name', concOn && c4.join() === 'concentrating:false:Hold Person' && c4c === c4b && !/Concentrating/.test(dm4.st) && !aRx.includes('Hold Person') && A.__toasts.some(t => /concentration starts on the CharForge sheet/.test(t)), 'ended once; start refused; no spell', `on=${concOn} end=${c4.join()} startCalls=${c4c - c4b} st=${dm4.st} spellToA=${aRx.includes('Hold Person')}`, { severity: 'High' });
+  L.check('CDC-4', 'CharForge', 'Co-DM ends concentration (DM sends the spell), can\'t start it (button or forged), and never receives the spell name', concOn && c4.join() === 'concentrating:false:Hold Person' && c4c === c4b && !/Concentrating/.test(dm4.st) && !aRx.includes('Hold Person') && A.__toasts.some(t => /concentration starts on the Herobinder sheet/.test(t)), 'ended once; start refused; no spell', `on=${concOn} end=${c4.join()} startCalls=${c4c - c4b} st=${dm4.st} spellToA=${aRx.includes('Hold Person')}`, { severity: 'High' });
 
   // CF-5 a lost connection keeps the role
   await A.evaluate(() => { const O = window.__T.OnlineRoom; O.hostConn.close(); });

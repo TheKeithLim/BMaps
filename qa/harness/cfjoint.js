@@ -61,7 +61,7 @@ const dv = (p, id) => p.evaluate((id) => window.__T.State.tokens.find(t => t.cfH
   const i4a = (id0 === id1 ? '' : 'NOT RESTORED ') + await info(dm);
   await ctl('hero', { id: 'h_el', set: { darkvision: 60 } }); await dm.waitForTimeout(3800);
   const i4 = await info(dm);
-  L.check('CF-J4', 'Darkvision', 'Placed at null, reload (note still there), then a read with 60 → 60', /^Darkvision|CharForge/.test(i4a) && /Darkvision isn't/.test(i4a) && (await dv(dm, 'h_el')) === 60 && !/Darkvision isn't/.test(i4), '60', `dv=${await dv(dm, 'h_el')} before=${/Darkvision isn't/.test(i4a)} after=${/Darkvision isn't/.test(i4)}`);
+  L.check('CF-J4', 'Darkvision', 'Placed at null, reload (note still there), then a read with 60 → 60', /^Darkvision|Herobinder/.test(i4a) && /Darkvision isn't/.test(i4a) && (await dv(dm, 'h_el')) === 60 && !/Darkvision isn't/.test(i4), '60', `dv=${await dv(dm, 'h_el')} before=${/Darkvision isn't/.test(i4a)} after=${/Darkvision isn't/.test(i4)}`);
   // J6: the quick bar's ⧗ clears once the sheet applies the change, with no HP change on that read
   await select(dm, 'h_el');
   await dm.click('[data-qbar-hp="-1"]').catch(async () => { await dm.evaluate(() => window.__T.CharForge.linkedDelta(window.__T.TokenManager.getSelected(), -1)); });

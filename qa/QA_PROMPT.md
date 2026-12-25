@@ -1,4 +1,4 @@
-# ArcaneTable (BMaps) — QA Full-App Sweep Prompt
+# Dungeonbinder — QA Full-App Sweep Prompt
 
 > **Updated 2026-12-24.** Since this prompt was written, the Map Assistant and token facing were removed, so skip those checks in passes 3 and 7.
 > The layout also changed: chat, dice, initiative, grid, snap and zoom now sit in a dock on the map; a 2px live/prep edge runs along the top of the map; and phones get a bottom tool strip with a resizable inspector sheet.
@@ -8,14 +8,14 @@ Paste everything in the block below into a Claude Code session that has this rep
 For one session, run passes 1–4; for a second session, run passes 5–8 (context usually runs out mid-sweep otherwise).
 
 ```text
-Act as a QA engineer doing a FULL-APP SWEEP of ArcaneTable (BMaps): a single-file D&D 5e virtual
+Act as a QA engineer doing a FULL-APP SWEEP of Dungeonbinder (repository BMaps, called ArcaneTable until 2026-12): a single-file D&D 5e virtual
 tabletop (index.html, vanilla JS, HTML5 Canvas, no backend).
 
 TARGET
 - Serve the repo locally (python3 -m http.server 8765 --bind 127.0.0.1) and test
   http://127.0.0.1:8765/index.html. Use http, not file://, so BroadcastChannel sync works.
-- Deployed builds (read-only smoke checks only, at the end): live https://thekeithlim.github.io/BMaps/,
-  preview /BMaps/preview/, PR builds /BMaps/pr-<N>/.
+- Deployed builds (read-only smoke checks only, at the end): live https://thekeithlim.github.io/dungeonbinder/,
+  preview /dungeonbinder/preview/, PR builds /dungeonbinder/pr-<N>/.
 - Record the commit hash you tested.
 
 SOURCE OF TRUTH

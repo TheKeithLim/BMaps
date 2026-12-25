@@ -26,7 +26,7 @@ const L = require('./lib.js'); const { check, setPass } = L; setPass('11');
   await tv.evaluate((id) => window.__T.SyncManager.sendPlayerAction({ kind: 'move-token', tokenId: id, x: 455, y: 525, path: [] }), pcId);
   await tv.waitForTimeout(800);
   { const ax = await dmA.evaluate((id) => window.__T.State.tokens.find(t => t.id === id).x, pcId); const bSame = bBefore === await dmB.evaluate((id) => window.__T.State.tokens.find(t => t.id === id)?.x, pcId); check('P11-05', 'Sync', 'Player move from the TV is applied by A only', ax === 455 && bSame, 'A=455, B unchanged', `A=${ax}, B unchanged=${bSame}`, { severity: 'High' }); }
-  check('P11-06', 'Sync', 'DM tab warns that another DM tab is open', toastsA.some(t => /Another ArcaneTable DM tab/.test(t)), 'toast', toastsA.filter(t => /Another/.test(t)).join(' | ') || 'none', { severity: 'Low' });
+  check('P11-06', 'Sync', 'DM tab warns that another DM tab is open', toastsA.some(t => /Another Dungeonbinder DM tab/.test(t)), 'toast', toastsA.filter(t => /Another/.test(t)).join(' | ') || 'none', { severity: 'Low' });
   // close A: TV re-pairs to B after timeout
   await dmA.close(); await tv.waitForTimeout(4500);
   { const bb = await tv.evaluate(() => window.__T.SyncManager.boundDmId) === await dmB.evaluate(() => window.__T.SyncManager.tabId); check('P11-07', 'Sync', 'Closing A: TV re-pairs with the remaining DM tab', bb, 'paired to B', String(bb), { severity: 'Medium' }); }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>ArcaneTable — D&amp;D 5e Virtual Tabletop</title>
+  <title>Dungeonbinder — D&amp;D 5e Virtual Tabletop</title>
   <style>
     :root {
       --bg-app: #13171b;
@@ -3101,7 +3101,7 @@
               <polyline points="22 8.5 12 12 2 8.5"></polyline>
             </svg>
           </div>
-          <span>ArcaneTable</span>
+          <span>Dungeonbinder</span>
         </div>
         <span class="phase-badge player-only" style="color:#6fe3a8; border-color:rgba(63,185,124,0.45); background:rgba(63,185,124,0.14);">Player</span>
         <div class="layer-pill dm-only" title="Active editing layer">
@@ -3635,7 +3635,7 @@
             <button class="btn btn-xs btn-danger" id="btn-init-clear" style="flex:0 0 auto; padding:0 7px;">Clear</button>
           </div>
           <div class="init-switches dm-only">
-            <label class="init-auto" title="When on, Roll for initiative also rolls for heroes (CharForge heroes with their bonus). Remembered in this browser.">
+            <label class="init-auto" title="When on, Roll for initiative also rolls for heroes (Herobinder heroes with their bonus). Remembered in this browser.">
               <input type="checkbox" id="chk-init-autoroll" /> Auto-roll for heroes
             </label>
           </div>
@@ -7300,7 +7300,7 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
-          a.download = "arcanetable-monster-sets.json";
+          a.download = "dungeonbinder-monster-sets.json";
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
@@ -11591,7 +11591,7 @@
             } else if (this.isSessionObject(parsed)) {
               ask("scene", run(() => this.importFromObject(parsed, { fromSync: false })));
             } else {
-              UI.showToast(`"${file.name}" isn't an ArcaneTable session, campaign, UVTT or Foundry file — nothing was imported.`);
+              UI.showToast(`"${file.name}" isn't a Dungeonbinder session, campaign, UVTT or Foundry file — nothing was imported.`);
             }
           };
           reader.readAsText(file);
@@ -12332,7 +12332,7 @@
                 return;
               }
               if (!SessionManager.isSessionObject(parsed)) {
-                UI.showToast(`"${file.name}" isn't an ArcaneTable scene, campaign or Foundry file — nothing was imported.`);
+                UI.showToast(`"${file.name}" isn't a Dungeonbinder scene, campaign or Foundry file — nothing was imported.`);
                 return;
               }
               this.captureCurrentIntoActive();
@@ -12508,7 +12508,7 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
-          a.download = "arcanetable-campaign.json";
+          a.download = "dungeonbinder-campaign.json";
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
@@ -13002,7 +13002,7 @@
             const has = tok.statuses.includes(st);
             if (has === act.on) return;
             if (CharForge.condSyncedTok(tok) && CharForge.isSheetCondition(st)) {
-              if (st === "Concentrating" && act.on) { this.notice(conn, `${tok.name}: concentration starts on the CharForge sheet`); return; }
+              if (st === "Concentrating" && act.on) { this.notice(conn, `${tok.name}: concentration starts on the Herobinder sheet`); return; }
               this.logBy(g, `${tok.name} ${act.on ? "gained" : "lost"} ${st}`);
               CharForge.toggleCondition(tok, st);
               done();
@@ -13177,7 +13177,7 @@
         },
         sendStatus(tok, st) {
           const on = !(tok.statuses || []).includes(st);
-          if (on && st === "Concentrating" && tok.sheetConds) { UI.showToast(`${tok.name}: concentration starts on the CharForge sheet`); return false; }
+          if (on && st === "Concentrating" && tok.sheetConds) { UI.showToast(`${tok.name}: concentration starts on the Herobinder sheet`); return false; }
           SyncManager.sendPlayerAction({ kind: "codm-status", tokenId: tok.id, status: st, on });
           if (!Array.isArray(tok.statuses)) tok.statuses = [];
           if (on) tok.statuses.push(st); else tok.statuses.splice(tok.statuses.indexOf(st), 1);
@@ -13489,7 +13489,7 @@
           if (!l) return;
           this.takeHero(l, { cf: hero.id, name: String(hero.name || "").slice(0, 80) });
           this.changed(conn);
-          if (typeof TableChat !== "undefined") TableChat.logEvent(`${this.linkName(l)} joined from their CharForge sheet`, { category: "presence" });
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${this.linkName(l)} joined from their Herobinder sheet`, { category: "presence" });
         },
         // ---- a name typed by a player without a hero ----
         reserved(key) {
@@ -13664,7 +13664,7 @@
             this.ticket = "";
           } else if (msg.type === "hero-ask") {
             this.openWindow(msg.why === "ticket"
-              ? "Your link from CharForge didn't work. Open the map again from your sheet, or enter a name."
+              ? "Your link from Herobinder didn't work. Open the map again from your sheet, or enter a name."
               : msg.why === "removed" ? "The DM removed your link." : "");
           } else if (msg.type === "hero-wait") {
             this.windowMsg("Asking the DM…", false);
@@ -13712,7 +13712,7 @@
                   <button type="button" class="btn" id="rp-watch">Just watching</button>
                   <button type="submit" class="btn btn-primary" id="rp-join">Join</button>
                 </div>
-                <p class="rp-note">Playing a CharForge hero? Open the map from your hero's sheet instead.</p>
+                <p class="rp-note">Playing a Herobinder hero? Open the map from your hero's sheet instead.</p>
               </form>`;
             document.body.appendChild(m);
             const form = m.querySelector("form");
@@ -14079,7 +14079,7 @@
               // The table's remembered code is still held after a reload: open a new one, invites follow it
               if (err?.type === "unavailable-id" && !_retried && CharForge.hasKey() && CharForge.room && CharForge.room.code === code) {
                 const fresh = this.generateCode();
-                UI.showToast(`Room code ${code} is still in use. Opening ${fresh}; CharForge invites follow it.`);
+                UI.showToast(`Room code ${code} is still in use. Opening ${fresh}; Herobinder invites follow it.`);
                 this.hostRoom(fresh, { _retried: true });
                 return;
               }
@@ -14571,7 +14571,7 @@
               // Another DM tab in this browser: warn once, never apply its traffic
               if (!this._otherDmTabsWarned.has(msg.senderId) && msg.type !== "dm-bye") {
                 this._otherDmTabsWarned.add(msg.senderId);
-                UI.showToast("Another ArcaneTable DM tab is open in this browser. Your Player TV follows only the tab that opened it — close the extra tab to avoid mix-ups.");
+                UI.showToast("Another Dungeonbinder DM tab is open in this browser. Your Player TV follows only the tab that opened it — close the extra tab to avoid mix-ups.");
               }
               return false;
             }
@@ -15448,7 +15448,7 @@
           this.accepted = this.accepted.filter(a => tid && a.ev.table === tid);
           if (dropped > 0) {
             this.saveQueue();
-            UI.showToast(`${dropped} unsent HP change${dropped === 1 ? "" : "s"} from an earlier CharForge table discarded (not sent)`);
+            UI.showToast(`${dropped} unsent HP change${dropped === 1 ? "" : "s"} from an earlier Herobinder table discarded (not sent)`);
           }
           return dropped;
         },
@@ -15658,8 +15658,8 @@
               // The read worked; retry the refused change with the usual backoff
               next = this.handleError(sendErr, next);
               this.setStatus("retrying", sendErr.code === "cf:full"
-                ? "CharForge's daily limit of changes for this table is reached. Changes wait here and are retried."
-                : `A change couldn't be sent to CharForge (${sendErr.code || "error"}). Retrying…`);
+                ? "Herobinder's daily limit of changes for this table is reached. Changes wait here and are retried."
+                : `A change couldn't be sent to Herobinder (${sendErr.code || "error"}). Retrying…`);
             } else {
               this._failures = 0;
               if (this.status !== "ok") this.setStatus("ok");
@@ -15679,18 +15679,18 @@
           if (code === "cf:bad-table" && e.usedKey && e.usedKey !== this.key) return Math.min(next, 500);
           if (code === "cf:bad-table") {
             this.dead = true;
-            this.stop("stopped", "This CharForge table no longer exists, or this browser's key for it was replaced. Linked tokens work as ordinary tokens.");
+            this.stop("stopped", "This Herobinder table no longer exists, or this browser's key for it was replaced. Linked tokens work as ordinary tokens.");
             // An open token changes straight away
             if (State.activeLayer === "tokens") UI.renderInspector();
             UI.updateTokenQuickBar();
             Renderer.requestRender();
-            UI.showToast("CharForge link stopped: " + this.statusMsg);
+            UI.showToast("Herobinder link stopped: " + this.statusMsg);
             return next;
           }
           this._failures++;
           const backoff = Math.min(60000, 3000 * Math.pow(2, Math.min(5, this._failures - 1)));
           const wait = e && e.retryAfter ? Math.max(e.retryAfter * 1000, 1000) : backoff;
-          this.setStatus("retrying", code === "local:offline" ? "Can't reach CharForge. Retrying…" : code === "cf:rate" ? "CharForge asked us to slow down. Retrying…" : `CharForge error (${code}). Retrying…`);
+          this.setStatus("retrying", code === "local:offline" ? "Can't reach Herobinder. Retrying…" : code === "cf:rate" ? "Herobinder asked us to slow down. Retrying…" : `Herobinder error (${code}). Retrying…`);
           return Math.max(next, wait);
         },
 
@@ -15947,7 +15947,7 @@
           this.room = { code, channel: this.channel() };
           this.saveStored();
           try { await this.rpc("cf_table_room", { p_key: this.key, p_room: code, p_channel: this.room.channel }); }
-          catch (e) { this.panelMsg(`Couldn't tell CharForge the room code (${e.code || e.message}). Invites may point to an old code.`); }
+          catch (e) { this.panelMsg(`Couldn't tell Herobinder the room code (${e.code || e.message}). Invites may point to an old code.`); }
           this.kick();
           this.emit();
         },
@@ -16033,7 +16033,7 @@
             this.eachHeroToken(id, (t) => { leftNames.add(t.name); Object.assign(t, { cfHero: null, tempHp: 0, ward: 0, ac: null, speed: null, cfDvPending: false, cfSpell: null, cfExhaustion: 0 }); unlinked = true; });
           }
           if (unlinked) {
-            UI.showToast(`${[...leftNames].join(", ")} left the CharForge table: now an ordinary token`);
+            UI.showToast(`${[...leftNames].join(", ")} left the Herobinder table: now an ordinary token`);
             if (State.activeLayer === "tokens") UI.renderInspector();
             Renderer.requestRender();
           }
@@ -16268,7 +16268,7 @@
           });
           if (!(Number.isFinite(dv) && h.darkvision !== null && h.darkvision !== undefined)) {
             tok.cfDvPending = true;
-            UI.showToast(`${tok.name}: darkvision isn't on the CharForge sheet, so it's 0. Set it by hand if they have it.`);
+            UI.showToast(`${tok.name}: darkvision isn't on the Herobinder sheet, so it's 0. Set it by hand if they have it.`);
           }
           if (this.portraits && h.portrait && this.portraits[h.portrait]) tok.avatarDataUrl = this.portraits[h.portrait];
           this.joinPlace(tok, toks);
@@ -16276,7 +16276,7 @@
           (this._seenOnLive = this._seenOnLive || {});
           const liveId = this.liveId();
           (this._seenOnLive[liveId] = this._seenOnLive[liveId] || new Set()).add(h.id);
-          if (typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name} joined from CharForge`, { category: "presence", broadcast: false });
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name} joined from Herobinder`, { category: "presence", broadcast: false });
           return true;
         },
 
@@ -16349,12 +16349,12 @@
           const u = this.ui;
           const hosting = OnlineRoom.role === "host" && OnlineRoom.status === "hosting";
           const st = this.status === "ok" ? "" : this.statusMsg || (this.status === "connecting" ? "Connecting…" : "");
-          let html = `<div class="cf-panel-head"><span class="cf-pill cf-linked">CharForge</span><b>Invite from CharForge</b></div>`;
+          let html = `<div class="cf-panel-head"><span class="cf-pill cf-linked">Herobinder</span><b>Invite from Herobinder</b></div>`;
           if (!this.key || this.dead) {
             html += this.dead
-              ? `<div class="cf-note cf-bad">${e(this.statusMsg || "This CharForge table no longer exists.")}</div><div class="cf-note">Make a new table to go on. The old table's key, room code and unsent changes are then forgotten, and its heroes' tokens stay as ordinary tokens.</div>`
+              ? `<div class="cf-note cf-bad">${e(this.statusMsg || "This Herobinder table no longer exists.")}</div><div class="cf-note">Make a new table to go on. The old table's key, room code and unsent changes are then forgotten, and its heroes' tokens stay as ordinary tokens.</div>`
               : "";
-            html += `<div class="cf-note" ${this.dead ? 'style="display:none"' : ""}>Make a table to invite CharForge heroes. Their HP changes then go to their sheets. This browser keeps the table's key; it's never exported or sent to players.</div>
+            html += `<div class="cf-note" ${this.dead ? 'style="display:none"' : ""}>Make a table to invite Herobinder heroes. Their HP changes then go to their sheets. This browser keeps the table's key; it's never exported or sent to players.</div>
               <div class="control-inline"><input type="text" class="text-input" id="cf-table-name" maxlength="60" placeholder="Table name, e.g. Thursday group" value="${e(u.tableName || "")}" />
               <button class="btn btn-primary" id="cf-create-table" ${u.busy ? "disabled" : ""}>${this.dead ? "Make a new table" : "Make table"}</button></div>`;
           } else {
@@ -16443,7 +16443,7 @@
         },
         skipReason(why) {
           return ({
-            "not-found": "not found on CharForge",
+            "not-found": "not found on Herobinder",
             "joined": "already at the table",
             "invites-off": "not taking invites",
             "invites-full": "has too many invites waiting"
@@ -16452,18 +16452,18 @@
         errorText(err, ctx = "") {
           const c = String(err && (err.code || err.message) || "");
           if (ctx === "party" && c === "cf:not-joined") return "No hero can go in a new party: nobody has joined yet, or every hero at the table is already in a party.";
-          if (ctx === "table" && c === "cf:full") return "CharForge has no room for more tables right now. Try again later.";
+          if (ctx === "table" && c === "cf:full") return "Herobinder has no room for more tables right now. Try again later.";
           const M = {
-            "local:offline": "Can't reach CharForge. Check the connection and try again.",
+            "local:offline": "Can't reach Herobinder. Check the connection and try again.",
             "local:no-room": "Start hosting the Online Room first.",
             "local:name": "Give the table a name.",
             "cf:rate": "Too many requests. Wait a moment and try again.",
             "cf:full": "This table is full.",
             "cf:not-joined": "A party needs at least one hero who has joined.",
-            "cf:bad-payload": "CharForge refused that request.",
-            "cf:bad-table": "This CharForge table no longer exists."
+            "cf:bad-payload": "Herobinder refused that request.",
+            "cf:bad-table": "This Herobinder table no longer exists."
           };
-          return M[c] || `CharForge error: ${c}`;
+          return M[c] || `Herobinder error: ${c}`;
         },
 
         // A linked token's HP buttons and box only queue the raw change; the sheet works it out.
@@ -16473,7 +16473,7 @@
           const d = Math.round(Number(delta));
           if (!Number.isFinite(d) || d === 0) return true;
           const ev = this.queueHp(tok.cfHero, d < 0 ? "damage" : "heal", Math.abs(d));
-          if (!ev) { UI.showToast("This CharForge table isn't ready yet: HP change not sent"); return true; }
+          if (!ev) { UI.showToast("This Herobinder table isn't ready yet: HP change not sent"); return true; }
           // Logged once, when the DM makes it (changes made on the sheet are not logged)
           if (typeof TableChat !== "undefined") TableChat.logHpDelta(tok, d < 0 ? -ev.amount : ev.amount);
           State.hasUnsavedChanges = true;
@@ -16496,16 +16496,16 @@
           if (!this.condSyncedTok(tok) || !this.isSheetCondition(st)) return false;
           if (st === "Concentrating") {
             if (!tok.cfSpell || !tok.statuses.includes("Concentrating")) {
-              UI.showToast(`${tok.name}: concentration starts on the CharForge sheet`);
+              UI.showToast(`${tok.name}: concentration starts on the Herobinder sheet`);
               return true;
             }
-            if (!this.queueCondition(tok.cfHero, "concentrating", false, tok.cfSpell)) { UI.showToast("This CharForge table isn't ready yet: change not sent"); return true; }
+            if (!this.queueCondition(tok.cfHero, "concentrating", false, tok.cfSpell)) { UI.showToast("This Herobinder table isn't ready yet: change not sent"); return true; }
             if (typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name} lost Concentrating`, { category: "status", secret: Boolean(tok.hidden) });
             State.hasUnsavedChanges = true;
             return true;
           }
           const on = !tok.statuses.includes(st);
-          if (!this.queueCondition(tok.cfHero, CF_CONDITION_ID[st], on)) { UI.showToast("This CharForge table isn't ready yet: change not sent"); return true; }
+          if (!this.queueCondition(tok.cfHero, CF_CONDITION_ID[st], on)) { UI.showToast("This Herobinder table isn't ready yet: change not sent"); return true; }
           // Logged once, when the DM makes it (changes made on the sheet are not logged)
           if (typeof TableChat !== "undefined") TableChat.logEvent(`${tok.name} ${on ? "gained" : "lost"} ${st}`, { category: "status", secret: Boolean(tok.hidden) });
           State.hasUnsavedChanges = true;
@@ -16514,13 +16514,13 @@
         waitingMarkHtml(tok) {
           if (!this.isLinked(tok)) return "";
           const n = this.waitingFor(tok.cfHero);
-          return n > 0 ? `<span class="cf-wait" id="tok-cf-wait" title="${n} HP change${n === 1 ? "" : "s"} waiting for the CharForge sheet">⧗ ${n}</span>` : "";
+          return n > 0 ? `<span class="cf-wait" id="tok-cf-wait" title="${n} HP change${n === 1 ? "" : "s"} waiting for the Herobinder sheet">⧗ ${n}</span>` : "";
         },
 
         heroInfoHtml(tok) {
           if (!this.enabled || !tok || !tok.cfHero) return "";
           if (!this.hasKey()) {
-            const why = this.dead ? "The CharForge table is gone: this works as an ordinary token. Make a new table in the Online Room window to link heroes again." : "Works as an ordinary token until this browser has the CharForge table.";
+            const why = this.dead ? "The Herobinder table is gone: this works as an ordinary token. Make a new table in the Online Room window to link heroes again." : "Works as an ordinary token until this browser has the Herobinder table.";
             return `<div class="cf-hero-info cf-unlinked" id="tok-cf-info"><span class="cf-pill">Not linked</span><span>${why}</span></div>`;
           }
           const v = (n) => (n === null || n === undefined ? "—" : escapeHtml(String(n)));
@@ -16530,7 +16530,7 @@
           const synced = this.condSyncedTok(tok);
           if (synced) notes.push("Conditions follow the sheet. Concentration starts there; you can end it here.");
           return `<div class="cf-hero-info" id="tok-cf-info">
-              <span class="cf-pill cf-linked">CharForge</span>
+              <span class="cf-pill cf-linked">Herobinder</span>
               <span>AC <b>${v(tok.ac)}</b></span><span>Speed <b>${v(tok.speed)}</b></span>
               <span>Temp <b>${v(tok.tempHp)}</b></span>${tok.ward ? `<span>Ward <b>${v(tok.ward)}</b></span>` : ""}
               ${synced && tok.cfExhaustion > 0 ? `<span>Exhaustion <b>${v(tok.cfExhaustion)}</b></span>` : ""}
@@ -17532,7 +17532,7 @@
           if (!this.autoRoll()) return;
           const names = list.filter(e => e && !e.isNpc && this.hasNum(e) && e.noBonus).map(e => e.name);
           list.forEach(e => { if (e) delete e.noBonus; });
-          if (names.length) UI.showToast(`No initiative bonus on the CharForge sheet for ${names.join(", ")}: rolled a plain d20.`);
+          if (names.length) UI.showToast(`No initiative bonus on the Herobinder sheet for ${names.join(", ")}: rolled a plain d20.`);
         },
         // "Roll the rest": every hero still waiting, with their bonus
         rollRest() {
@@ -17576,7 +17576,7 @@
           const tok = TokenManager.getById(e.tokenId);
           const bonus = Number(e.init) - Number(e.die);
           const how = Number.isInteger(e.die) ? ` (d20${e.mode === "adv" ? " with advantage" : e.mode === "dis" ? " with disadvantage" : ""}: ${e.die}${bonus ? ` ${bonus > 0 ? "+" : "−"} ${Math.abs(bonus)}` : ""})` : "";
-          const text = by && by.sheet ? `${e.name} rolled ${e.init} for initiative on the CharForge sheet`
+          const text = by && by.sheet ? `${e.name} rolled ${e.init} for initiative on the Herobinder sheet`
             : by && by.self ? `${e.name} rolled ${e.init} for initiative${how}`
             : by && by.who ? `${by.who} rolled ${e.init} for ${e.name}'s initiative${how}`
             : `DM rolled ${e.init} for ${e.name}'s initiative${how}`;
@@ -17638,7 +17638,7 @@
           if (typeof TableChat === "undefined") return;
           if (!was && ini.by === "sheet") this.logRoll(e, { sheet: true });
           else if (!was) this.logRoll(e, { dm: true });
-          else TableChat.logEvent(ini.by === "sheet" ? `${e.name}'s initiative is ${total}: the roll on the CharForge sheet came first` : `${e.name}'s initiative is ${total}`, { category: "combat", secret: hidden });
+          else TableChat.logEvent(ini.by === "sheet" ? `${e.name}'s initiative is ${total}: the roll on the Herobinder sheet came first` : `${e.name}'s initiative is ${total}`, { category: "combat", secret: hidden });
         },
 
         nextTurn({ by = null } = {}) {
@@ -26123,7 +26123,7 @@
           if (hpEl) {
             const nWait = CharForge.isLinked(tok) ? CharForge.waitingFor(tok.cfHero) : 0;
             hpEl.textContent = `${nWait > 0 ? "⧗ " : ""}${tok.hp}/${tok.maxHp}`;
-            hpEl.title = nWait > 0 ? `${nWait} HP change${nWait === 1 ? "" : "s"} waiting for the CharForge sheet` : "";
+            hpEl.title = nWait > 0 ? `${nWait} HP change${nWait === 1 ? "" : "s"} waiting for the Herobinder sheet` : "";
             const pct = tok.maxHp > 0 ? tok.hp / tok.maxHp : 0;
             hpEl.classList.toggle("mid", pct <= 0.5 && pct > 0.25);
             hpEl.classList.toggle("low", pct <= 0.25);
@@ -26699,7 +26699,7 @@
 
                   <div>
                     <label class="field-label" for="tok-name">Name</label>
-                    <input type="text" class="text-input" id="tok-name" value="${escapeHtml(sel.name)}" ${CharForge.isLinked(sel) ? 'readonly title="Set on the CharForge sheet"' : ""} />
+                    <input type="text" class="text-input" id="tok-name" value="${escapeHtml(sel.name)}" ${CharForge.isLinked(sel) ? 'readonly title="Set on the Herobinder sheet"' : ""} />
                   </div>
                   ${CharForge.heroInfoHtml(sel)}
 
@@ -26764,11 +26764,11 @@
                   <div class="field-grid-2">
                     <div>
                       <label class="field-label" for="tok-hp">Current HP (or ±delta)</label>
-                      <input type="text" inputmode="text" class="text-input" id="tok-hp" value="${sel.hp}" placeholder="${CharForge.isLinked(sel) ? "-12 or +8" : "-12, +8, or 45"}" title="${CharForge.isLinked(sel) ? "Linked CharForge hero: enter damage or healing (e.g. -12 or +8)" : "Enter exact HP (e.g. 24) or relative damage/healing (e.g. -12 or +8)"}" />
+                      <input type="text" inputmode="text" class="text-input" id="tok-hp" value="${sel.hp}" placeholder="${CharForge.isLinked(sel) ? "-12 or +8" : "-12, +8, or 45"}" title="${CharForge.isLinked(sel) ? "Linked Herobinder hero: enter damage or healing (e.g. -12 or +8)" : "Enter exact HP (e.g. 24) or relative damage/healing (e.g. -12 or +8)"}" />
                     </div>
                     <div>
                       <label class="field-label" for="tok-max-hp">Max HP</label>
-                      <input type="number" class="text-input" id="tok-max-hp" min="1" max="9999" value="${sel.maxHp}" ${CharForge.isLinked(sel) ? 'disabled title="Set on the CharForge sheet"' : ""} />
+                      <input type="number" class="text-input" id="tok-max-hp" min="1" max="9999" value="${sel.maxHp}" ${CharForge.isLinked(sel) ? 'disabled title="Set on the Herobinder sheet"' : ""} />
                     </div>
                   </div>
 
@@ -27447,7 +27447,7 @@
                   if (rel) {
                     const delta = (rel[1] === "-" ? -1 : 1) * parseInt(rel[2], 10);
                     CharForge.linkedDelta(sel, delta);
-                    UI.showToast(`${sel.name}: ${delta >= 0 ? "+" + delta : delta} HP sent to CharForge`);
+                    UI.showToast(`${sel.name}: ${delta >= 0 ? "+" + delta : delta} HP sent to Herobinder`);
                     this.renderInspector();
                   } else {
                     if (s !== "" && s !== String(sel.hp)) UI.showToast("Linked hero: enter a change like -12 or +8, not a number");
@@ -30024,7 +30024,7 @@
 
         if (roomMatch) {
           // Player opened a shareable Online Room join link (locked to Player View — no DM switch!)
-          document.title = `ArcaneTable — Room ${roomMatch[1].toUpperCase()}`;
+          document.title = `Dungeonbinder — Room ${roomMatch[1].toUpperCase()}`;
           document.getElementById("app-shell").classList.add("locked-player-client");
           stripDmOnlyLabelDom();
           MapManager.loadSampleDungeon();
@@ -30032,7 +30032,7 @@
           OnlineRoom.joinRoom(roomMatch[1]);
         } else if (SyncManager.isPoppedOutPlayer) {
           // Boot directly into locked synced Player View for second screen / TV (no DM switch!)
-          document.title = "ArcaneTable — Player Screen";
+          document.title = "Dungeonbinder — Player Screen";
           document.getElementById("app-shell").classList.add("locked-player-client");
           stripDmOnlyLabelDom();
           MapManager.loadSampleDungeon();

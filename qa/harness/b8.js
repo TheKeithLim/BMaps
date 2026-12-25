@@ -208,7 +208,7 @@ const initCalls = async () => (await calls('cf_table_initiative')).map(c => c.ar
   await ctl('sheetRoll', { hero: 'h_mira', total: 17, die: 15 }); await wait(dm, 4500);
   const di4 = await dmInit(dm);
   const chat4 = (await dmChat(dm)).join(' | ');
-  L.check('B8-I4', 'Sheet', 'A roll on the CharForge sheet shows on the DM\'s page with the stored total; chat says it was on the sheet', di4.find(e => e.id === miraEntry.id).init === 17 && /Mira Vell rolled 17 for initiative on the CharForge sheet/.test(chat4), '17', `mira=${di4.find(e => e.id === miraEntry.id).init}`);
+  L.check('B8-I4', 'Sheet', 'A roll on the CharForge sheet shows on the DM\'s page with the stored total; chat says it was on the sheet', di4.find(e => e.id === miraEntry.id).init === 17 && /Mira Vell rolled 17 for initiative on the Herobinder sheet/.test(chat4), '17', `mira=${di4.find(e => e.id === miraEntry.id).init}`);
   // Sheet and BMaps at the same moment (Brin): one result, the stored one
   const brinEntry = di1.find(e => /Brin/.test(e.name));
   await Promise.all([ctl('sheetRoll', { hero: 'h_brin', total: 4, die: 2 }), dm.evaluate((id) => window.__T.InitiativeTracker.rollFor(window.__T.InitiativeTracker.entries.find(e => e.id === id), { by: { dm: true } }), brinEntry.id)]);

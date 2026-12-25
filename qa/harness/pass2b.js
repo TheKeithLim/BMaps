@@ -10,7 +10,7 @@ const L = require('./lib.js'); const { check, setPass, open, shot } = L; const F
     await pg.evaluate(() => { window.__toasts = []; const el = document.getElementById('toast'); new MutationObserver(() => window.__toasts.push(el.textContent)).observe(el, { childList: true, subtree: true, characterData: true }); });
     await up('unrelated.json');
     const after = await pg.evaluate(() => ({ name: window.__T.State.map.name, w: window.__T.State.map.width, tokens: window.__T.State.tokens.map(t => t.name), obs: window.__T.State.obstacles.length, toasts: window.__toasts }));
-    const ok = after.name === before.name && after.tokens.includes('Keep me') && after.toasts.some(t => /isn't an ArcaneTable/.test(t)) && !after.toasts.some(t => /Imported session/.test(t));
+    const ok = after.name === before.name && after.tokens.includes('Keep me') && after.toasts.some(t => /isn't a Dungeonbinder/.test(t)) && !after.toasts.some(t => /Imported session/.test(t));
     const ev = ok ? '' : await shot(pg, 'P2-18b');
     if (attempt === 2 || ok) { check('P2-18b', 'Map import', `Unrelated JSON {"hello":"world"} uploaded over a custom map (attempt ${attempt})`, ok, 'rejected with error toast; custom map, tokens and walls untouched', `before=${JSON.stringify(before)} after=${JSON.stringify(after)}`, { severity: 'High', source: 'UI text (import should reject non-session files)', evidence: ev }); break; }
     await ctx.close();

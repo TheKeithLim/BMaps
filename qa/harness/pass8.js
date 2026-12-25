@@ -1,4 +1,6 @@
 const L = require('./lib.js'); const { check, setPass, shot } = L; setPass('8');
+// The repository from the git remote, so the check follows a rename (fallback: the name before the rename)
+const GH_REPO = (() => { try { const u = require('child_process').execSync('git remote get-url origin', { cwd: __dirname }).toString().trim(); const m = u.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/) || u.match(/\/git\/([^/]+\/[^/.]+?)(?:\.git)?$/); return m ? m[1] : 'TheKeithLim/BMaps'; } catch (_) { return 'TheKeithLim/BMaps'; } })();
 const { execSync } = require('child_process');
 const openAt = async (browser, opts, hash = '', label = 'P8') => { const ctx = await L.newContext(browser, opts); const p = await L.open(ctx, hash, label); return { ctx, p }; };
 const layoutProbe = () => {
@@ -138,11 +140,11 @@ const contrastProbe = () => {
   /* ---------- DEPLOYED ---------- */
   check('P8-D1', 'Deployed', 'Load live, /preview/ and a PR build; app boots with no console errors', false, 'boots', 'thekeithlim.github.io is not on this environment\'s network allowlist (proxy 403) — not reachable from here', { severity: 'Medium', source: 'Prompt', status: 'Blocked' });
   let runs = '';
-  try { runs = execSync(`gh api "repos/TheKeithLim/BMaps/actions/runs?per_page=10" --jq '.workflow_runs[] | select(.name=="Deploy Live & Preview Pages") | [.head_branch, .head_sha[0:7], .event, .conclusion] | @tsv'`, { cwd: process.env.REPO || require('path').resolve(__dirname, '..', '..') }).toString(); } catch (e) { runs = 'gh error: ' + e.message; }
+  try { runs = execSync(`gh api "repos/${GH_REPO}/actions/runs?per_page=10" --jq '.workflow_runs[] | select(.name=="Deploy Live & Preview Pages") | [.head_branch, .head_sha[0:7], .event, .conclusion] | @tsv'`, { cwd: process.env.REPO || require('path').resolve(__dirname, '..', '..') }).toString(); } catch (e) { runs = 'gh error: ' + e.message; }
   const main = execSync('git rev-parse --short origin/main', { cwd: process.env.REPO || require('path').resolve(__dirname, '..', '..') }).toString().trim();
   const prev = execSync('git rev-parse --short origin/preview', { cwd: process.env.REPO || require('path').resolve(__dirname, '..', '..') }).toString().trim();
   const okMain = new RegExp(`main\\t${main}\\tpush\\tsuccess`).test(runs), okPrev = new RegExp(`preview\\t${prev}\\tpush\\tsuccess`).test(runs);
-  let prs = ''; try { prs = execSync(`gh api "repos/TheKeithLim/BMaps/pulls?state=open&per_page=100" --jq 'length'`).toString().trim(); } catch (e) { prs = '?'; }
+  let prs = ''; try { prs = execSync(`gh api "repos/${GH_REPO}/pulls?state=open&per_page=100" --jq 'length'`).toString().trim(); } catch (e) { prs = '?'; }
   check('P8-D2', 'Deployed', `Pages deploy ran for main ${main} and preview ${prev} (GitHub API; substitute for loading the sites)`, okMain && okPrev, 'success for both heads', `${runs.trim().split('\n').slice(0, 4).join(' | ')}; open PRs=${prs}`, { severity: 'Medium', source: '.github/workflows/pages.yml' });
   L.save('pass8'); await browser.close();
 })().catch(e => { console.error('HARNESS ERROR', e); L.save('pass8'); process.exit(1); });
