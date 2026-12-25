@@ -894,6 +894,16 @@
     .align-banner.visible {
       display: flex;
     }
+    .viewport.party-spot-mode, .viewport.party-spot-mode canvas { cursor: crosshair; }
+    #party-spot-banner .align-banner-desc { white-space: normal; }
+    #party-spot-banner { z-index: 40; }
+    .viewport.party-spot-mode #quickstart-strip { visibility: hidden; }
+    @media (max-width: 768px) {
+      /* Below the folded dock, across the screen, the text wrapping and Cancel always in reach */
+      #party-spot-banner { top: 56px; left: 8px; right: 8px; transform: none; max-width: none; flex-wrap: wrap; }
+      #party-spot-banner .align-banner-desc { flex: 1 1 180px; }
+      #btn-party-spot-cancel { min-height: 36px !important; padding: 0 14px !important; }
+    }
 
     .align-banner-title {
       font-weight: 700;
@@ -3475,6 +3485,13 @@
         <button class="btn btn-xs" id="btn-exit-terrain" style="flex:0 0 auto; padding:0 9px; height:24px;">Done</button>
       </div>
 
+      <!-- Send to players: where the party's tokens start on the scene going live (DM only) -->
+      <div class="align-banner dm-only" id="party-spot-banner" role="status" style="border-color:var(--accent);">
+        <span class="align-banner-title" style="color:var(--accent);">Party</span>
+        <span class="align-banner-desc">Click or tap where the party starts. Esc cancels.</span>
+        <button class="btn btn-xs" id="btn-party-spot-cancel" type="button" style="flex:0 0 auto; padding:0 9px; height:24px;">Cancel</button>
+      </div>
+
       <!-- Shared Freehand Pencil / Brush Bar (DM & Players — Visible to All Players) -->
       <div class="align-banner" id="brush-banner" style="border-color:rgba(56,189,248,0.65); flex-wrap:wrap; justify-content:center; gap:6px;">
         <span class="align-banner-title" style="color:#38bdf8;">Brush</span>
@@ -5232,6 +5249,7 @@
               if (wasSample || /^Scene \d+$/.test(activeSc.name)) {
                 SceneManager.autoName(activeSc, State.map.name.replace(/\.[^/.]+$/, ""));
               }
+              delete activeSc.waitingRoom;
               SceneManager.captureCurrentIntoActive();
               SceneManager.renderSceneBar();
             }
@@ -5575,6 +5593,7 @@
               }
               const activeSc = SceneManager.getActiveScene();
               if (activeSc) {
+                delete activeSc.waitingRoom;   // a map loaded into the Waiting Room makes it an ordinary scene
                 if (wasSample || /^Scene \d+$/.test(activeSc.name)) {
                   SceneManager.autoName(activeSc, file.name.replace(/\.[^/.]+$/, ""));
                 }
@@ -6569,6 +6588,7 @@
           if (typeof UndoManager !== "undefined") {
             UndoManager.recordDeleted(`Delete ${removed.name}`, "tokens", [removed]);
           }
+          if (State.viewMode === "dm") WaitingRoom.noteDeleted([removed]);
           if (State.selectedTokenId === id) {
             State.selectedTokenId = State.tokens[0]?.id || null;
           }
@@ -9649,6 +9669,7 @@
           if (layer === "tokens") {
             const removed = State.tokens.filter(t => idSet.has(t.id));
             if (typeof UndoManager !== "undefined") UndoManager.recordDeleted(label, "tokens", removed);
+            if (State.viewMode === "dm") WaitingRoom.noteDeleted(removed);
             State.tokens = State.tokens.filter(t => !idSet.has(t.id));
             this.clear("tokens");
             UI.showToast(count === 1 ? "Deleted 1 token" : `Deleted ${count} tokens`);
@@ -11171,6 +11192,11 @@
         },
 
         async importFromObject(data, { fromSync = false, isSceneLoad = false, skipPendingVideoPlaceholder = false } = {}) {
+          // A saved scene opened into the scene the DM is on replaces it: no longer the Waiting Room
+          if (!fromSync && !isSceneLoad && State.viewMode === "dm" && typeof SceneManager !== "undefined" && SceneManager.getActiveScene) {
+            const a = SceneManager.getActiveScene();
+            if (a) delete a.waitingRoom;
+          }
           data = this.normalizeImportData(data);
           if (!data || typeof data !== "object") {
             if (!fromSync) UI.showToast("Invalid session JSON file.");
@@ -12168,6 +12194,7 @@
         async _switchToScene(id) {
           const target = this.scenes.find(s => s.id === id);
           if (!target) return;
+          if (WaitingRoom._choosing) WaitingRoom.cancelChoose("Send to players was cancelled: you changed scene.");
 
           this.captureCurrentIntoActive();
           this.activeSceneId = id;
@@ -12502,6 +12529,7 @@
         },
 
         async deleteScene(id, { _confirmed = false } = {}) {
+          if (WaitingRoom._choosing) WaitingRoom.cancelChoose("Send to players was cancelled.");
           if (this.scenes.length <= 1) {
             UI.showToast("Cannot close the last remaining scene.");
             return;
@@ -12562,7 +12590,9 @@
               snapshot: snapCopy,
               camera: s.camera,
               sourcePath: s.sourcePath || null,
-              ...(s.nameChosen ? { nameChosen: true } : {})
+              ...(s.nameChosen ? { nameChosen: true } : {}),
+              ...(s.waitingRoom === true ? { waitingRoom: true } : {}),
+              ...(Array.isArray(s.partyGone) && s.partyGone.length ? { partyGone: s.partyGone.slice(-200) } : {})
             });
           }
 
@@ -12605,6 +12635,8 @@
             camera: s.camera && [s.camera.x, s.camera.y, s.camera.zoom].every(Number.isFinite) ? s.camera : null,
             sourcePath: s.sourcePath || null,
             nameChosen: s.nameChosen === true,
+            waitingRoom: s.waitingRoom === true,
+            partyGone: Array.isArray(s.partyGone) ? s.partyGone.filter(k => typeof k === "string" && /^(cf|id):[A-Za-z0-9_:.-]{1,80}$/.test(k)).slice(-200) : [],
             videoBlob: (typeof Blob !== "undefined" && s.videoBlob instanceof Blob) ? s.videoBlob : null
           }));
           this.liveSceneId = this.scenes.some(s => s.id === campaign.liveSceneId) ? campaign.liveSceneId : this.scenes[0].id;
@@ -12803,7 +12835,7 @@
           try {
             SceneManager.captureCurrentIntoActive();
             if (!this.hasContent()) return;
-            const scenes = SceneManager.scenes.map(s => ({ id: s.id, name: s.name, snapshot: s.snapshot, camera: s.camera, sourcePath: s.sourcePath || null, ...(s.nameChosen ? { nameChosen: true } : {}) }));
+            const scenes = SceneManager.scenes.map(s => ({ id: s.id, name: s.name, snapshot: s.snapshot, camera: s.camera, sourcePath: s.sourcePath || null, ...(s.nameChosen ? { nameChosen: true } : {}), ...(s.waitingRoom === true ? { waitingRoom: true } : {}), ...(Array.isArray(s.partyGone) && s.partyGone.length ? { partyGone: s.partyGone.slice(-200) } : {}) }));
             const json = JSON.stringify({ activeSceneId: SceneManager.activeSceneId, liveSceneId: SceneManager.liveSceneId, scenes });
             if (json === this._lastJson) return;
             const videos = {};
@@ -13108,7 +13140,7 @@
         handleGroupMove(act, conn) {
           const g = this.grantFor(conn);
           if (!g || State.viewMode !== "dm") return;
-          if (!SceneManager.isViewingLiveScene()) { SyncManager.sendPrepNotice(null, conn); return; }
+          if (!SceneManager.isViewingLiveScene()) { if (!WaitingRoom.prepGroupMove(act, g)) SyncManager.sendPrepNotice(null, conn); return; }
           const moves = Array.isArray(act.moves) ? act.moves.slice(0, 100) : [];
           // Decide who may move before anything moves (a hero's move must not change which monsters count as seen)
           const ok = [];
@@ -13826,6 +13858,322 @@
         closeWindow() { document.getElementById("rp-name-modal")?.classList.remove("visible"); }
       };
 
+      /* =====================================================================
+         Waiting Room (B12): where players wait while the DM prepares.
+         A new Online Room player who joins a live scene with no heroes goes to a plain, bright "Waiting Room"
+         scene (made live; the DM stays on their own scene). Decided on the DM's page before that device is sent
+         any map. Send to players then carries the party's tokens to the scene that goes live.
+         ===================================================================== */
+      const WaitingRoom = {
+        NAME: "Waiting Room",
+        HOLD_MS: 6000,
+        _choosing: null,
+        isMarked(sc) { return Boolean(sc && sc.waitingRoom === true); },
+        find() { return (SceneManager.scenes || []).find(sc => this.isMarked(sc)) || null; },
+        liveIsWaiting() { return this.isMarked(SceneManager.getLiveScene()); },
+        liveTokens() { return (CharForge.liveSceneTokens() || []).filter(Boolean); },
+        // Hidden heroes count as heroes
+        liveHasHeroes() { return this.liveTokens().some(t => t.type === "player"); },
+        fightOnLive() {
+          if (SceneManager.isViewingLiveScene()) return InitiativeTracker.entries.length > 0;
+          const snap = SceneManager.getLiveScene()?.snapshot;
+          return Boolean(snap && snap.initiative && Array.isArray(snap.initiative.entries) && snap.initiative.entries.length);
+        },
+        hosting() { return OnlineRoom.role === "host" && CharForge.dmRoute && Boolean(SceneManager.scenes && SceneManager.scenes.length); },
+        needed() { return this.hosting() && !this.liveIsWaiting() && !this.liveHasHeroes() && !this.fightOnLive(); },
+
+        // Bright and plain: a light floor, a dark grid, no walls, lighting and fog off
+        makeSnapshot() {
+          const cols = 16, rows = 10, cell = 70;
+          const c = document.createElement("canvas");
+          c.width = cols * cell; c.height = rows * cell;
+          const g = c.getContext("2d");
+          g.fillStyle = "#e6e1d3";
+          g.fillRect(0, 0, c.width, c.height);
+          g.fillStyle = "rgba(95, 168, 154, 0.10)";
+          for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) if ((r + col) % 2 === 0) g.fillRect(col * cell, r * cell, cell, cell);
+          g.fillStyle = "rgba(38, 43, 54, 0.30)";
+          g.textAlign = "center"; g.textBaseline = "middle";
+          // Written across the top rows, clear of the middle where joining tokens go
+          g.font = "600 52px system-ui, sans-serif";
+          g.fillText("Waiting Room", c.width / 2, cell * 0.95);
+          g.font = "400 22px system-ui, sans-serif";
+          g.fillText("The DM is getting the next scene ready", c.width / 2, cell * 1.75);
+          const snap = SceneManager.makeBlankSnapshot(this.NAME, { dataUrl: c.toDataURL("image/png"), width: c.width, height: c.height });
+          snap.grid = { ...snap.grid, color: "#262b36", opacity: 0.35 };
+          snap.lighting = { enabled: false, globalMode: "bright", dmFogOpacity: State.lighting.dmFogOpacity };
+          return snap;
+        },
+        // Make the Waiting Room live (reusing the session's own); the DM's own scene is left as it is
+        open(who) {
+          let sc = this.find();
+          if (!sc) {
+            sc = { id: SceneManager.makeId(), name: this.NAME, snapshot: this.makeSnapshot(), camera: null, waitingRoom: true };
+            SceneManager.scenes.push(sc);
+          } else if (!sc.snapshot) {
+            sc.snapshot = this.makeSnapshot();
+          }
+          if (SceneManager.liveSceneId === sc.id) return sc;
+          if (SceneManager.isViewingLiveScene()) SceneManager.captureCurrentIntoActive();
+          SceneManager.liveSceneId = sc.id;
+          SceneManager.renderSceneBar();
+          State.hasUnsavedChanges = true;
+          SyncManager.broadcastNow({ includeMap: true, includeFog: true });
+          const name = String(who || "A player").slice(0, 40);
+          UI.showToast(`${name} joined. Players are in the Waiting Room while you prepare. Send a scene to players when it's ready.`);
+          if (typeof TableChat !== "undefined") TableChat.logEvent(`${name} joined: players are in the Waiting Room`, { category: "presence", secret: true, broadcast: false });
+          return sc;
+        },
+
+        /* ---------- a new connection: hold its map until we know whether it's a new player ---------- */
+        holdNew(conn) {
+          if (!conn || !this.needed()) return false;
+          conn.__wrHold = true;
+          clearTimeout(conn.__wrTimer);
+          // An old page that never says hello is treated as new (safe: it gets the Waiting Room)
+          conn.__wrTimer = setTimeout(() => this.decide(conn, false, true), this.HOLD_MS);
+          return true;
+        },
+        knownDevice(device) {
+          CoDm.ensure();
+          const dev = CoDm.cleanDevice(device);
+          return Boolean(dev && CoDm.devices && CoDm.devices[dev]);
+        },
+        // From player-hello (returning = this device was in the room before) or the hold timer
+        decide(conn, returning, fromTimer = false) {
+          if (!conn || !conn.__wrHold) return;
+          if (SceneManager._switching) { setTimeout(() => this.decide(conn, returning, fromTimer), 300); return; }
+          clearTimeout(conn.__wrTimer);
+          if (!returning && this.needed()) this.open(conn.__num ? `Player ${conn.__num}` : "A player");
+          delete conn.__wrHold;
+          if (fromTimer && OnlineRoom.connections.includes(conn)) {
+            const payload = SceneManager.getLiveScenePayload({ includeMap: true, includeFog: true, sanitizeForPlayers: true });
+            OnlineRoom.sendChunked(conn, { type: "dm-state", payload, __vttSync: true, senderId: SyncManager.tabId });
+            SyncManager.sendVideoToRoom(conn);
+          }
+        },
+        // Map state never reaches a held connection
+        blocks(conn, envelope) {
+          return Boolean(conn && conn.__wrHold && envelope && /^dm-(state|camera|video-data)$/.test(envelope.type));
+        },
+
+        /* ---------- moves while the DM prepares another scene ---------- */
+        liveRoomSnap() {
+          if (SceneManager.isViewingLiveScene()) return null;
+          const live = SceneManager.getLiveScene();
+          const snap = live && live.snapshot;
+          if (!this.isMarked(live) || !snap) return null;
+          if ((Array.isArray(snap.obstacles) && snap.obstacles.length) || (snap.lighting && snap.lighting.enabled !== false)) return null;
+          return snap;
+        },
+        clampTo(snap, x, y) {
+          const cell = Number(snap.grid && snap.grid.cellSize) || 70;
+          const W = Number(snap.map && snap.map.width) || 1120, H = Number(snap.map && snap.map.height) || 700;
+          return { x: Math.max(cell / 2, Math.min(W - cell / 2, x)), y: Math.max(cell / 2, Math.min(H - cell / 2, y)) };
+        },
+        // A player's move-token in prep: true when it was the Waiting Room's to handle
+        prepMove(act) {
+          const snap = this.liveRoomSnap();
+          if (!snap) return false;
+          const tok = (snap.tokens || []).find(t => t && t.id === act.tokenId);
+          const x = Number(act.x), y = Number(act.y);
+          if (!tok || tok.type !== "player" || tok.hidden || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+          const p = this.clampTo(snap, x, y);
+          tok.x = p.x; tok.y = p.y;
+          State.hasUnsavedChanges = true;
+          SyncManager.broadcastNow({ includeMap: false, includeFog: true });
+          return true;
+        },
+        // A Co-DM's group move in prep: heroes only
+        prepGroupMove(act, grant) {
+          const snap = this.liveRoomSnap();
+          if (!snap) return false;
+          const moves = Array.isArray(act.moves) ? act.moves.slice(0, 100) : [];
+          const seen = new Set();
+          let moved = 0;
+          for (const m of moves) {
+            const tok = m && typeof m.tokenId === "string" ? (snap.tokens || []).find(t => t && t.id === m.tokenId) : null;
+            const x = Number(m && m.x), y = Number(m && m.y);
+            if (!tok || tok.type !== "player" || tok.hidden || seen.has(tok.id) || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+            seen.add(tok.id);
+            const p = this.clampTo(snap, x, y);
+            if (Math.hypot(p.x - tok.x, p.y - tok.y) <= 1) continue;
+            tok.x = p.x; tok.y = p.y; moved++;
+          }
+          if (moved) {
+            CoDm.logBy(grant, `moved ${moved} token${moved === 1 ? "" : "s"}`);
+            State.hasUnsavedChanges = true;
+          }
+          SyncManager.broadcastNow({ includeMap: false, includeFog: true });
+          return true;
+        },
+
+        /* ---------- the party's tokens on Send to players ---------- */
+        partyKey(t) { return t.cfHero ? `cf:${t.cfHero}` : `id:${t.id}`; },
+        // Joined Herobinder heroes and tokens linked to a room player (connected or not)
+        isParty(t) {
+          if (!t || t.type !== "player") return false;
+          if (t.cfHero) return CharForge.last && Array.isArray(CharForge.last.heroes) ? CharForge.last.heroes.some(h => h.id === t.cfHero) : true;
+          return Boolean(RoomPlayers.ownerOf(t));
+        },
+        sceneTokens(sc) {
+          if (!sc) return null;
+          if (sc.id === SceneManager.activeSceneId) return State.tokens;
+          if (!sc.snapshot) return null;
+          if (!Array.isArray(sc.snapshot.tokens)) sc.snapshot.tokens = [];
+          return sc.snapshot.tokens;
+        },
+        // The DM deleted a hero token from the scene they're on: Send to players won't put it back there
+        noteDeleted(list) {
+          const sc = SceneManager.getActiveScene && SceneManager.getActiveScene();
+          if (!sc || !Array.isArray(list)) return;
+          const keys = list.filter(t => t && t.type === "player").map(t => this.partyKey(t));
+          if (!keys.length) return;
+          sc.partyGone = [...new Set([...(Array.isArray(sc.partyGone) ? sc.partyGone : []), ...keys])].slice(-200);
+          // A Herobinder hero deleted from a scene is also not placed there again when it's live (CharForge.isDeleted)
+          const cf = list.filter(t => t && t.cfHero).map(t => `${sc.id}:${t.cfHero}`);
+          if (cf.length) {
+            CharForge.deleted = [...new Set([...(CharForge.deleted || []), ...cf])].slice(-200);
+            CharForge.saveStored();
+          }
+        },
+        goneFrom(sc, t) {
+          const k = this.partyKey(t);
+          if (Array.isArray(sc.partyGone) && sc.partyGone.includes(k)) return true;
+          return Boolean(t.cfHero && (CharForge.deleted || []).includes(`${sc.id}:${t.cfHero}`));
+        },
+        plan(targetId) {
+          const target = SceneManager.scenes.find(sc => sc.id === targetId);
+          const live = SceneManager.getLiveScene();
+          if (!target || !live || target.id === live.id) return null;
+          const out = this.liveTokens();
+          const into = this.sceneTokens(target);
+          if (!into) return null;
+          const party = out.filter(t => this.isParty(t));
+          const have = new Map(into.filter(t => t && t.type === "player").map(t => [this.partyKey(t), t]));
+          const missing = party.filter(t => !have.has(this.partyKey(t)) && !this.goneFrom(target, t));
+          const already = party.filter(t => have.has(this.partyKey(t))).map(t => [t, have.get(this.partyKey(t))]);
+          return { target, live, out, into, party, missing, already };
+        },
+        // The Send to players button
+        send(targetId = SceneManager.activeSceneId) {
+          if (this._choosing) return;
+          const p = this.plan(targetId);
+          if (!p) { SceneManager.setLiveScene(targetId); return; }
+          if (!p.missing.length || this.isMarked(p.target)) { this.finish(p, null); return; }
+          this.beginChoose(p.target.id);
+        },
+        beginChoose(targetId) {
+          this._choosing = { targetId, liveId: SceneManager.liveSceneId };
+          const ban = document.getElementById("party-spot-banner");
+          const sc = SceneManager.scenes.find(x => x.id === targetId);
+          if (ban) {
+            ban.querySelector(".align-banner-desc").textContent = `Click or tap where the party starts on "${sc ? sc.name : "this scene"}". Esc cancels.`;
+            ban.classList.add("visible");
+          }
+          document.querySelector(".viewport")?.classList.add("party-spot-mode");
+        },
+        cancelChoose(why = "") {
+          if (!this._choosing) return;
+          this._choosing = null;
+          document.getElementById("party-spot-banner")?.classList.remove("visible");
+          document.querySelector(".viewport")?.classList.remove("party-spot-mode");
+          if (why) UI.showToast(why);
+        },
+        // The DM picked the spot (world coordinates on the scene they're on)
+        chosen(wx, wy) {
+          const ch = this._choosing;
+          if (!ch) return;
+          this.cancelChoose();
+          if (SceneManager.activeSceneId !== ch.targetId || !SceneManager.scenes.some(sc => sc.id === ch.targetId) || SceneManager.liveSceneId === ch.targetId) {
+            UI.showToast("That scene changed, so nothing was sent. Press Send to players again.");
+            return;
+          }
+          const p = this.plan(ch.targetId);
+          if (!p) { UI.showToast("Nothing was sent. Press Send to players again."); return; }
+          this.finish(p, Number.isFinite(wx) && Number.isFinite(wy) ? { x: wx, y: wy } : null);
+        },
+        geometry(sc) {
+          const viewing = sc.id === SceneManager.activeSceneId;
+          const snap = sc.snapshot || {};
+          const map = viewing ? State.map : (snap.map || {});
+          const cell = Number(viewing ? State.grid.cellSize : snap.grid && snap.grid.cellSize) || 70;
+          const obstacles = ((viewing ? State.obstacles : snap.obstacles) || []).filter(o => o && ObstacleManager.blocksMovement(o));
+          return { W: Number(map.width) || 1400, H: Number(map.height) || 980, cell, obstacles };
+        },
+        // Free squares around the spot, not through a wall from it
+        spots(g, spot, taken, n) {
+          const c = g.cell;
+          const cross = (ax, ay, bx, by, o) => {
+            const d = (bx - ax) * (o.y2 - o.y1) - (by - ay) * (o.x2 - o.x1);
+            if (Math.abs(d) < 1e-9) return false;
+            const t = ((o.x1 - ax) * (o.y2 - o.y1) - (o.y1 - ay) * (o.x2 - o.x1)) / d;
+            const u = ((o.x1 - ax) * (by - ay) - (o.y1 - ay) * (bx - ax)) / d;
+            return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+          };
+          const inMap = (x, y) => x >= c / 2 && y >= c / 2 && x <= g.W - c / 2 && y <= g.H - c / 2;
+          const sx = Math.max(c / 2, Math.min(g.W - c / 2, spot.x)), sy = Math.max(c / 2, Math.min(g.H - c / 2, spot.y));
+          const col0 = Math.floor(sx / c), row0 = Math.floor(sy / c);
+          const cx = (col0 + 0.5) * c, cy = (row0 + 0.5) * c;
+          const out = [];
+          for (let ring = 0; ring < 12 && out.length < n; ring++) {
+            const ringPts = [];
+            for (let dc = -ring; dc <= ring; dc++) for (let dr = -ring; dr <= ring; dr++) {
+              if (Math.max(Math.abs(dc), Math.abs(dr)) !== ring) continue;
+              const x = cx + dc * c, y = cy + dr * c;
+              if (!inMap(x, y)) continue;
+              if (taken.some(t => Math.hypot(t.x - x, t.y - y) < c * 0.6)) continue;
+              if (g.obstacles.some(o => cross(sx, sy, x, y, o))) continue;
+              ringPts.push({ x, y, d: Math.hypot(dc, dr) });
+            }
+            ringPts.sort((a, b) => a.d - b.d);
+            for (const q of ringPts) { if (out.length >= n) break; out.push(q); taken.push(q); }
+          }
+          while (out.length < n) out.push({ x: sx, y: sy });   // no room left: on the spot itself
+          return out;
+        },
+        copyOf(t, x, y) {
+          const c = JSON.parse(JSON.stringify(t));
+          c.x = x; c.y = y;
+          c.visionEnabled = true;
+          delete c.joinHold;
+          return c;
+        },
+        // HP and conditions are the party's own wherever its tokens are
+        carryValues(from, to) {
+          for (const k of ["hp", "maxHp", "tempHp", "ward", "statuses", "cfSpell", "cfExhaustion"]) {
+            if (from[k] !== undefined) to[k] = Array.isArray(from[k]) ? from[k].slice() : from[k];
+          }
+        },
+        finish(p, spot) {
+          const { target, live, into, missing, already } = p;
+          if (missing.length) {
+            const g = this.geometry(target);
+            const at = spot || { x: g.W / 2, y: g.H / 2 };
+            const places = this.spots(g, at, into.filter(t => t && Number.isFinite(t.x)).map(t => ({ x: t.x, y: t.y })), missing.length);
+            missing.forEach((t, i) => into.push(this.copyOf(t, places[i].x, places[i].y)));
+          }
+          for (const [from, to] of already) this.carryValues(from, to);
+          // The party leaves the Waiting Room with them; other scenes keep their tokens for later
+          if (this.isMarked(live)) {
+            // Only those that went: a hero the DM deleted from the target stays where it is
+            const went = [...missing, ...already.map(([from]) => from)];
+            const leaving = new Set(went.map(t => t.id));
+            const toks = this.sceneTokens(live);
+            if (toks) for (let i = toks.length - 1; i >= 0; i--) if (toks[i] && leaving.has(toks[i].id)) toks.splice(i, 1);
+            const seen = CharForge._seenOnLive && CharForge._seenOnLive[live.id];
+            if (seen) for (const t of went) if (t.cfHero) seen.delete(t.cfHero);
+          }
+          if (missing.length && target.id === SceneManager.activeSceneId) {
+            FogEngine.markDirty(true);
+            if (State.activeLayer === "tokens") UI.renderInspector();
+            Renderer.requestRender();
+          }
+          State.hasUnsavedChanges = true;
+          SceneManager.setLiveScene(target.id);
+        }
+      };
+
       const OnlineRoom = {
         PEER_PREFIX: "arcanetable-vtt-",
         CHUNK_SIZE: 46000,
@@ -13984,6 +14332,7 @@
 
         sendChunked(conn, envelope) {
           if (!conn || !conn.open) return;
+          if (WaitingRoom.blocks(conn, envelope)) return;
           const str = JSON.stringify(envelope);
           if (str.length <= this.CHUNK_SIZE) {
             try { conn.send({ __raw: str }); } catch (_) {}
@@ -14052,7 +14401,14 @@
                 return;
               }
               this.notePlayerId(msg, conn);
-              if (msg && msg.type === "player-hello" && this.role === "host") { CoDm.noteHello(conn, msg.device); RoomPlayers.noteHello(conn); }
+              if (msg && msg.type === "player-hello" && this.role === "host") {
+                const returning = conn && conn.__wrHold ? WaitingRoom.knownDevice(msg.device) : false;
+                CoDm.noteHello(conn, msg.device); RoomPlayers.noteHello(conn);
+                if (conn && conn.__wrHold) {
+                  WaitingRoom.decide(conn, returning);
+                  if (conn.__wrHold) return;   // waiting for a scene switch to finish: decide() sends the map then
+                }
+              }
               SyncManager.handleIncoming(msg, null, conn);
             } catch (_) {}
             return;
@@ -14124,15 +14480,18 @@
                 if (!this.connections.includes(conn)) this.connections.push(conn);
                 SyncManager.updateSyncUI();
                 this.renderModal();
-                // Push full LIVE scene immediately to the newly connected player
-                const payload = SceneManager.getLiveScenePayload({ includeMap: true, includeFog: true, sanitizeForPlayers: true });
-                this.sendChunked(conn, {
-                  type: "dm-state",
-                  payload,
-                  __vttSync: true,
-                  senderId: SyncManager.tabId
-                });
-                SyncManager.sendVideoToRoom(conn);
+                // Push full LIVE scene immediately to the newly connected player, unless it may be going to the
+                // Waiting Room: then nothing about the map goes out until its hello says who it is (WaitingRoom)
+                if (!WaitingRoom.holdNew(conn)) {
+                  const payload = SceneManager.getLiveScenePayload({ includeMap: true, includeFog: true, sanitizeForPlayers: true });
+                  this.sendChunked(conn, {
+                    type: "dm-state",
+                    payload,
+                    __vttSync: true,
+                    senderId: SyncManager.tabId
+                  });
+                  SyncManager.sendVideoToRoom(conn);
+                }
                 if (typeof TableChat !== "undefined") {
                   SyncManager.broadcastChatHistory(TableChat.serialize({ forPlayers: true }), null, conn);
                   TableChat.logEvent(`Player joined Online Room (${this.connections.length} online)`, { category: "presence" });
@@ -14850,7 +15209,7 @@
             this.updateSyncUI();
             const fullPayload = SceneManager.getLiveScenePayload({ includeMap: true, includeFog: true, includeAvatars: true, forceManualFog: true, sanitizeForPlayers: true });
             this.postEnvelope({ type: "dm-state", payload: fullPayload }, sourceWin || null, sourcePeerConn || null);
-            if (!SceneManager.isViewingLiveScene()) this.sendPrepNotice(sourceWin, sourcePeerConn);
+            if (!SceneManager.isViewingLiveScene() && !WaitingRoom.liveRoomSnap()) this.sendPrepNotice(sourceWin, sourcePeerConn);
             if (typeof TableChat !== "undefined") {
               this.broadcastChatHistory(TableChat.serialize({ forPlayers: true }), sourceWin || null, sourcePeerConn || null);
             }
@@ -15025,8 +15384,12 @@
             if (act.kind === "move-group") { CoDm.handleGroupMove(act, sourcePeerConn); return; }
             if (act.kind === "init-start") { InitiativeTracker.onStartRequest(act, sourcePeerConn); return; }
             // The DM is preparing another scene: players' moves can't be checked against the live one
+            // (except in the Waiting Room: no walls, no lighting, heroes only, written to its own snapshot)
+            if (!SceneManager.isViewingLiveScene() && act.kind === "move-token" && WaitingRoom.prepMove(act)) return;
+            // Refused for real: the older path below applied the move unchecked (through walls) after the notice
             if (!SceneManager.isViewingLiveScene() && (act.kind === "move-token" || act.kind === "toggle-portal")) {
               this.sendPrepNotice(sourceWin, sourcePeerConn);
+              return;
             }
 
             if (SceneManager.isViewingLiveScene()) {
@@ -16145,6 +16508,11 @@
           if (changed) this.saveStored();
         },
         placeJoined(joined) {
+          // The first hero joins a live scene with no heroes while a room is hosted: to the Waiting Room
+          if (WaitingRoom.needed() && [...joined.keys()].some(id => !this.isDeleted(id))) {
+            const first = [...joined.values()].find(h => !this.isDeleted(h.id));
+            WaitingRoom.open(first && first.name ? String(first.name) : "A hero");
+          }
           const toks = this.liveSceneTokens();
           if (!toks) return;
           const present = new Set(toks.filter(t => t && t.cfHero).map(t => t.cfHero));
@@ -16167,6 +16535,8 @@
         placeAgain(heroId) {
           const key = this.deletedKey(heroId);
           this.deleted = (this.deleted || []).filter(k => k !== key);
+          const liveSc = SceneManager.getLiveScene && SceneManager.getLiveScene();
+          if (liveSc && Array.isArray(liveSc.partyGone)) liveSc.partyGone = liveSc.partyGone.filter(k => k !== `cf:${heroId}`);
           if (this._seenOnLive) for (const k of Object.keys(this._seenOnLive)) this._seenOnLive[k].delete(heroId);
           this.saveStored();
           if (this.last) this.placeJoined(new Map(this.last.heroes.filter(h => h.id === heroId).map(h => [h.id, h])));
@@ -18660,6 +19030,7 @@
           FogEngine.initForMap(State.map.width, State.map.height);
           const activeSc = SceneManager.getActiveScene();
           if (activeSc) {
+            delete activeSc.waitingRoom;   // a map loaded into the Waiting Room makes it an ordinary scene
             SceneManager.autoName(activeSc, State.map.name);
             SceneManager.captureCurrentIntoActive();
             SceneManager.renderSceneBar();
@@ -19422,6 +19793,7 @@
 
           const activeSc = SceneManager.getActiveScene();
           if (activeSc) {
+            delete activeSc.waitingRoom;   // a map loaded into the Waiting Room makes it an ordinary scene
             SceneManager.autoName(activeSc, parsed.name || activeSc.name);
             SceneManager.captureCurrentIntoActive();
             SceneManager.renderSceneBar();
@@ -19693,6 +20065,7 @@
               FogEngine.initForMap(img.naturalWidth, img.naturalHeight);
               const activeSc = SceneManager.getActiveScene();
               if (activeSc) {
+                delete activeSc.waitingRoom;   // a map loaded into the Waiting Room makes it an ordinary scene
                 if (wasSample || /^Scene \d+$/.test(activeSc.name)) {
                   SceneManager.autoName(activeSc, State.map.name.replace(/\.[^/.]+$/, ""));
                 }
@@ -22771,6 +23144,27 @@
 
       function bindCanvasEvents() {
         viewportEl.addEventListener("contextmenu", (e) => e.preventDefault());
+
+        // Send to players is waiting for the party's starting spot: the next press on the map picks it
+        const partyBanner = document.getElementById("party-spot-banner");
+        if (partyBanner) {
+          ["pointerdown", "pointerup", "click"].forEach(ev => partyBanner.addEventListener(ev, (e) => e.stopPropagation()));
+          document.getElementById("btn-party-spot-cancel")?.addEventListener("click", () => WaitingRoom.cancelChoose());
+        }
+        const partyPick = (e) => {
+          if (!WaitingRoom._choosing || State.viewMode !== "dm") return;
+          if (e.target && e.target.closest && e.target.closest("#party-spot-banner, #map-dock, .floating-panel, button, input, select, textarea")) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (e.type !== "pointerdown") return;
+          const r = viewportEl.getBoundingClientRect();
+          const w = Coords.screenToWorld(e.clientX - r.left, e.clientY - r.top);
+          WaitingRoom.chosen(w.x, w.y);
+        };
+        ["pointerdown", "pointermove", "pointerup", "mousedown", "touchstart"].forEach(ev => viewportEl.addEventListener(ev, partyPick, { capture: true, passive: false }));
+        window.addEventListener("keydown", (e) => {
+          if (WaitingRoom._choosing && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); WaitingRoom.cancelChoose(); }
+        }, { capture: true });
 
         // Prevent clicks/taps on floating banners from reaching the canvas underneath
         const touchBarEl = document.getElementById("touch-move-bar");
@@ -29740,7 +30134,7 @@
           document.getElementById("btn-inspector-reset-layout")?.addEventListener("click", () => this.resetInspectorCardLayout());
 
           // Phase 8: Multi-Scene Tab Bar controls
-          document.getElementById("btn-send-scene-live").addEventListener("click", () => SceneManager.setLiveScene());
+          document.getElementById("btn-send-scene-live").addEventListener("click", () => WaitingRoom.send());
           (() => {
             const dock = document.getElementById("map-dock");
             const fold = document.getElementById("btn-dock-fold");

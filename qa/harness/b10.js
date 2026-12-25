@@ -138,6 +138,8 @@ async function typeName(p, name) {
   ctx = await L.newContext(b, { ...P, viewport: { width: 1440, height: 900 } });
   dm = await L.open(ctx, '', 'DM');
   const CODE = 'BLANK-4821-K7QM';
+  // B12: a join on a live scene with no heroes goes to the Waiting Room; a hidden hero keeps these joins on the blank scene
+  await dm.evaluate(() => { const T = window.__T; const t = T.TokenManager.makeTokenObject({ type: 'player', name: 'Unseen', x: 105, y: 105 }); t.hidden = true; T.State.tokens.push(t); T.SceneManager.captureCurrentIntoActive(); T.State.hasUnsavedChanges = false; });
   await dm.evaluate((c) => window.__T.OnlineRoom.hostRoom(c), CODE); await wait(dm, 1200);
   const before = await st(dm);
   const pcx = await L.newContext(b, { ...P, nameWindow: true });
@@ -152,6 +154,7 @@ async function typeName(p, name) {
   const dmN = await L.open(ctxN, '', 'DMN');
   await dmN.click('#btn-new-scene'); await wait(dmN, 1200);
   await dmN.evaluate(() => { const T = window.__T; T.SceneManager.setLiveScene(T.SceneManager.activeSceneId); });
+  await dmN.evaluate(() => { const T = window.__T; const t = T.TokenManager.makeTokenObject({ type: 'player', name: 'Unseen', x: 105, y: 105 }); t.hidden = true; T.State.tokens.push(t); T.SceneManager.captureCurrentIntoActive(); T.State.hasUnsavedChanges = false; });
   await dmN.evaluate((c) => window.__T.OnlineRoom.hostRoom(c), 'NEWSC-4821-K7QM'); await wait(dmN, 1200);
   const pcxN = await L.newContext(b, { ...P, nameWindow: true });
   const AN = await L.open(pcxN, '#room=NEWSC-4821-K7QM', 'AN');
@@ -177,6 +180,7 @@ async function typeName(p, name) {
   ctx = await L.newContext(b, { ...P, viewport: { width: 1440, height: 900 } });
   dm = await ctx.newPage(); dm.__errs = []; dm.on('pageerror', e => dm.__errs.push('CFDM ' + e.message));
   await dm.goto('http://127.0.0.1:8765/' + (process.env.CF_APP || 'app-cf.html')); await dm.waitForFunction(() => window.__T && window.__T.State); await wait(dm, 800);
+  await dm.evaluate(() => { const T = window.__T; const t = T.TokenManager.makeTokenObject({ type: 'player', name: 'Unseen', x: 105, y: 105 }); t.hidden = true; T.State.tokens.push(t); T.SceneManager.captureCurrentIntoActive(); T.State.hasUnsavedChanges = false; });
   await dm.evaluate((c) => window.__T.OnlineRoom.hostRoom(c), 'HERO-4821-K7QM'); await wait(dm, 1200);
   const exB0 = (await st(dm)).explored;
   await dm.evaluate(() => window.__T.OnlineRoom.openModal('host')); await wait(dm, 300);
