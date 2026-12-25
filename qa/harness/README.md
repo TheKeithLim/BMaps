@@ -30,3 +30,4 @@ starts with Pass, Fail, Unknown or Blocked. To test a single script, run `./buil
 - Generated files (app.html, app-cf.html, runs/, shots/, results-*.json) are git-ignored.
 
 - `b9` also needs `old-app.html` / `old-app-cf.html` (the build before the rename): `run-all.sh` makes them from `OLD_REV` (default 117c56c) with `PREFIX=old- ./build.sh`.
+- Since B10 the app starts with a blank scene. `L.newContext()` loads the Sunken Keep on DM pages right after `init()`, through the app's own `loadSampleDungeon()`, so older tests see the start they were written for; `layout.js` calls `L.addSampleStart(ctx)` for its own contexts. New tests that check the real start pass `{ plainStart: true }` (see `b10.js`).

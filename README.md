@@ -11,7 +11,7 @@ A self-contained, single-file **D&D 5e Virtual Tabletop** built with HTML5 Canva
 The app works from any repository name: the deploy workflow and the app use only relative paths and the page's own address.
 
 ## Key Features
-- **Map Import & Strictly Square 5ft Grid**: Upload PNG/JPG/WebP battlemaps (or `.dd2vtt` / `.uvtt` Universal VTT files) with a built-in *Sunken Keep* sample dungeon and Roll20-style drag-box **Align to Grid**.
+- **Map Import & Strictly Square 5ft Grid**: Upload PNG/JPG/WebP battlemaps (or `.dd2vtt` / `.uvtt` Universal VTT files) with a built-in *Sunken Keep* sample dungeon (Campaign > Load Sample Dungeon; the app itself starts with a blank scene) and Roll20-style drag-box **Align to Grid**.
 - **Tokens, Waypoints & DMG 5/10/5 Ruler**: Player and monster tokens (`1×1`–`4×4`) with avatars, HP bars, status effects, 5e vision/light/Darkvision, waypoint movement, and alternating 5/10/5 diagonal distance measurement. Squares entered inside a **Difficult Terrain** ground effect count double in the ruler and token-move readouts.
 - **Textured Walls, Doors & Windows**: Vector walls, lockable oak/iron doors, clear glass windows (openable like transparent doors), and opaque shuttered windows with adjustable thickness and auto-carving.
 - **2D Raycasting, Shared Lighting & 3-Tier Fog of War**: Real-time line of sight, global Bright Light vs. Darkness, shared light sources + map light fixtures, grayscale Darkvision, and DM Reveal Map / Draw Fog / Reset Fog tools (brush & polygon).

@@ -43,7 +43,7 @@ const toastHook = () => { window.__toasts = []; const el = document.getElementBy
   await shot(pg, 'p6-scenes');
   // close a scene with content
   await pg.click('#scene-tabs-list .scene-tab >> nth=0'); await pg.waitForTimeout(600);
-  let dialogs = 0; pg.on('dialog', d => { dialogs++; d.dismiss(); });
+  let dialogs = 0; pg.on('dialog', d => { if (d.type() === 'beforeunload') return; dialogs++; d.dismiss(); });   // leave prompts: see the reload below
   const modalBefore = await T(() => document.querySelectorAll('.modal-backdrop.visible').length);
   await pg.click('#scene-tabs-list .scene-tab >> nth=1 >> .scene-tab-close'); await pg.waitForTimeout(700);
   const modalAfter = await T(() => document.querySelectorAll('.modal-backdrop.visible').length);
@@ -101,6 +101,8 @@ const toastHook = () => { window.__toasts = []; const el = document.getElementBy
   });
   const diff = (a, b, path = '') => { const out = []; if (a === undefined) return []; if (typeof a !== typeof b || Array.isArray(a) !== Array.isArray(b)) return [`${path}: ${JSON.stringify(a)?.slice(0, 60)} → ${JSON.stringify(b)?.slice(0, 60)}`]; if (a && typeof a === 'object') { const ks = new Set([...Object.keys(a), ...Object.keys(b)]); for (const k of ks) out.push(...diff(a[k], b[k], path + '.' + k)); return out; } return (a === b || a === undefined) ? [] : [`${path}: ${JSON.stringify(a)?.slice(0, 60)} → ${JSON.stringify(b)?.slice(0, 60)}`]; };
 
+  // Since B11 the rename in P6-04 counts as unsaved, so the reload raises the leave warning: leave anyway
+  pg.once('dialog', d => d.accept().catch(() => {}));
   await pg.reload(); await pg.waitForFunction(() => window.__T && window.__T.State); await pg.waitForTimeout(700); await pg.evaluate(toastHook);
   { const [fc] = await Promise.all([pg.waitForEvent('filechooser'), pg.click('#btn-upload-map')]); await fc.setFiles(F + 'map.png'); await pg.waitForTimeout(1800); }
   await buildRich(pg); await pg.waitForTimeout(300);

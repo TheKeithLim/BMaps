@@ -3,6 +3,7 @@ const URL='http://127.0.0.1:8765/' + (process.env.APP || 'app.html');
 const res=[];const check=(id,d,ok,info)=>{res.push(ok);console.log((ok?'Pass':'Fail')+'\t'+id+' '+d+' — '+JSON.stringify(info))};
 (async()=>{const b=await chromium.launch();
  const ctx=await b.newContext({viewport:{width:1400,height:900}});
+ await require('./lib.js').addSampleStart(ctx);   // the start these checks were written for (B10: the app starts blank)
  const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));
  await p.goto(URL);await p.waitForFunction(()=>window.__T&&window.__T.State);await p.waitForTimeout(800);
  const S=()=>p.evaluate(()=>({grid:document.getElementById('btn-toggle-grid').getAttribute('aria-pressed'),snap:document.getElementById('btn-toggle-snap').getAttribute('aria-pressed'),zoom:document.getElementById('zoom-readout').textContent,dice:document.getElementById('dice-panel').classList.contains('open'),init:document.getElementById('init-panel').classList.contains('open'),chat:document.getElementById('chat-panel').classList.contains('open')}));
@@ -46,6 +47,7 @@ const res=[];const check=(id,d,ok,info)=>{res.push(ok);console.log((ok?'Pass':'F
  await ctx.close();
  // mobile
  const m=await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ await require('./lib.js').addSampleStart(m);
  const q=await m.newPage();const merr=[];q.on('pageerror',e=>merr.push(e.message));
  await q.goto(URL);await q.waitForFunction(()=>window.__T&&window.__T.State);await q.waitForTimeout(800);
  const mb=await q.evaluate(()=>{const lb=document.querySelector('.leftbar').getBoundingClientRect();const vp=document.getElementById('viewport').getBoundingClientRect();return {railTop:Math.round(lb.top),railH:Math.round(lb.height),vpBottom:Math.round(vp.bottom),vpW:Math.round(vp.width),dockCollapsed:document.getElementById('map-dock').classList.contains('collapsed'),toggleVis:(()=>{const r=document.getElementById('btn-toggle-inspector').getBoundingClientRect();return r.right<=innerWidth&&r.left>=0})()}});

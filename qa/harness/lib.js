@@ -37,10 +37,30 @@ const FAKE_PEER = `(() => {
 })();`;
 
 const peerRegistry = new Map();
+// Since B10 the DM's page starts with a blank scene. Tests written for the old start (the Sunken Keep loaded by
+// init()) get it back here, through the app's own loadSampleDungeon(), right after init() on the DM's page, and
+// the start state as init() used to leave it: one live scene of the sample, no undo step, nothing unsaved.
+// New tests pass { plainStart: true } to see the app's own start.
+async function addSampleStart(ctx) {
+  await ctx.addInitScript(() => {
+    if (window.location.hash || /[?&]player\b/i.test(window.location.search)) return;
+    document.addEventListener('DOMContentLoaded', () => {
+      const T = window.__T; if (!T || !T.MapManager) return;
+      if (T.State.map.isSample) return;            // a build from before B10 already loaded it
+      T.MapManager.loadSampleDungeon();
+      T.SceneManager.initFromCurrentState();
+      T.MapManager.undoStack = [];
+      if (T.UndoManager && T.UndoManager.clear) T.UndoManager.clear();
+      T.State.hasUnsavedChanges = false;
+      T.UI.updateQuickStartStrip();
+    });
+  });
+}
 async function newContext(browser, opts = {}) {
-  const { nameWindow = false, ...ctxOpts } = opts;
+  const { nameWindow = false, plainStart = false, ...ctxOpts } = opts;
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1, ...ctxOpts });
   await ctx.addInitScript(FAKE_PEER);
+  if (!plainStart) await addSampleStart(ctx);
   // Room players without a hero get the "What do you call yourself?" window (B8). Tests written before it
   // run with it hidden, so their clicks reach the map; B8 tests pass { nameWindow: true }.
   if (!nameWindow) await ctx.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = '#rp-name-modal{display:none!important}'; document.head.appendChild(st); }); });
@@ -74,4 +94,4 @@ const shot = (page, name) => page.screenshot({ path: `${S}/shots/${name}.png` })
 async function screenPos(page, wx, wy) {
   return page.evaluate(([x, y]) => { const T = window.__T; const s = T.Coords.worldToScreen(x, y); const r = document.querySelector('.viewport').getBoundingClientRect(); return { x: r.left + s.x, y: r.top + s.y }; }, [wx, wy]);
 }
-module.exports = { chromium, fs, S, BASE, results, check, save, setPass, newContext, open, shot, screenPos };
+module.exports = { chromium, fs, S, BASE, results, check, save, setPass, newContext, addSampleStart, open, shot, screenPos };

@@ -2294,6 +2294,21 @@
       border-radius: 3px;
     }
     .scene-tab-close:hover { color: #f28b8b; background: rgba(224, 90, 90, 0.18); }
+    .scene-tab-rename {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 0 3px;
+      height: 20px;
+      border-radius: 3px;
+    }
+    .scene-tab-rename svg { width: 12px; height: 12px; }
+    .scene-tab-rename:hover { color: var(--text-primary); background: var(--bg-hover); }
+    .scene-tab-rename:focus-visible, .scene-tab-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
     .scene-actions {
       display: flex;
@@ -2991,9 +3006,20 @@
       .app-shell,
       .app-shell.inspector-collapsed {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: var(--topbar-h) 34px minmax(0, 1fr) calc(var(--mrail-h) + env(safe-area-inset-bottom));
+        grid-template-rows: var(--topbar-h) 40px minmax(0, 1fr) calc(var(--mrail-h) + env(safe-area-inset-bottom));
         grid-template-areas: "top" "scenes" "stage" "rail";
       }
+      /* Scene tabs: a finger-sized rename button on the active tab */
+      .scene-tab { height: 32px; }
+      /* The pencil comes first on phones: a tab wider than the strip still shows it once scrolled to its start */
+      .scene-live-pill { order: -2; }
+      .scene-tab-rename { order: -1; margin: 0 -4px 0 -6px; }
+      /* Keep room for the tabs: shorter scene buttons; the dashed edge and Send to players already show prep */
+      .scene-act-long { display: none; }
+      .scene-scroll-btn { display: none !important; }
+      #prep-mode-pill { display: none !important; }
+      .scene-tab-rename { min-width: 36px; height: 32px; }
+      .scene-tab-rename svg { width: 15px; height: 15px; }
       .app-shell.player-mode {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: var(--topbar-h) minmax(0, 1fr) calc(var(--mrail-h) + env(safe-area-inset-bottom));
@@ -3225,11 +3251,11 @@
       </div>
       <div class="scene-actions">
         <span class="prep-banner-pill" id="prep-mode-pill" style="display:none;" title="Prepping — Players stay on LIVE scene">Prepping</span>
-        <button class="btn btn-xs btn-green" id="btn-send-scene-live" style="display:none; flex:0 0 auto; padding:0 9px; height:24px;" title="Switch the Player TV &amp; Online Room to this scene">
-          Send to players
+        <button class="btn btn-xs btn-green" id="btn-send-scene-live" style="display:none; flex:0 0 auto; padding:0 9px; height:24px;" title="Switch the Player TV &amp; Online Room to this scene" aria-label="Send to players">
+          Send<span class="scene-act-long"> to players</span>
         </button>
-        <button class="btn btn-xs" id="btn-new-scene" style="flex:0 0 auto; padding:0 8px; height:24px;" title="Create a new blank Scene tab">+ New Scene</button>
-        <button class="btn btn-xs" id="btn-import-scene-tab" style="flex:0 0 auto; padding:0 8px; height:24px;" title="Import a saved JSON into a new Scene tab">+ Import Scene</button>
+        <button class="btn btn-xs" id="btn-new-scene" style="flex:0 0 auto; padding:0 8px; height:24px;" title="Create a new blank Scene tab" aria-label="New scene">+<span class="scene-act-long"> New Scene</span></button>
+        <button class="btn btn-xs" id="btn-import-scene-tab" style="flex:0 0 auto; padding:0 8px; height:24px;" title="Import a saved JSON into a new Scene tab" aria-label="Import scene"><span class="scene-act-long">+ </span>Import<span class="scene-act-long"> Scene</span></button>
       </div>
     </nav>
 
@@ -4085,8 +4111,8 @@
         hasUnsavedChanges: false,
 
         map: {
-          name: "Sunken Keep (Sample)",
-          isSample: true,
+          name: "Scene 1",
+          isSample: false,
           isVideo: false,
           width: 1680,
           height: 1120,
@@ -5204,7 +5230,7 @@
             const activeSc = SceneManager.getActiveScene();
             if (activeSc) {
               if (wasSample || /^Scene \d+$/.test(activeSc.name)) {
-                activeSc.name = State.map.name.replace(/\.[^/.]+$/, "").slice(0, 32);
+                SceneManager.autoName(activeSc, State.map.name.replace(/\.[^/.]+$/, ""));
               }
               SceneManager.captureCurrentIntoActive();
               SceneManager.renderSceneBar();
@@ -5389,7 +5415,7 @@
           }
           const activeSc = SceneManager.getActiveScene();
           if (activeSc) {
-            activeSc.name = (entry.snapshot?.map?.name || activeSc.name).slice(0, 32);
+            SceneManager.autoName(activeSc, entry.snapshot?.map?.name || activeSc.name);
             SceneManager.captureCurrentIntoActive();
             SceneManager.renderSceneBar();
           }
@@ -5398,6 +5424,43 @@
           SyncManager.scheduleBroadcast({ includeMap: true, includeFog: true });
           UI.showToast(`↩ Restored "${entry.label}" (map, walls, tokens & fog)`);
           return true;
+        },
+
+        // The blank map "+ New Scene" makes (SceneManager.makeBlankSnapshot), applied at once: the DM's start,
+        // and the Player TV / Room pages while they wait for the DM's first snapshot. No undo step, no toast, not
+        // the user's work (describeSceneContent compares the same picture).
+        loadBlankMap(name = "Scene 1") {
+          this.clearVideo();
+          const blank = SceneManager.createBlankMapDataUrl(20, 14, 70);
+          const snap = SceneManager.makeBlankSnapshot(name, blank);
+          SceneManager.resetActiveStateForFreshScene();
+          State.map.foundryPendingMedia = null;
+          State.map.name = snap.map.name;
+          State.map.isSample = false;
+          State.map.width = blank.width;
+          State.map.height = blank.height;
+          State.map.image = blank.canvas;
+          State.map.grayCanvas = this.buildGrayscaleBuffer(blank.canvas);
+          State.map.dataUrl = blank.dataUrl;
+          State.grid.visible = snap.grid.visible;
+          State.grid.opacity = snap.grid.opacity;
+          State.grid.color = snap.grid.color;
+          State.grid.snapToGrid = snap.grid.snapToGrid;
+          Coords.setGridCalibration({ cellSize: snap.grid.cellSize, offsetX: snap.grid.offsetX, offsetY: snap.grid.offsetY });
+          State.lighting.enabled = snap.lighting.enabled;
+          State.lighting.globalMode = snap.lighting.globalMode;
+          State.lighting.ambientTint = null;
+          FogEngine.initForMap(blank.width, blank.height);
+          Viewport.fitToMap();
+          UI.renderInspector();
+          Renderer.requestRender();
+        },
+
+        // The blank map above (or "+ New Scene"'s), unchanged: a placeholder, not a picture the DM chose
+        isBlankMap() {
+          if (State.map.isSample || State.map.isVideo || !State.map.dataUrl) return false;
+          if (SceneManager._blankMapUrl === null) SceneManager._blankMapUrl = SceneManager.createBlankMapDataUrl(20, 14, 70).dataUrl;
+          return State.map.dataUrl === SceneManager._blankMapUrl;
         },
 
         loadSampleDungeon() {
@@ -5513,7 +5576,7 @@
               const activeSc = SceneManager.getActiveScene();
               if (activeSc) {
                 if (wasSample || /^Scene \d+$/.test(activeSc.name)) {
-                  activeSc.name = file.name.replace(/\.[^/.]+$/, "").slice(0, 32);
+                  SceneManager.autoName(activeSc, file.name.replace(/\.[^/.]+$/, ""));
                 }
                 SceneManager.captureCurrentIntoActive();
                 SceneManager.renderSceneBar();
@@ -11982,7 +12045,7 @@
           const snap = SessionManager.serialize({ includeMap: true, includeFog: true });
           this.scenes = [{
             id,
-            name: State.map.name || "Sunken Keep",
+            name: State.map.name || "Scene 1",
             snapshot: snap,
             camera: { x: State.camera.x, y: State.camera.y, zoom: State.camera.zoom }
           }];
@@ -12181,7 +12244,7 @@
               if ((r + col) % 2 === 0) g.fillRect(col * cell, r * cell, cell, cell);
             }
           }
-          return { dataUrl: c.toDataURL("image/png"), width: c.width, height: c.height };
+          return { dataUrl: c.toDataURL("image/png"), width: c.width, height: c.height, canvas: c };
         },
 
         async createNewScene() {
@@ -12198,8 +12261,7 @@
           UI.showToast(`Created "${name}" — Upload a map or click "Send to Players" when ready`);
         },
 
-        makeBlankSnapshot(name) {
-          const blank = this.createBlankMapDataUrl(20, 14, 70);
+        makeBlankSnapshot(name, blank = this.createBlankMapDataUrl(20, 14, 70)) {
           return {
             app: "ArcaneTable VTT",
             version: SessionManager.VERSION,
@@ -12410,6 +12472,12 @@
           });
         },
 
+        // Names a scene after what was loaded into it, unless the DM chose its name
+        autoName(sc, name) {
+          if (!sc || sc.nameChosen || !name) return;
+          sc.name = String(name).slice(0, 32);
+        },
+
         renameScene(id) {
           const sc = this.scenes.find(s => s.id === id);
           if (!sc) return;
@@ -12423,7 +12491,10 @@
             onConfirm: (next) => {
               if (next && next.trim()) {
                 sc.name = next.trim().slice(0, 36);
+                sc.nameChosen = true;   // the DM's own name: loading a map into this scene keeps it (autoName)
                 if (sc.id === this.activeSceneId) State.map.name = sc.name;
+                State.hasUnsavedChanges = true;
+                this._lastScrolledSceneId = null;   // a longer name: bring the whole tab back into view
                 this.renderSceneBar();
               }
             }
@@ -12490,7 +12561,8 @@
               name: s.name,
               snapshot: snapCopy,
               camera: s.camera,
-              sourcePath: s.sourcePath || null
+              sourcePath: s.sourcePath || null,
+              ...(s.nameChosen ? { nameChosen: true } : {})
             });
           }
 
@@ -12532,6 +12604,7 @@
             snapshot: s.snapshot && typeof s.snapshot === "object" && !Array.isArray(s.snapshot) ? s.snapshot : this.makeBlankSnapshot(String(s.name || "Scene").slice(0, 36)),
             camera: s.camera && [s.camera.x, s.camera.y, s.camera.zoom].every(Number.isFinite) ? s.camera : null,
             sourcePath: s.sourcePath || null,
+            nameChosen: s.nameChosen === true,
             videoBlob: (typeof Blob !== "undefined" && s.videoBlob instanceof Blob) ? s.videoBlob : null
           }));
           this.liveSceneId = this.scenes.some(s => s.id === campaign.liveSceneId) ? campaign.liveSceneId : this.scenes[0].id;
@@ -12613,7 +12686,8 @@
             return `
               <div class="scene-tab ${isActive ? "active" : ""}" data-scene-id="${sc.id}" title="Click to view · Double-click to rename">
                 ${isLive ? `<span class="scene-live-pill" title="Players see this scene">Live</span>` : ""}
-                <span>${esc(sc.name)}</span>
+                <span class="scene-tab-name" title="${escapeHtml(sc.name)}">${esc(sc.name)}</span>
+                ${isActive ? `<button type="button" class="scene-tab-rename" data-rename-scene="${escapeHtml(sc.id)}" aria-label="Rename scene ${escapeHtml(sc.name)}" title="Rename scene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>` : ""}
                 ${this.scenes.length > 1 ? `<button class="scene-tab-close" data-close-scene="${sc.id}" title="Close scene">✕</button>` : ""}
               </div>
             `;
@@ -12633,13 +12707,20 @@
 
           listEl.querySelectorAll("[data-scene-id]").forEach((el) => {
             el.addEventListener("click", (e) => {
-              if (e.target.closest("[data-close-scene]")) return;
+              if (e.target.closest("[data-close-scene], [data-rename-scene]")) return;
               this.switchToScene(el.dataset.sceneId);
             });
             el.addEventListener("dblclick", (e) => {
-              if (e.target.closest("[data-close-scene]")) return;
+              if (e.target.closest("[data-close-scene], [data-rename-scene]")) return;
               this.renameScene(el.dataset.sceneId);
             });
+          });
+          listEl.querySelectorAll("[data-rename-scene]").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              this.renameScene(btn.dataset.renameScene);
+            });
+            btn.addEventListener("dblclick", (e) => e.stopPropagation());
           });
           listEl.querySelectorAll("[data-close-scene]").forEach((btn) => {
             btn.addEventListener("click", (e) => {
@@ -12711,6 +12792,7 @@
         hasContent() {
           const sc = SceneManager.scenes || [];
           if (sc.length > 1) return true;
+          if (sc.some(s => s.nameChosen)) return true;   // a name the DM gave is their work
           return sc.some(s => SceneManager.describeSceneContent(s.id).length > 0);
         },
 
@@ -12721,7 +12803,7 @@
           try {
             SceneManager.captureCurrentIntoActive();
             if (!this.hasContent()) return;
-            const scenes = SceneManager.scenes.map(s => ({ id: s.id, name: s.name, snapshot: s.snapshot, camera: s.camera, sourcePath: s.sourcePath || null }));
+            const scenes = SceneManager.scenes.map(s => ({ id: s.id, name: s.name, snapshot: s.snapshot, camera: s.camera, sourcePath: s.sourcePath || null, ...(s.nameChosen ? { nameChosen: true } : {}) }));
             const json = JSON.stringify({ activeSceneId: SceneManager.activeSceneId, liveSceneId: SceneManager.liveSceneId, scenes });
             if (json === this._lastJson) return;
             const videos = {};
@@ -18578,7 +18660,7 @@
           FogEngine.initForMap(State.map.width, State.map.height);
           const activeSc = SceneManager.getActiveScene();
           if (activeSc) {
-            activeSc.name = State.map.name.slice(0, 32);
+            SceneManager.autoName(activeSc, State.map.name);
             SceneManager.captureCurrentIntoActive();
             SceneManager.renderSceneBar();
           }
@@ -19281,7 +19363,7 @@
         // Apply a parsed Foundry Scene JSON onto the current map (or create a sized placeholder awaiting media)
         importSceneObject(sc, fileName = "Foundry Scene", { forceFreshCanvas = false } = {}) {
           const parsed = this.parseSceneData(sc);
-          const hasCustomMedia = !forceFreshCanvas && !State.map.isSample && State.map.image && !State.map.foundryPendingMedia;
+          const hasCustomMedia = !forceFreshCanvas && !State.map.isSample && !MapManager.isBlankMap() && State.map.image && !State.map.foundryPendingMedia;
           let scaleX = 1, scaleY = 1;
           State.drawingObstacle = null;
           if (typeof AutoWallTracer !== "undefined") AutoWallTracer.lastUndoSnapshot = null;
@@ -19340,7 +19422,7 @@
 
           const activeSc = SceneManager.getActiveScene();
           if (activeSc) {
-            activeSc.name = (parsed.name || activeSc.name).slice(0, 32);
+            SceneManager.autoName(activeSc, parsed.name || activeSc.name);
             SceneManager.captureCurrentIntoActive();
             SceneManager.renderSceneBar();
           }
@@ -19612,7 +19694,7 @@
               const activeSc = SceneManager.getActiveScene();
               if (activeSc) {
                 if (wasSample || /^Scene \d+$/.test(activeSc.name)) {
-                  activeSc.name = State.map.name.replace(/\.[^/.]+$/, "").slice(0, 32);
+                  SceneManager.autoName(activeSc, State.map.name.replace(/\.[^/.]+$/, ""));
                 }
                 SceneManager.captureCurrentIntoActive();
                 SceneManager.renderSceneBar();
@@ -26168,6 +26250,7 @@
           const inputEl = document.getElementById("prompt-modal-input");
           const okBtn = document.getElementById("btn-prompt-confirm");
           if (!modal || !inputEl) return;
+          this._promptOpenedAt = performance.now();
 
           if (!this._promptModalInit) {
             this._promptModalInit = true;
@@ -26186,7 +26269,8 @@
             document.getElementById("btn-prompt-cancel")?.addEventListener("click", cancel);
             okBtn?.addEventListener("click", submit);
             modal.addEventListener("click", (e) => {
-              if (e.target === modal) cancel();
+              // The second click of a double-click that opened the window must not close it again
+              if (e.target === modal && performance.now() - (this._promptOpenedAt || 0) > 400) cancel();
             });
             inputEl.addEventListener("keydown", (e) => {
               if (e.key === "Enter") {
@@ -27877,7 +27961,7 @@
                   </button>
                 ` : ""}
                 <div class="btn-row">
-                  <button class="btn" id="btn-seed-walls">Reset Sample Walls</button>
+                  ${State.map.isSample ? `<button class="btn" id="btn-seed-walls">Reset Sample Walls</button>` : ""}
                   <button class="btn btn-danger" id="btn-clear-walls">Clear All</button>
                 </div>
               </div>
@@ -28044,7 +28128,7 @@
             });
             const wallsUndoBtn = document.getElementById("btn-walls-undo");
             if (wallsUndoBtn) wallsUndoBtn.addEventListener("click", () => UndoManager.undo());
-            document.getElementById("btn-seed-walls").addEventListener("click", () => {
+            document.getElementById("btn-seed-walls")?.addEventListener("click", () => {
               UndoManager.recordObstacleMutation("Reset sample walls", State.obstacles);
               ObstacleManager.seedSampleObstacles();
               this.renderInspector();
@@ -30027,7 +30111,7 @@
           document.title = `Dungeonbinder — Room ${roomMatch[1].toUpperCase()}`;
           document.getElementById("app-shell").classList.add("locked-player-client");
           stripDmOnlyLabelDom();
-          MapManager.loadSampleDungeon();
+          MapManager.loadBlankMap("");   // a neutral empty map until the DM's first snapshot
           UI.setViewMode("player", { silent: true });
           OnlineRoom.joinRoom(roomMatch[1]);
         } else if (SyncManager.isPoppedOutPlayer) {
@@ -30035,7 +30119,7 @@
           document.title = "Dungeonbinder — Player Screen";
           document.getElementById("app-shell").classList.add("locked-player-client");
           stripDmOnlyLabelDom();
-          MapManager.loadSampleDungeon();
+          MapManager.loadBlankMap("");   // a neutral empty map until the DM's first snapshot
           UI.setViewMode("player", { silent: true });
           // Request live authoritative snapshot from DM window / BroadcastChannel
           SyncManager.announcePlayerHello();
@@ -30045,7 +30129,9 @@
             UI.setInspectorCollapsed(true);
           }
           UI.setLayer(State.activeLayer);
-          MapManager.loadSampleDungeon();
+          // A blank scene, as "+ New Scene" makes; the Sunken Keep is in Campaign > Load Sample Dungeon
+          UI._blankQuickStartDismissed = false;
+          MapManager.loadBlankMap("Scene 1");
           SceneManager.initFromCurrentState();
           UI.syncTopbarLighting();
           UI.updateQuickStartStrip();
