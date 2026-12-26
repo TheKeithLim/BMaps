@@ -8,7 +8,7 @@ Paste everything in the block below into a Claude Code session that has this rep
 For one session, run passes 1–4; for a second session, run passes 5–8 (context usually runs out mid-sweep otherwise).
 
 ```text
-Act as a QA engineer doing a FULL-APP SWEEP of Dungeonbinder (repository BMaps, called ArcaneTable until 2026-12): a single-file D&D 5e virtual
+Act as a QA engineer doing a FULL-APP SWEEP of Dungeonbinder (repository dungeonbinder, called ArcaneTable until 2026-12): a single-file D&D 5e virtual
 tabletop (index.html, vanilla JS, HTML5 Canvas, no backend).
 
 TARGET

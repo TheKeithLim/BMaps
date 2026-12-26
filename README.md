@@ -1,6 +1,6 @@
 # Dungeonbinder
 
-(Repository name: `BMaps`. The app was called ArcaneTable until 2026-12.)
+(Repository name: `dungeonbinder`. The app was called ArcaneTable until 2026-12.)
 
 A self-contained, single-file **D&D 5e Virtual Tabletop** built with HTML5 Canvas and vanilla JavaScript — zero build tools or backend servers required.
 

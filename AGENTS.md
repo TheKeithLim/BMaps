@@ -1,6 +1,6 @@
 # Dungeonbinder: brief for agents that manage tasks and features
 
-Written 2026-12-24 at commit `c65d28b` (main); updated since, last for B13 (undo for HP and deletes, on `preview`). Read this before planning or changing anything, and keep it up to date when a change makes part of it wrong.
+Written 2026-12-24 at commit `c65d28b` (main); updated since, last after B13 (undo for HP and deletes) went live. Read this before planning or changing anything, and keep it up to date when a change makes part of it wrong.
 
 ## 1. What the product is
 
@@ -20,11 +20,11 @@ The app's main job is to show players exactly what their characters can see and 
 | Item | Value |
 |---|---|
 | Repo | `TheKeithLim/dungeonbinder` (GitHub), called `TheKeithLim/BMaps` until 2026-12. Never create a repository with the old name: that would break the forwarding. Fetch and push through the new address only; the old one only forwards to it. Set an old clone's remote with `git remote set-url origin https://github.com/TheKeithLim/dungeonbinder.git` |
-| App | `index.html`: all HTML, CSS and JS, about 26,800 lines and 2.8 MB |
+| App | `index.html`: all HTML, CSS and JS, about 31,200 lines and 3.1 MB |
 | Herobinder | https://thekeithlim.github.io/herobinder/ (the character app, its own repository and agent) |
 | Other files | `AGENTS.md` (this file); `qa/QA_PROMPT.md` and `qa/harness/` (browser test suite); `tests/storage-scope.test.js` (dependency-free node test); `README.md`; `.github/workflows/pages.yml`; `builds/` (old snapshots from 2026-12-08, now stale) |
 | Live | https://thekeithlim.github.io/dungeonbinder/ (built from `main`). The old /BMaps/ addresses return 404, with no forwarding pages; the owner accepted that |
-| Preview | https://thekeithlim.github.io/dungeonbinder/preview/ (built from `preview`) |
+| Preview | https://thekeithlim.github.io/dungeonbinder/preview/ (built from `preview`; an open pull request can replace it, see the PR rules below) |
 | PR builds | https://thekeithlim.github.io/dungeonbinder/pr-N/ for open same-repo PRs |
 
 Nothing in the app or the workflow names the repository: the scope comes from the last folder of the path (`/preview/`, `/pr-N/`), and Copy Link and the Player TV use the page's own address. Keep it that way.
@@ -33,15 +33,21 @@ The `Deploy Live & Preview Pages` workflow runs on every push to `main` or `prev
 
 `claude/nice-feynman-bea8aq` is an old development branch, 25 commits behind main. Its only unique commit adds `QA_PROMPT.md`, which now lives at `qa/QA_PROMPT.md`. Don't build on it.
 
+### Who decides
+- **The coordinator** (a separate agent session) plans the work, briefs you, reviews your code and talks to the owner. Questions and reports go to the coordinator; end each piece of work with a report in your own session.
+- **You** build and test on `preview`, and stop there. Never merge or push to `main`.
+- **The owner** approves every merge to `main`.
+- Where this file says to ask or tell the owner something, do it through the coordinator, unless the owner writes to you first.
+
 ### Release workflow (agreed with the owner)
 0. Other sessions also push to this repo (for example PR #5, merged from a separate branch). Fetch and merge `origin/main` into `preview` before starting, and re-read anything you depend on.
 1. Work on `preview`, then commit and push.
-2. Tell the owner the preview URL and what to check.
-3. **Merge `preview` into `main` only when the owner says so** (they say "Merge preview to main"). Approval for one batch does not carry over to the next.
-4. After a merge, check that the live URL serves the new code, and tell the owner to reload open DM, Player TV and Online Room tabs.
+2. Report to the coordinator: the commit, the test results, the preview URL and what to check. The coordinator reviews it.
+3. **`preview` is merged into `main` only when the owner approves it**, and not by you. Approval for one batch does not carry over to the next.
+4. After a merge, the live URL has to be checked for the new code, and open DM, Player TV and Online Room tabs reloaded.
 
 ### Commit and PR rules
-- Don't open pull requests unless asked. Merges to main have been direct (`git merge preview`), with one exception: PR #4, which the owner made.
+- Don't open a pull request unless your brief asks for one: opening or updating a same-repo PR to `main` also puts its build at `/preview/`, in place of the `preview` branch, until the next build from a push or a closed PR. Merges to main have been direct (`git merge preview`), with one exception: PR #4, which the owner made.
 - Never put AI model names or identifiers in commits, code or docs.
 - Write commit messages in plain English that say what changed for the DM or players, then the technical detail.
 - **Never commit or publish the owner's own campaign or session files.** The owner has shared real session JSON for debugging. Keep such files out of the repo and out of any shared artifact.
@@ -55,33 +61,33 @@ The `Deploy Live & Preview Pages` workflow runs on every push to `main` or `prev
 
 ## 4. Architecture map
 
-Everything lives inside one IIFE in `index.html`. Each module is a `const Name = { ... }` object literal. The line numbers are approximate; search for `const Name = {`.
+Everything lives inside one IIFE in `index.html`. Nearly every module is a `const Name = { ... }` object literal, so search for `const Name = {` (`StorageScope` is `const StorageScope = (() => {`).
 
-| Module | ~Line | Role |
-|---|---|---|
-| `State` | 3889 | The single mutable app state: map, tokens, obstacles, lights, effects, viewMode, activeLayer and so on |
-| `Coords` | 4134 | World-to-screen conversion |
-| `SampleDungeon` | 4280 | The built-in "Sunken Keep" sample: only from Campaign > Load Sample Dungeon or the Map inspector, never at start (B10) |
-| `MapManager` | 4664 | Image and video maps, `attachVideoElement`, `loadVideoFromFile`, `buildGrayscaleBuffer` (capped at 2048 px) |
-| `ObstacleManager` | 5403 | Walls, doors, secret doors, windows; carries the `seen` flag for doors and windows |
-| `RulerMath` / `Movement` | 5773 / 5867 | 5/10/5 diagonals; difficult terrain counts double |
-| `TokenManager` | 5989 | Tokens, HP, statuses, vision |
-| `MonsterSetManager` / `Bestiary5e` | 6581 | Saved monster lists in localStorage, plus the 5e bestiary picker |
-| `Raycaster` / `LightManager` | 7488 / 7621 | Line of sight and light sources |
-| `EffectsManager` / `PropManager` / `DrawManager` | 7714 / 8536 / 8846 | Ground effects, labels, props (with a `seen` flag), drawings |
-| `FogEngine` | 9616 | Fog canvases (≤1600 px), a `lookupCanvas` (≤768 px) for visibility lookups, `composeCanvas` for the player frame, `markSeenPortals()`. It re-initialises only when the map's world size changes (`mapW/mapH`). |
-| `SessionManager` | 10666 | `serialize()` / `importFromObject()` for session and campaign JSON |
-| `SceneManager` | 11734 | Multi-scene tabs, live scene vs. prep scene, `sanitizePayloadForPlayers()` |
-| `AutosaveManager` | 12426 | IndexedDB `arcanetable_autosave_v1`, every 120 s, with a restore prompt on load |
-| `OnlineRoom` | 12537 | PeerJS 1.5.4 from unpkg or jsdelivr; `sendChunked` (CHUNK_SIZE 46000) |
-| `SyncManager` | 12933 | BroadcastChannel and postMessage to the Player TV; pairing; heartbeats; `sendVideoToRoom`; `stopSharing()` |
-| `UndoManager`, `PingManager`, `AoEManager`, `DiceRoller`, `InitiativeTracker`, `TableChat` | 13890–14772 | Undo, pings, area-of-effect templates, dice, initiative, chat |
-| `UVTTImporter`, `AutoWallTracer`, `FoundryImporter`, `UrlImporter` | 15362–16519 | Map importers |
-| `Viewport`, `Renderer` | 16631 / 16710 | Canvas render loop, `drawMapProps` (clipped per pixel to the vision masks in player POV), video loop |
-| `TapPath` | 19432 | Touch tap-to-move |
-| `UI` | 21771 | Every DOM panel, inspector, toolbar wiring and keyboard shortcut |
-| `CoDm` | before `OnlineRoom` | Co-DM roles (see "Co-DM" below): player numbers, grants, the DM-side checks of every Co-DM action, the player-side quick bar controls |
-| `CharForge` | ~14100 | The CharForge link (see "CharForge link" below): linked hero tokens, the `cf_table_*` calls, the queue of unsent HP changes, the invite panel in the Online Room window, placing joined heroes |
+| Module | Role |
+|---|---|
+| `State` | The single mutable app state: map, tokens, obstacles, lights, effects, viewMode, activeLayer and so on |
+| `Coords` | World-to-screen conversion |
+| `SampleDungeon` | The built-in "Sunken Keep" sample: only from Campaign > Load Sample Dungeon or the Map inspector, never at start (B10) |
+| `MapManager` | Image and video maps, `attachVideoElement`, `loadVideoFromFile`, `buildGrayscaleBuffer` (capped at 2048 px) |
+| `ObstacleManager` | Walls, doors, secret doors, windows; carries the `seen` flag for doors and windows |
+| `RulerMath` / `Movement` | 5/10/5 diagonals; difficult terrain counts double |
+| `TokenManager` | Tokens, HP, statuses, vision |
+| `MonsterSetManager` / `Bestiary5e` | Saved monster lists in localStorage, plus the 5e bestiary picker |
+| `Raycaster` / `LightManager` | Line of sight and light sources |
+| `EffectsManager` / `PropManager` / `DrawManager` | Ground effects, labels, props (with a `seen` flag), drawings |
+| `FogEngine` | Fog canvases (≤1600 px), a `lookupCanvas` (≤768 px) for visibility lookups, `composeCanvas` for the player frame, `markSeenPortals()`. It re-initialises only when the map's world size changes (`mapW/mapH`). |
+| `SessionManager` | `serialize()` / `importFromObject()` for session and campaign JSON |
+| `SceneManager` | Multi-scene tabs, live scene vs. prep scene, `sanitizePayloadForPlayers()` |
+| `AutosaveManager` | IndexedDB `arcanetable_autosave_v1`, every 120 s, with a restore prompt on load |
+| `OnlineRoom` | PeerJS 1.5.4 from unpkg or jsdelivr; `sendChunked` (CHUNK_SIZE 46000) |
+| `SyncManager` | BroadcastChannel and postMessage to the Player TV; pairing; heartbeats; `sendVideoToRoom`; `stopSharing()` |
+| `UndoManager`, `PingManager`, `AoEManager`, `DiceRoller`, `InitiativeTracker`, `TableChat` | Undo, pings, area-of-effect templates, dice, initiative, chat |
+| `UVTTImporter`, `AutoWallTracer`, `FoundryImporter`, `UrlImporter` | Map importers |
+| `Viewport`, `Renderer` | Canvas render loop, `drawMapProps` (clipped per pixel to the vision masks in player POV), video loop |
+| `TapPath` | Touch tap-to-move |
+| `UI` | Every DOM panel, inspector, toolbar wiring and keyboard shortcut |
+| `CoDm` | Co-DM roles (see "Co-DM" below): player numbers, grants, the DM-side checks of every Co-DM action, the player-side quick bar controls |
+| `CharForge` | The CharForge link (see "CharForge link" below): linked hero tokens, the `cf_table_*` calls, the queue of unsent HP changes, the invite panel in the Online Room window, placing joined heroes |
 
 ### Views and routes
 - **Start (B10):** the DM's page starts with one blank scene, "Scene 1", the same as "+ New Scene" (`MapManager.loadBlankMap`, built from `SceneManager.makeBlankSnapshot`): no undo step, nothing unsaved, not counted as work (`describeSceneContent`), so an untouched page never autosaves over earlier work. The Player TV and Room pages show the same empty map, unnamed, until the DM's first snapshot. `MapManager.isBlankMap()` tells that map from a picture the DM chose (a Foundry import replaces it rather than drawing on it). "Reset Sample Walls" shows only on the sample.
@@ -150,7 +156,7 @@ Everything lives inside one IIFE in `index.html`. Each module is a `const Name =
 ### Initiative
 - **Roll for initiative (n)** adds the DM's selected tokens not yet in the order: monsters roll at once; heroes wait for their player ("waiting"), or roll at once with **Auto-roll for heroes** (DM-only switch, `arcanetable_init_autoroll_v1`, never in exports or players' data; a CharForge hero without `initiative_bonus` rolls a plain d20 and the DM is told). Nothing selected: "Select the tokens in the fight first". Tokens already in the order keep their place (reinforcements). **Roll the rest** rolls every waiting hero; **Reroll all** asks, keeps the combatants and goes back to round 1; ↻ lets one hero roll again (new roll id, always asks).
 - **Players** get Roll / Adv / Dis beside their own heroes only (`init-roll` {entryId, mode}); the DM's page checks ownership (or a Co-DM grant), makes the roll (d20 + bonus for CharForge heroes) and refuses a second roll for the same request. Waiting heroes have no turn until they have a number.
-- **CharForge:** `cf_table_initiative(p_key, p_heroes)` with one item per hero per call: "ask" when a hero waits, "set" with the total, "turn"/"next" when the turn moves (only heroes that changed), "set" when a hero's turn ends, "off" on Clear, removing a row, leaving, or another scene going live (resent with the same roll id if that fight goes live again). The first stored total for a roll id wins; the DM's typed number is "set" with force. Queue and sent state in `arcanetable_charforge_init_v1`. An older database (no function: 404/PGRST202) turns this off quietly; initiative then works inside BMaps only.
+- **CharForge:** `cf_table_initiative(p_key, p_heroes)` with one item per hero per call: "ask" when a hero waits, "set" with the total, "turn"/"next" when the turn moves (only heroes that changed), "set" when a hero's turn ends, "off" on Clear, removing a row, leaving, or another scene going live (resent with the same roll id if that fight goes live again). The first stored total for a roll id wins; the DM's typed number is "set" with force. Queue and sent state in `arcanetable_charforge_init_v1`. An older database (no function: 404/PGRST202) turns this off quietly; initiative then works inside Dungeonbinder only.
 - **Unseen monsters:** a monster the heroes haven't seen on the live scene (`FogEngine.getTokenVisibility`; with lighting off only `hidden` counts) is left out of players' and Co-DMs' order, chat and "next", filtered on the DM's page (`InitiativeTracker.masked`). Once seen (`e.seen`, kept in saves, never sent) it stays for the fight; hidden makes it disappear again. In prep the last answer is kept. The DM sees "not seen yet".
 - **Turn stamp:** players get a random `stamp` that changes only when the turn they can see changes (never per hidden turn). A Co-DM's Next carries it back; a stale stamp is refused, so two presses at once move the turn once (during hidden turns a second press within 0.8 s is also dropped). In prep, a Co-DM's Next moves the live scene's fight (`withLiveFight`).
 
@@ -198,7 +204,7 @@ The keys below are the base names (DM-side, per browser):
 6. **Video maps:** always send their geometry (width, height and rotation) with the video. The TV must size the map from the scene, not from the raw video.
 7. **Dungeonbinder players can't change HP.** Players roll; the DM applies the result. The one other source is a linked CharForge hero's own sheet, whose changes come back through the CharForge link.
 8. **Preview builds never touch live saves.** Anything new that persists or syncs goes through `StorageScope`.
-9. **No network** except the PeerJS CDNs and one exception: the CharForge link, called only from the DM's own page (never `#player` or `#room=`), and only behind its switch. The old AI Map Assistant was removed, so there are no OpenAI or Gemini calls, and none should be added without the owner's say-so.
+9. **No network** except the PeerJS CDNs and two exceptions: the CharForge link, called only from the DM's own page (never `#player` or `#room=`), and only behind its switch; and the map importers, which may fetch an address the DM enters. The old AI Map Assistant was removed, so there are no OpenAI or Gemini calls, and none should be added without the owner's say-so.
 
 ## 6. Testing
 
@@ -212,9 +218,11 @@ cd qa/harness && ./run-all.sh
 - **What `run-all.sh` does:** builds `app.html`, a copy of `index.html` with a `window.__T = { State, ... }` hook added before `init()` and the CharForge URL pointed at a dead local port (127.0.0.1:8767), and `app-cf.html`, the same with the switch on and pointed at `cf-standin.js`. It serves them on `127.0.0.1:8765` (use http, not file://, so BroadcastChannel works), starts the stand-in on `127.0.0.1:8766`, and runs every script.
 - **CharForge tests never touch the real database.** `cf-standin.js` is an in-memory copy of the `cf_table_*` contract with test controls under `/__ctl/` (join, leave, player heal, sheet apply, failures).
 - **Online Room tests:** `lib.js` fakes PeerJS between browser contexts, so these run without the internet. A **real** two-device Online Room has never been tested from the agent environment; ask the owner to check one after any sync change.
-- **Expected result at `992101c`:** 0 failures. Accepted non-passes:
+- **Expected result at `c4bb736` (B13):** 43 scripts, no new failures. Known results that aren't a pass:
   - Unknown: P1-PopOut-mapimg, P1-Room-mapimg, P2-21, P7-05.
-  - Blocked: P8-D1 (deployed-site fetch, when that host isn't reachable).
+  - Blocked: P8-D1 where the network is limited (it fetches the deployed site).
+  - Come and go between runs: P7-22, P7-24.
+  - Fails on Windows: P8-D2.
 - **Scripts:**
   - `pass1`–`pass11`: the area sweeps.
   - `hpstates`: player HP states.
@@ -266,7 +274,7 @@ cd qa/harness && ./run-all.sh
 
 ## 7. History of shipped work (newest first)
 
-- **B13** (preview): an Undo message after HP changes and deletes (also on phones and for a Co-DM's own changes); Herobinder heroes undone by event (`cf_table_undo`); the quick bar's ✕ is a bin, and played heroes ask before they are removed; a lasting notice in both DM tabs while two are open; a Guildbinder link in the Campaign menu.
+- **B13** (live): an Undo message after HP changes and deletes (also on phones and for a Co-DM's own changes); Herobinder heroes undone by event (`cf_table_undo`); the quick bar's ✕ is a bin, and played heroes ask before they are removed; a lasting notice in both DM tabs while two are open; a Guildbinder link in the Campaign menu.
 - **B12** (live): the Waiting Room for players who join while the DM prepares; Send to players brings the party along; prep moves are refused for real outside the Waiting Room.
 - **B11** (live): a rename button on the active scene tab; a name the DM chose survives loading a map.
 - **B10** (live): the DM's page starts with a blank scene instead of the Sunken Keep; the TV and Room wait on an empty map; the sample stays in the menu.
@@ -303,10 +311,10 @@ cd qa/harness && ./run-all.sh
 
 ## 8. Known limits and open items
 
-Ordered by priority. None of these is committed work; propose them to the owner before starting.
+Ordered by priority. None of these is committed work; propose them to the coordinator before starting.
 
 1. **Real Online Room not verified** since the video-map and share changes. Ask the owner for a two-device test, including a DM reload and a phone that locks (reconnect).
-2. **Room players can move any visible hero token**, not only their own: the room doesn't know which hero a player is. The owner accepted this for now.
+2. **Room players can move any visible hero token**, not only their own. Since B8 the room knows who plays which hero (`RoomPlayers.ownsHero`), so this is a choice, not a technical limit; the owner accepted it for now.
 3. **The CharForge link is on for the live site.** Watch the first real sessions; the off switch is `CHARFORGE_ON_LIVE = false`.
 4. **Inconsistent storage key names:** `arcanetable.dockCollapsed` and `arcanetable.sheetSnap` should be `arcanetable_dock_collapsed_v1` and `arcanetable_sheet_snap_v1`. Rename with a one-time migration so nobody loses their setting, and keep going through the scoped `localStorage` wrapper.
 5. **Partial colour sweep:** about 800 hard-coded hex colours remain in inline styles and JS-built HTML. Some panels still show the old amber or blue accents.
@@ -315,7 +323,6 @@ Ordered by priority. None of these is committed work; propose them to the owner 
 8. **A Player TV opened without a window handle** shows "stopped" after Stop Sharing, but comes back to life when sharing resumes. This is known and was accepted.
 9. **Mixed text case:** inspector strings are Title Case ("Hit Points & Status"). The style direction is sentence case, but changing it means a text sweep across many strings.
 10. **`builds/`** holds 2026-12-08 snapshots. Ask the owner whether to delete or refresh it.
-11. **`README.md`** still says "LIVE player ribbon" and doesn't mention the dock or phone layout. Update it with the next feature batch.
 
 ## 9. Definition of done for any change
 
@@ -324,4 +331,4 @@ Ordered by priority. None of these is committed work; propose them to the owner 
 - The full suite passes with no new Fail, and `node --test tests/storage-scope.test.js` passes.
 - If the change touches what players receive, check the leak path through both the TV and the Room.
 - Send screenshots at desktop (1440), tablet (1024) and phone (390) for any UI change.
-- Push to `preview`, give the owner the preview URL, and wait for "Merge preview to main".
+- Push to `preview`, report to the coordinator with the commit and the preview URL, and stop there.

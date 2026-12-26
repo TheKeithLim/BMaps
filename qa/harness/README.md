@@ -25,8 +25,7 @@ starts with Pass, Fail, Unknown or Blocked. To test a single script, run `./buil
   starts it; to run one script alone, also start `node cf-standin.js`. The real CharForge database
   is never contacted.
 - `reconnect.js` checks that Online Room players reconnect by themselves (desktop and phone).
-- Accepted non-passes at commit 992101c: Unknown P1-PopOut-mapimg, P1-Room-mapimg, P2-21 and P7-05;
-  Blocked P8-D1 (needs the deployed site to be reachable).
+- Expected result and known non-passes: see "Expected result" in ../../AGENTS.md, section 6.
 - Generated files (app.html, app-cf.html, runs/, shots/, results-*.json) are git-ignored.
 
 - `b9` also needs `old-app.html` / `old-app-cf.html` (the build before the rename): `run-all.sh` makes them from `OLD_REV` (default 117c56c) with `PREFIX=old- ./build.sh`.
