@@ -154,7 +154,8 @@ async function doorsAndMoves(dm, A, B, tag) {
   for (const [x, y, path] of [[175, 805], [175, 805, [{ x: 175, y: 735 }, { x: 175, y: 805 }]], [175, 805, [{ x: 105, y: 805 }, { x: 175, y: 805 }]], [175, 805, [{ x: 175, y: 735 }, { x: 105, y: 735 }]], [175, 805, [{ x: 'q' }, null]], [175, 805, 'nope'], [-9999, 99999]]) {
     await A.evaluate(([n, x, y]) => { const t = window.__T.State.tokens.find(t => t.name === n); t.x = x; t.y = y; }, [W, x, y]);   // the player's own copy already moved
     await mv(x, y, path); await wait(dm, 350);
-    tries.push(near(await tokOf(dm, W), front.x, front.y) && near(await mine(A, W), front.x, front.y));
+    if (tag === 'on the room') { const t = await tokOf(dm, W); tries.push(!inBack(t) && near(await mine(A, W), t.x, t.y)); await put(dm, W, front.x, front.y); await wait(dm, 250); }   // there a path walks as far as it can
+    else tries.push(near(await tokOf(dm, W), front.x, front.y) && near(await mine(A, W), front.x, front.y));
   }
   if (tag !== 'on the room') { await mv(175, 769.9999); await wait(dm, 300); await mv(175, 805); await wait(dm, 300); tries.push((await tokOf(dm, W)).y < 770); await put(dm, W, front.x, front.y); await wait(dm, 300); }
   steps.byHand = tries;
@@ -175,7 +176,7 @@ async function sectionM(b) {
   const before = await secretScene(dm);
   // The first door tap: the DM's scene has a door in the same place
   await dm.evaluate(() => { document.getElementById('toast').textContent = '(quiet)'; });
-  await put(dm, W, 175, 735); await wait(A, 500);
+  await wait(dm, 3000); await put(dm, W, 175, 735); await wait(A, 500);
   const pics0 = await count(A, 'data:image/png'); const cam0 = await A.evaluate(() => { window.__T.State.camera.x += 7; return window.__T.State.camera.x; });
   await tapAt(A, 175, 770);
   const d1 = await room(dm); const log = await dm.evaluate(() => window.__T.TableChat.entries.filter(e => /opened a door/.test(e.text || '')).map(e => e.text)); const toast = await dm.evaluate(() => document.getElementById('toast').textContent);
@@ -214,6 +215,19 @@ async function sectionM(b) {
   await send(A, { kind: 'toggle-portal', obstacleId: doorId, open: true }); await wait(dm, 400); const n2 = await count(A, 'preparing another scene');
   chk('B14-M5', 'With lighting on nothing moves or opens; an ordinary live scene still answers a move and a door with the notice', dark && JSON.stringify(await plainRoom()) === JSON.stringify(p0) && n1 === n0 + 1 && n2 === n1 + 1, { dark, p0, n: [n0, n1, n2] });
   await dm.evaluate(() => { window.__T.SceneManager.getLiveScene().waitingRoom = true; });
+  // Players act in the very moment the DM switches onto the live room: nothing of the scene being left goes out
+  await A.evaluate(() => { window.__rx = []; }); await put(dm, W, 385, 595); await wait(dm, 300);
+  const still = await secretScene(dm);
+  await dm.evaluate(async ([wren, door]) => {
+    const T = window.__T, S = T.SceneManager; const sc = S.scenes.find(s => s.waitingRoom); const conn = T.OnlineRoom.connections[0];
+    const act = (action) => T.SyncManager.handleIncoming({ type: 'player-action', action, __vttSync: true, senderId: 'zz' }, null, conn);
+    const going = S.switchToScene(sc.id);
+    act({ kind: 'move-token', tokenId: wren, x: 385, y: 525 }); act({ kind: 'toggle-portal', obstacleId: door, open: true }); T.SyncManager.broadcastNow({ includeMap: true, includeFog: true });
+    await going;
+  }, [ids[W], doorId]); await wait(dm, 900);
+  const mid = { leak: await A.evaluate(() => JSON.stringify(window.__rx).includes('Secret Ogre') || JSON.stringify(window.__rx).includes('d_secret')), moved: near(await tokOf(dm, W), 385, 525), door: (await room(dm)).obs.find(o => o.type === 'door').open };
+  chk('B14-M7', "A move, a door and a full send during the DM's switch onto the room: players get nothing of the scene being left, and both still count", !mid.leak && mid.moved && mid.door && (await secretScene(dm)) === still, mid);
+  await switchTo(dm, SECRET);
   // The same steps with the DM on the Waiting Room itself
   await switchTo(dm, 'Waiting Room');
   const s2 = await doorsAndMoves(dm, A, B, 'on the room');

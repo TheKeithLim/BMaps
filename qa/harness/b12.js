@@ -190,7 +190,7 @@ async function partyRun(b, vp, touch) {
   await ctl('reset');
   const b = await L.chromium.launch();
 
-  // B12_FIXES_ONLY=1 runs only the review-fix cases
+  // B12_FIXES_ONLY=1 runs only the review-fix cases, =0 only the others
   if (process.env.B12_FIXES_ONLY !== '1') {
   try { await partyRun(b, 1440, false); } catch (e) { chk('B12-party@1440', 'The party run stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
   try { await partyRun(b, 1024, false); } catch (e) { chk('B12-party@1024', 'The party run stopped early', 'Fail', String(e.message || e).split('\n')[0].slice(0, 200)); }
@@ -327,8 +327,8 @@ async function partyRun(b, vp, touch) {
     const coSend = await A.evaluate(() => { const b = document.getElementById('btn-send-scene-live'); return Boolean(b && b.offsetParent); });
     await forge(A, { kind: 'send-scene', sceneId: (await dmInfo(dm)).scenes.find(s => s.name === SECRET).id }); await wait(dm, 600);
     chk('B12-C8', 'Only the DM sends a scene: no Send button for a Co-DM, a forged request does nothing', (!coSend && (await dmInfo(dm)).live === wrName) ? 'Pass' : 'Fail', JSON.stringify({ coSend }));
-    // A wall or lighting in the Waiting Room ends the prep exception
-    await dm.evaluate((w) => { const sc = window.__T.SceneManager.scenes.find(s => s.name === w); sc.snapshot.obstacles.push({ id: 'w_x', type: 'wall', x1: 0, y1: 0, x2: 10, y2: 10 }); }, wrName);
+    // Since B14 moves are checked against the room's walls: across one is refused. Lighting still ends the exception
+    await dm.evaluate((w) => { const sc = window.__T.SceneManager.scenes.find(s => s.name === w); sc.snapshot.obstacles.push({ id: 'w_x', type: 'wall', x1: 300, y1: 400, x2: 400, y2: 300 }); }, wrName);
     const w5 = await wrTok('Wren');
     await forge(A, { kind: 'move-token', tokenId: w5.id, x: 280, y: 280 }); await wait(dm, 900);
     const w6 = await wrTok('Wren');
@@ -336,7 +336,7 @@ async function partyRun(b, vp, touch) {
     await forge(A, { kind: 'move-token', tokenId: w5.id, x: 280, y: 280 }); await wait(dm, 900);
     const w7 = await wrTok('Wren');
     await dm.evaluate((w) => { const sc = window.__T.SceneManager.scenes.find(s => s.name === w); sc.snapshot.lighting.enabled = false; }, wrName);
-    chk('B12-B2-walls', 'With a wall or lighting in the Waiting Room, prep moves are refused as before', (w6.x === w5.x && w7.x === w5.x) ? 'Pass' : 'Fail', JSON.stringify({ before: w5.x, wall: w6.x, light: w7.x }));
+    chk('B12-B2-walls', 'In the Waiting Room a prep move across a wall is refused, and any move with lighting on', (w6.x === w5.x && w7.x === w5.x) ? 'Pass' : 'Fail', JSON.stringify({ before: w5.x, wall: w6.x, light: w7.x }));
     // Prep moves on an ordinary live scene are still refused
     await dm.evaluate(async (w) => { const T = window.__T, S = T.SceneManager; const sc = S.scenes.find(s => s.name === w); delete sc.waitingRoom; }, wrName);
     await forge(A, { kind: 'move-token', tokenId: w5.id, x: 280, y: 280 }); await wait(dm, 900);
@@ -429,6 +429,7 @@ async function partyRun(b, vp, touch) {
 
   }
   // ---------- Review fixes ----------
+  if (process.env.B12_FIXES_ONLY === '0') { await b.close(); L.save('b12'); return; }
   // F1: a player who names themselves only after the DM sent a scene with no heroes still goes to the Waiting Room
   try {
     const cx = await L.newContext(b, { plainStart: true }); const dm = await openPage(cx, '', 'DM');

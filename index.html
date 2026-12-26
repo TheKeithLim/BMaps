@@ -5817,7 +5817,7 @@
           UI.showToast(`Deleted ${typeLabel}`);
         },
 
-        isCoveredByWall(obs) {
+        isCoveredByWall(obs, obstacles = State.obstacles) {
           if (!obs || (obs.type !== "door" && obs.type !== "window")) return false;
           const dx = obs.x2 - obs.x1;
           const dy = obs.y2 - obs.y1;
@@ -5827,8 +5827,8 @@
           const mx = (obs.x1 + obs.x2) / 2;
           const my = (obs.y1 + obs.y2) / 2;
 
-          for (const w of State.obstacles) {
-            if (w.type !== "wall") continue;
+          for (const w of obstacles) {
+            if (!w || w.type !== "wall") continue;
             const wdx = w.x2 - w.x1;
             const wdy = w.y2 - w.y1;
             const wlen = Math.hypot(wdx, wdy);
@@ -6202,9 +6202,9 @@
       // Phase 4: Real Movement Collision against Walls, Closed Doors & Windows
       const Movement = {
         // Compute occupied cell center offsets for 1x1, 2x2, 3x3, 4x4 tokens
-        getFootprintOffsets(token) {
+        getFootprintOffsets(token, cellSize = State.grid.cellSize) {
           const size = Math.max(1, token?.size || 1);
-          const s = State.grid.cellSize;
+          const s = cellSize;
           if (size === 1) return [{ dx: 0, dy: 0 }];
           const offsets = [];
           const start = -(size - 1) / 2;
@@ -6216,15 +6216,16 @@
           return offsets;
         },
 
-        canTraverseSegment(p1, p2, token) {
+        // opts { obstacles, cellSize }: check against a scene the DM isn't on; there walls always count
+        canTraverseSegment(p1, p2, token, opts = null) {
           // Player view ALWAYS enforces walls; DM view respects the "Enforce Wall Collision" toggle
-          if (State.viewMode === "dm" && !State.enforceWallCollision) {
+          if (!opts && State.viewMode === "dm" && !State.enforceWallCollision) {
             return { blocked: false, hitPoint: null, obstacle: null };
           }
-          const offsets = this.getFootprintOffsets(token);
+          const offsets = this.getFootprintOffsets(token, opts ? opts.cellSize : undefined);
           let closestHit = null;
 
-          for (const obs of State.obstacles) {
+          for (const obs of (opts ? opts.obstacles : State.obstacles)) {
             if (!ObstacleManager.blocksMovement(obs)) continue;
             for (const off of offsets) {
               const hit = Geometry.segmentsIntersect(
@@ -12228,7 +12229,7 @@
           }
           if (Array.isArray(payload.obstacles)) {
             out.obstacles = payload.obstacles.map(o => {
-              if ((o.type === "door" || o.type === "window") && !o.open && (o.secret || ObstacleManager.isCoveredByWall(o))) {
+              if ((o.type === "door" || o.type === "window") && !o.open && (o.secret || ObstacleManager.isCoveredByWall(o, payload.obstacles))) {
                 // Disguise closed secret doors as plain walls in player payloads so collision & LoS match without revealing secrets
                 return { ...o, type: "wall", open: false, locked: false, secret: false, opaque: false };
               }
@@ -12273,7 +12274,9 @@
 
         getLiveScenePayload({ includeMap = true, includeFog = true, includeAvatars = true, forceManualFog = true, sanitizeForPlayers = false } = {}) {
           let payload;
-          if (this.isViewingLiveScene()) {
+          // While the DM is switching onto the live scene, the map still holds the scene being left: use the live one's snapshot
+          const arriving = Boolean(this._switching && this.getLiveScene()?.snapshot);
+          if (this.isViewingLiveScene() && !arriving) {
             if (State.lighting.enabled && FogEngine.dirty && State.map.image) {
               FogEngine.recompute();
             }
@@ -12281,6 +12284,10 @@
           } else {
             const live = this.getLiveScene();
             payload = live ? live.snapshot : SessionManager.serialize({ includeMap, includeFog, includeAvatars, forceManualFog });
+            // A move or a door in prep: players already have the picture (sending it again would reset their view).
+            // Not within 3 s of a full send: a page still loading that picture would put its older tokens back last.
+            if (includeMap) this._pictureSentAt = performance.now();
+            if (live && !includeMap && performance.now() - (this._pictureSentAt || 0) > 3000 && payload && payload.map && payload.map.dataUrl) payload = { ...payload, map: { ...payload.map, dataUrl: undefined } };
           }
           return sanitizeForPlayers ? this.sanitizePayloadForPlayers(payload) : payload;
         },
@@ -14230,8 +14237,26 @@
           const live = SceneManager.getLiveScene();
           const snap = live && live.snapshot;
           if (!this.isMarked(live) || !snap) return null;
-          if ((Array.isArray(snap.obstacles) && snap.obstacles.length) || (snap.lighting && snap.lighting.enabled !== false)) return null;
+          if (snap.lighting && snap.lighting.enabled !== false) return null;
           return snap;
+        },
+        // Can the token walk these points (world px, the first one its own saved position) in this snapshot?
+        // It may not stop within half a pixel of something shut either: from there the next step could slip through.
+        walkable(snap, tok, pts) {
+          const obstacles = (Array.isArray(snap.obstacles) ? snap.obstacles : []).filter(Boolean);
+          const opts = { obstacles, cellSize: Number(snap.grid && snap.grid.cellSize) || 70 };
+          for (let i = 1; i < pts.length; i++) if (Movement.canTraverseSegment(pts[i - 1], pts[i], tok, opts).blocked) return false;
+          const end = pts[pts.length - 1];
+          return !Movement.getFootprintOffsets(tok, opts.cellSize).some(f => obstacles.some(o => ObstacleManager.blocksMovement(o)
+            && Geometry.pointToSegmentDist(end.x + f.dx, end.y + f.dy, o.x1, o.y1, o.x2, o.y2) < 0.5));
+        },
+        // The path a player's page sent, if it's a proper one, else a straight line; always from where the token
+        // really is, always to the place asked for, every point on the map
+        walkPoints(snap, tok, act, to) {
+          const mid = Array.isArray(act.path) && act.path.length >= 2 && act.path.length <= 500
+            && act.path.every(p => p && Number.isFinite(p.x) && Number.isFinite(p.y))
+            ? act.path.slice(1).map(p => this.clampTo(snap, p.x, p.y)) : [];
+          return [{ x: tok.x, y: tok.y }, ...mid, to];
         },
         clampTo(snap, x, y) {
           const cell = Number(snap.grid && snap.grid.cellSize) || 70;
@@ -14246,8 +14271,29 @@
           const x = Number(act.x), y = Number(act.y);
           if (!tok || tok.type !== "player" || tok.hidden || !Number.isFinite(x) || !Number.isFinite(y)) return false;
           const p = this.clampTo(snap, x, y);
-          tok.x = p.x; tok.y = p.y;
-          State.hasUnsavedChanges = true;
+          if (this.walkable(snap, tok, this.walkPoints(snap, tok, act, p))) {
+            tok.x = p.x; tok.y = p.y;
+            State.hasUnsavedChanges = true;
+          }
+          // Refused: the same message puts the player's own copy back
+          SyncManager.broadcastNow({ includeMap: false, includeFog: true });
+          return true;
+        },
+        // A player's door or window tap in prep: true when it was the Waiting Room's to handle. Only the live
+        // room's own snapshot is looked at, never the scene the DM is on. Same limits as on the live path.
+        prepPortal(act, conn) {
+          const snap = this.liveRoomSnap();
+          if (!snap) return false;
+          const list = (Array.isArray(snap.obstacles) ? snap.obstacles : []).filter(Boolean);
+          const obs = list.find(o => o.id === act.obstacleId);
+          if (obs && (obs.type === "door" || obs.type === "window") && !obs.locked && !obs.secret && !ObstacleManager.isCoveredByWall(obs, list)) {
+            const open = Boolean(act.open);
+            if (open !== Boolean(obs.open)) {
+              obs.open = open;
+              State.hasUnsavedChanges = true;
+              if (typeof TableChat !== "undefined") TableChat.logEvent(`${RoomPlayers.nameFor(conn)} ${open ? "opened" : "closed"} a ${obs.type}`, { category: "world", broadcast: false });
+            }
+          }
           SyncManager.broadcastNow({ includeMap: false, includeFog: true });
           return true;
         },
@@ -14265,6 +14311,7 @@
             seen.add(tok.id);
             const p = this.clampTo(snap, x, y);
             if (Math.hypot(p.x - tok.x, p.y - tok.y) <= 1) continue;
+            if (!this.walkable(snap, tok, [{ x: tok.x, y: tok.y }, p])) continue;
             tok.x = p.x; tok.y = p.y; moved++;
           }
           if (moved) {
@@ -15710,6 +15757,8 @@
           if (msg.type === "player-action" && State.viewMode === "dm") {
             const act = msg.action;
             if (!act || typeof act !== "object") return;
+            // Mid-switch the map isn't the live scene yet: the action waits for the switch to finish
+            if (SceneManager._switching) { setTimeout(() => this.handleIncoming(msg, sourceWin, sourcePeerConn), 150); return; }
             if (typeof act.kind === "string" && act.kind.startsWith("codm-")) {
               CoDm.handleAction(act, sourcePeerConn);
               return;
@@ -15722,8 +15771,9 @@
             if (act.kind === "move-group") { CoDm.handleGroupMove(act, sourcePeerConn); return; }
             if (act.kind === "init-start") { InitiativeTracker.onStartRequest(act, sourcePeerConn); return; }
             // The DM is preparing another scene: players' moves can't be checked against the live one
-            // (except in the Waiting Room: no walls, no lighting, heroes only, written to its own snapshot)
+            // (except in the Waiting Room, checked against its own snapshot: heroes and its door and window, lighting off)
             if (!SceneManager.isViewingLiveScene() && act.kind === "move-token" && WaitingRoom.prepMove(act)) return;
+            if (!SceneManager.isViewingLiveScene() && act.kind === "toggle-portal" && WaitingRoom.prepPortal(act, sourcePeerConn)) return;
             // Refused for real: the older path below applied the move unchecked (through walls) after the notice
             if (!SceneManager.isViewingLiveScene() && (act.kind === "move-token" || act.kind === "toggle-portal")) {
               this.sendPrepNotice(sourceWin, sourcePeerConn);
