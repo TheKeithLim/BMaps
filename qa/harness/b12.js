@@ -113,11 +113,11 @@ async function partyRun(b, vp, touch) {
   chk(`B12-A1${tag}`, 'New players with no heroes on the live scene go to one Waiting Room, made live', (wr.length === 1 && i1.live === wr[0].name && JSON.stringify(wrToks) === '["Lux","Wren"]') ? 'Pass' : 'Fail', JSON.stringify({ wr: wr.map(s => s.name), live: i1.live, wrToks }));
   const toldWait = await A.evaluate(() => JSON.stringify(window.__rx || []).includes('preparing another scene'));
   chk(`B12-A2-notice${tag}`, 'A waiting player is not told they must wait to move', !toldWait ? 'Pass' : 'Fail', `prep notice received: ${toldWait}`);
-  chk(`B12-A2${tag}`, "The DM's unfinished scene never reaches a waiting player's device", (!pa.leak && !pb.leak && pa.obs === 0 && !pa.light && pa.toks.some(t => t.name === 'Wren') && !pa.toks.some(t => t.name === MONSTER)) ? 'Pass' : 'Fail', JSON.stringify({ a: pa.leak, b: pb.leak, obs: pa.obs, light: pa.light, toks: pa.toks.map(t => t.name) }));
+  chk(`B12-A2${tag}`, "The DM's unfinished scene never reaches a waiting player's device", (!pa.leak && !pb.leak && pa.obs === 6 && !pa.light && pa.toks.some(t => t.name === 'Wren') && !pa.toks.some(t => t.name === MONSTER)) ? 'Pass' : 'Fail', JSON.stringify({ a: pa.leak, b: pb.leak, obs: pa.obs, light: pa.light, toks: pa.toks.map(t => t.name) }));
   const ogre = sceneBy(i1, SECRET);
   chk(`B12-A3${tag}`, 'The DM stays on their scene, unchanged, and is told players are in the Waiting Room', (i1.active === SECRET && ogre && ogre.toks.length === 1 && ogre.toks[0].name === MONSTER && i1.notice) ? 'Pass' : 'Fail', JSON.stringify({ active: i1.active, toks: ogre && ogre.toks.map(t => t.name), notice: i1.notice }));
   const blankUrl = await dm.evaluate(() => { const T = window.__T, S = T.SceneManager; const w = S.scenes.find(s => s.waitingRoom); return { same: w ? w.snapshot.map.dataUrl === S._blankMapUrl : null, lighting: w && w.snapshot.lighting.enabled, obs: w && w.snapshot.obstacles.length }; });
-  chk(`B12-B1${tag}`, 'The Waiting Room is plain and bright: no walls, lighting off, not the blank new scene', (blankUrl.same === false && blankUrl.lighting === false && blankUrl.obs === 0) ? 'Pass' : 'Fail', JSON.stringify(blankUrl));
+  chk(`B12-B1${tag}`, 'The Waiting Room is the bright tavern: its six walls, door and window, lighting off, not the blank new scene', (blankUrl.same === false && blankUrl.lighting === false && blankUrl.obs === 6) ? 'Pass' : 'Fail', JSON.stringify(blankUrl));
   await L.shot(A, `b12-waiting-player-${vp}`);
   await L.shot(dm, `b12-waiting-dm-${vp}`);
 

@@ -5751,8 +5751,9 @@
           return false;
         },
 
-        create(opts) {
-          const obs = {
+        // The obstacle object alone, for a scene the DM isn't on
+        make(opts) {
+          return {
             id: opts.id || this.makeId(),
             type: opts.type || "wall", // "wall" | "invisible" | "door" | "window"
             x1: Number(opts.x1),
@@ -5766,6 +5767,10 @@
             thickness: opts.thickness != null ? Number(opts.thickness) : null, // null = inherit global State.obstacleStyle
             seen: Boolean(opts.seen ?? false) // door/window: players have had it in live vision (else hidden in explored memory)
           };
+        },
+
+        create(opts) {
+          const obs = this.make(opts);
           State.obstacles.push(obs);
           FogEngine.markDirty();
           return obs;
@@ -12692,7 +12697,7 @@
               camera: s.camera,
               sourcePath: s.sourcePath || null,
               ...(s.nameChosen ? { nameChosen: true } : {}),
-              ...(s.waitingRoom === true ? { waitingRoom: true } : {}),
+              ...(s.waitingRoom === true ? { waitingRoom: true, ...(s.tavern === 1 ? { tavern: 1 } : {}) } : {}),
               ...(Array.isArray(s.partyGone) && s.partyGone.length ? { partyGone: s.partyGone.slice(-200) } : {})
             });
           }
@@ -12737,12 +12742,14 @@
             sourcePath: s.sourcePath || null,
             nameChosen: s.nameChosen === true,
             waitingRoom: s.waitingRoom === true,
+            tavern: s.waitingRoom === true && s.tavern === 1 ? 1 : 0,
             partyGone: Array.isArray(s.partyGone) ? s.partyGone.filter(k => typeof k === "string" && /^(cf|id):[A-Za-z0-9_:.-]{1,80}$/.test(k)).slice(-200) : [],
             videoBlob: (typeof Blob !== "undefined" && s.videoBlob instanceof Blob) ? s.videoBlob : null
           }));
           this.liveSceneId = this.scenes.some(s => s.id === campaign.liveSceneId) ? campaign.liveSceneId : this.scenes[0].id;
           const targetActive = this.scenes.some(s => s.id === campaign.activeSceneId) ? campaign.activeSceneId : this.liveSceneId;
           this.activeSceneId = null;
+          this.scenes.forEach(sc => WaitingRoom.upgradePlain(sc));
           await this.switchToScene(targetActive);
           if (Array.isArray(campaign.monsterSets) && campaign.monsterSets.length > 0 && typeof MonsterSetManager !== "undefined") {
             MonsterSetManager.importSetsFromObject(campaign, { silent: true });
@@ -12936,7 +12943,7 @@
           try {
             SceneManager.captureCurrentIntoActive();
             if (!this.hasContent()) return;
-            const scenes = SceneManager.scenes.map(s => ({ id: s.id, name: s.name, snapshot: s.snapshot, camera: s.camera, sourcePath: s.sourcePath || null, ...(s.nameChosen ? { nameChosen: true } : {}), ...(s.waitingRoom === true ? { waitingRoom: true } : {}), ...(Array.isArray(s.partyGone) && s.partyGone.length ? { partyGone: s.partyGone.slice(-200) } : {}) }));
+            const scenes = SceneManager.scenes.map(s => ({ id: s.id, name: s.name, snapshot: s.snapshot, camera: s.camera, sourcePath: s.sourcePath || null, ...(s.nameChosen ? { nameChosen: true } : {}), ...(s.waitingRoom === true ? { waitingRoom: true, ...(s.tavern === 1 ? { tavern: 1 } : {}) } : {}), ...(Array.isArray(s.partyGone) && s.partyGone.length ? { partyGone: s.partyGone.slice(-200) } : {}) }));
             const json = JSON.stringify({ activeSceneId: SceneManager.activeSceneId, liveSceneId: SceneManager.liveSceneId, scenes });
             if (json === this._lastJson) return;
             const videos = {};
@@ -14022,36 +14029,145 @@
         hosting() { return OnlineRoom.role === "host" && CharForge.dmRoute && Boolean(SceneManager.scenes && SceneManager.scenes.length); },
         needed() { return this.hosting() && !this.liveIsWaiting() && !this.liveHasHeroes() && !this.fightOnLive(); },
 
-        // Bright and plain: a light floor, a dark grid, no walls, lighting and fog off
+        // The tavern (B14): 10 x 14 squares, in world px. `things` are what players can tap.
+        TAVERN: {
+          cols: 10, rows: 14, cell: 70,
+          arrive: { x: 385, y: 595 },               // the middle of the rug
+          back: { x: 0, y: 770, w: 280, h: 210 },   // the back room
+          things: [
+            { id: "fire", x: 244, y: 38, w: 212, h: 166 },
+            { id: "bell", x: 612, y: 408, w: 76, h: 76 },
+            // Two on the bar, two on each table (x, y is the box around the mug)
+            ...[[650, 330], [650, 560], [154, 338], [123, 363], [504, 828], [473, 853]].map(([x, y], i) => ({ id: `mug${i + 1}`, x: x - 33, y: y - 33, w: 66, h: 66 }))
+          ]
+        },
+        isTavern(sc) { return this.isMarked(sc) && sc.tavern === 1; },
+        liveIsTavern() { return this.isTavern(SceneManager.getLiveScene()); },
+        flamePaths(big) {
+          return big
+            ? [["#ff7a2a", "M292 196q-14-66 26-98 0 26 16 34 4-52 34-70-2 44 22 66 10-10 10-26 26 42 10 94z"], ["#ffd35c", "M318 196q-6-42 20-60 6 18 14 18 8-24 20-34 2 32 16 44 6 18-2 32z"]]
+            : [["#ff7a2a", "M305 196q-8-42 20-62 0 18 12 22 2-34 24-44-2 28 16 42 8-6 8-16 18 26 8 58z"], ["#ffd35c", "M325 196q-4-26 14-38 4 12 10 12 6-16 14-22 2 20 12 28 4 12-2 20z"]];
+        },
+        fireGlow(g, alpha) {
+          g.save();
+          g.globalAlpha *= alpha;
+          g.translate(350, 250); g.scale(290, 190);
+          const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+          gr.addColorStop(0, "#ffc061"); gr.addColorStop(1, "rgba(255, 177, 77, 0)");
+          g.fillStyle = gr;
+          g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill();
+          g.restore();
+        },
+        // Everything that never changes. The door and the window are real ones, drawn by the app like on any map.
+        drawTavern(g) {
+          const C = this.TAVERN.cell, W = this.TAVERN.cols * C, H = this.TAVERN.rows * C;
+          const rect = (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(x, y, w, h); };
+          const box = (x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); };
+          const disc = (x, y, rx, fill, ry = rx) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
+          const line = (d, stroke, w, cap = "butt") => { g.strokeStyle = stroke; g.lineWidth = w; g.lineCap = cap; g.stroke(new Path2D(d)); };
+          const fill = (d, c) => { g.fillStyle = c; g.fill(new Path2D(d)); };
+          const mug = (x, y) => {
+            disc(x + 3, y + 5, 19, "rgba(0,0,0,0.27)", 17);
+            line(`M${x + 13} ${y - 8}q17 8 0 17`, "#d9dde0", 6);
+            disc(x, y, 17, "#aeb6bb"); disc(x, y, 12, "#fff3d0"); disc(x - 4, y - 3, 4, "#fff");
+          };
+          const table = (x, y) => {
+            for (const [a, b] of [[-62, 0], [62, 0], [0, -62], [0, 62]]) { disc(x + a + 4, y + b + 5, 19, "rgba(0,0,0,0.2)"); disc(x + a, y + b, 19, "#7a4a2a"); disc(x + a - 3, y + b - 3, 13, "#91603a"); }
+            disc(x + 6, y + 8, 50, "rgba(0,0,0,0.27)"); disc(x, y, 50, "#6b3f24"); disc(x - 3, y - 3, 43, "#84512f");
+          };
+          // Back wall with its panels
+          rect(0, 0, W, 196, "#1f4f47"); rect(0, 0, W, 22, "#153831");
+          for (let i = 0; i < 10; i++) { rect(i * C + 2, 122, 66, 70, "#6d4427"); rect(i * C + 10, 131, 50, 50, "#7d5130"); }
+          // Floor boards
+          for (let r = 0; r < 12; r++) {
+            const y = 196 + r * C;
+            rect(0, y, W, C, r % 2 ? "#b7814d" : "#bf8a55");
+            for (let k = 0; k < 3; k++) line(`M${(k * 250 + r * 95) % 700} ${y}v${C}`, "#8f5f34", 3);
+            line(`M0 ${y}H700`, "#8f5f34", 3);
+          }
+          rect(0, 192, W, 8, "#3d2514"); rect(0, 200, W, 16, "rgba(0,0,0,0.2)");
+          // Rug
+          box(196, 462, 308, 238, 12, "#5a2442");
+          g.beginPath(); g.roundRect(210, 476, 280, 210, 6); g.strokeStyle = "#d9a86a"; g.lineWidth = 5; g.stroke();
+          fill("M350 500l70 81-70 81-70-81z", "#74345a");
+          // Fireplace
+          this.fireGlow(g, 0.45);
+          rect(250, 52, 200, 148, "#6f7774");
+          for (let r = 0; r < 5; r++) line(`M250 ${72 + r * 28}H450M${280 + r % 2 * 30} ${52 + r * 28}v28M${380 + r % 2 * 30} ${52 + r * 28}v28`, "#525a57", 3);
+          box(236, 42, 228, 18, 3, "#4a2d18");
+          fill("M284 200v-66q66-54 132 0v66z", "#1a1210");
+          for (const [c, d] of this.flamePaths(false)) fill(d, c);
+          box(300, 186, 100, 13, 6, "#4a2d18");
+          // Dartboard and slate: only a picture for now
+          disc(116, 112, 62, "rgba(0,0,0,0.27)"); disc(112, 106, 60, "#4a2d18");
+          for (const [k, c] of [[1, "#1d1a18"], [0.84, "#e9dcc0"], [0.62, "#b5382c"], [0.4, "#1f6b52"], [0.17, "#ffd35c"]]) disc(112, 106, 50 * k, c);
+          line("M120 100l24-18", "#d9dde0", 5);
+          box(512, 42, 150, 112, 5, "#4a2d18"); rect(521, 51, 132, 94, "#26302d");
+          g.fillStyle = "#f3ead6"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "30px Georgia, serif";
+          g.fillText("Darts", 587, 99);
+          // Bar with the bell
+          rect(588, 292, 112, 358, "rgba(0,0,0,0.27)"); rect(596, 284, 104, 352, "#4d2e19"); rect(604, 292, 96, 336, "#7b4b2b");
+          disc(654, 452, 27, "rgba(0,0,0,0.27)"); disc(650, 446, 27, "#b98a22"); disc(647, 443, 20, "#e9bd4c"); disc(650, 446, 6, "#7a5a12");
+          table(140, 350); table(490, 840);
+          for (const t of this.TAVERN.things) if (t.id.startsWith("mug")) mug(t.x + t.w / 2, t.y + t.h / 2);
+          // Back room with a sleeping cat
+          rect(0, 770, 280, 210, "#3e5f58");
+          for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) if ((i + k) % 2) rect(i * C, 770 + k * C, C, C, "#4a6f66");
+          disc(80, 908, 56, "#5a2442", 46); disc(80, 906, 44, "#8a3d67", 35);
+          fill("M50 912q-2-32 32-32 32 2 30 28-4 22-32 22-28-2-30-18z", "#e0913f");
+          line("M106 920q-22 20-48 2", "#b96d26", 9, "round");
+          fill("M48 896l2-19 12 9 12-9 2 19q-14 14-28 0z", "#eda452");
+          line("M55 896q3 3 6 0M65 896q3 3 6 0", "#4a2d18", 2.5);
+          line("M88 884v12M99 890v12", "#b96d26", 5);
+          const walls = "M0 770H140M210 770H280V840M280 910V980";
+          line(walls, "#1d120a", 20); line(walls, "#6d4427", 13);
+          rect(270, H - 16, 160, 16, "#3d2514");
+          // 5 ft squares on the floor
+          let grid = "";
+          for (let i = 1; i < 10; i++) grid += `M${i * C} 210V${H}`;
+          for (let r = 3; r < 14; r++) grid += `M0 ${r * C}H${W}`;
+          line(grid, "rgba(61, 37, 20, 0.22)", 2);
+        },
         makeSnapshot() {
-          const cols = 16, rows = 10, cell = 70;
+          const { cols, rows, cell } = this.TAVERN;
           const c = document.createElement("canvas");
           c.width = cols * cell; c.height = rows * cell;
-          const g = c.getContext("2d");
-          g.fillStyle = "#e6e1d3";
-          g.fillRect(0, 0, c.width, c.height);
-          g.fillStyle = "rgba(95, 168, 154, 0.10)";
-          for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) if ((r + col) % 2 === 0) g.fillRect(col * cell, r * cell, cell, cell);
-          g.fillStyle = "rgba(38, 43, 54, 0.30)";
-          g.textAlign = "center"; g.textBaseline = "middle";
-          // Written across the top rows, clear of the middle where joining tokens go
-          g.font = "600 52px system-ui, sans-serif";
-          g.fillText("Waiting Room", c.width / 2, cell * 0.95);
-          g.font = "400 22px system-ui, sans-serif";
-          g.fillText("The DM is getting the next scene ready", c.width / 2, cell * 1.75);
+          this.drawTavern(c.getContext("2d"));
           const snap = SceneManager.makeBlankSnapshot(this.NAME, { dataUrl: c.toDataURL("image/png"), width: c.width, height: c.height });
-          snap.grid = { ...snap.grid, color: "#262b36", opacity: 0.35 };
+          snap.grid = { ...snap.grid, visible: false, color: "#262b36" };   // the picture has its own squares
           snap.lighting = { enabled: false, globalMode: "bright", dmFogOpacity: State.lighting.dmFogOpacity };
+          const seg = (type, x1, y1, x2, y2) => ObstacleManager.make({ type, x1, y1, x2, y2, seen: true });
+          snap.obstacles = [
+            seg("wall", 0, 770, 140, 770), seg("wall", 210, 770, 280, 770), seg("wall", 280, 770, 280, 840), seg("wall", 280, 910, 280, 980),
+            seg("door", 140, 770, 210, 770), seg("window", 280, 840, 280, 910)
+          ];
           return snap;
+        },
+        // The plain room of a session saved before the tavern becomes the tavern, only if nobody put anything in it.
+        // Never the scene the DM is on: its contents are on the map, not in the snapshot.
+        upgradePlain(sc) {
+          const sn = sc && sc.snapshot;
+          if (!sn || !this.isMarked(sc) || this.isTavern(sc) || sc.id === SceneManager.activeSceneId) return false;
+          const m = sn.map || {};
+          if (Number(m.width) !== 1120 || Number(m.height) !== 700 || m.isVideo || (sn.lighting && sn.lighting.enabled !== false)) return false;
+          const lists = [sn.tokens, sn.obstacles, sn.drawings, sn.annotations, sn.groundEffects, sn.mapProps, sn.lights, sn.aoeTemplates, sn.initiative && sn.initiative.entries];
+          if (lists.some(a => Array.isArray(a) && a.length)) return false;
+          sc.snapshot = this.makeSnapshot();
+          sc.camera = null;
+          sc.tavern = 1;
+          return true;
         },
         // Make the Waiting Room live (reusing the session's own); the DM's own scene is left as it is
         open(who) {
           let sc = this.find();
           if (!sc) {
-            sc = { id: SceneManager.makeId(), name: this.NAME, snapshot: this.makeSnapshot(), camera: null, waitingRoom: true };
+            sc = { id: SceneManager.makeId(), name: this.NAME, snapshot: this.makeSnapshot(), camera: null, waitingRoom: true, tavern: 1 };
             SceneManager.scenes.push(sc);
           } else if (!sc.snapshot) {
             sc.snapshot = this.makeSnapshot();
+            sc.tavern = 1;
+          } else {
+            this.upgradePlain(sc);
           }
           if (SceneManager.liveSceneId === sc.id) return sc;
           if (SceneManager.isViewingLiveScene()) SceneManager.captureCurrentIntoActive();
@@ -14307,6 +14423,13 @@
           }
           while (out.length < n) out.push({ x: sx, y: sy });   // no room left: on the spot itself
           return out;
+        },
+        // A free square on or near the tavern's rug: never in the back room, against the back wall or behind the bar
+        arriveSpot(g, others) {
+          const t = this.TAVERN, b = t.back;
+          const at = others.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y));
+          const ok = (q) => !(q.x < b.x + b.w && q.y > b.y) && q.y > 3 * t.cell && q.x < 596;
+          return this.spots(g, t.arrive, at.map(o => ({ x: o.x, y: o.y })), 60).find(ok) || { ...t.arrive };
         },
         copyOf(t, x, y) {
           const c = JSON.parse(JSON.stringify(t));
@@ -16898,6 +17021,13 @@
           // No free square: a hero's own spot (overlapping is fine)
           for (const h of seers) cands.push({ x: h.x, y: h.y, d: 99 });
           tok.visionEnabled = tok.type === "player";
+          // The tavern: on or near the rug, wherever the others walked to
+          if (WaitingRoom.liveIsTavern() && !g.lightOn) {
+            const spot = WaitingRoom.arriveSpot(g, others);
+            tok.x = spot.x; tok.y = spot.y;
+            toks.push(tok);
+            return tok;
+          }
           if (!seers.length) {
             const spot = this.findSpot(g, others);
             tok.x = spot.x; tok.y = spot.y;
