@@ -113,6 +113,7 @@
     .app-shell.tv-clean-mode .rightbar,
     .app-shell.tv-clean-mode .coord-hud,
     .app-shell.tv-clean-mode .controls-hint,
+    .app-shell.tv-clean-mode .tavern-bar,
     .app-shell.tv-clean-mode .quickstart-strip {
       display: none !important;
     }
@@ -691,6 +692,20 @@
     .qbar-del-sep { width: 1px; align-self: stretch; margin: 2px 0 2px 8px; background: var(--border-strong); }
     .qbar-delete { margin-left: 4px; }
     .qbar-delete svg { display: block; }
+    /* The tavern Waiting Room: a room player's own buttons */
+    .tavern-bar { position: absolute; right: 14px; bottom: 14px; z-index: 34; display: flex; gap: 8px; }
+    .tavern-bar[hidden], .tavern-bar .btn[hidden] { display: none !important; }
+    .tavern-bar .btn { min-height: 44px; padding: 0 18px; font-size: 14px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+    .wr-extras-row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; cursor: pointer; }
+    .wr-extras-row input { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--accent); }
+    @media (max-width: 768px) {
+      .tavern-bar { left: 8px; right: 8px; bottom: 8px; }
+      .tavern-bar .btn { flex: 1 1 0; padding: 0 8px; }
+      /* Messages and the move bar stay clear of the buttons */
+      body.in-tavern .toast { bottom: 62px; }
+      body.in-tavern .touch-move-bar { bottom: 62px; }
+      body.in-tavern .coord-hud, body.in-tavern .controls-hint { bottom: 62px; }
+    }
     /* Undo message after an HP change or a delete */
     .undo-bar {
       position: absolute;
@@ -3799,6 +3814,11 @@
         </div>
         <div class="float-panel-resizer-r" data-resize-panel="chat-panel" data-resize-dir="x" title="Drag to widen"></div>
         <div class="float-panel-resizer-br" data-resize-panel="chat-panel" data-resize-dir="xy" title="Drag to resize"></div>
+      </div>
+
+      <!-- The tavern Waiting Room: a room player's buttons -->
+      <div class="tavern-bar player-only" id="tavern-bar" role="group" aria-label="Waiting Room" hidden>
+        <button type="button" class="btn" id="btn-tavern-cheers">Cheers!</button>
       </div>
 
       <!-- Mobile / One-Handed Tap-to-Move & Touch Waypoint Bar -->
@@ -11303,6 +11323,7 @@
             if (a) delete a.waitingRoom;
           }
           data = this.normalizeImportData(data);
+          if (fromSync && State.viewMode === "player" && data && typeof data === "object") WaitingRoom.onState(data);
           if (!data || typeof data !== "object") {
             if (!fromSync) UI.showToast("Invalid session JSON file.");
             return;
@@ -11561,6 +11582,7 @@
           if (typeof TapPath !== "undefined") {
             TapPath.syncAfterRemoteUpdate(mapChanged);
           }
+          WaitingRoom.updatePlayerBar();
 
           if (Array.isArray(data.lights)) {
             State.lights = data.lights.map(l => ({
@@ -12289,7 +12311,7 @@
             if (includeMap) this._pictureSentAt = performance.now();
             if (live && !includeMap && performance.now() - (this._pictureSentAt || 0) > 3000 && payload && payload.map && payload.map.dataUrl) payload = { ...payload, map: { ...payload.map, dataUrl: undefined } };
           }
-          return sanitizeForPlayers ? this.sanitizePayloadForPlayers(payload) : payload;
+          return sanitizeForPlayers ? WaitingRoom.markPayload(this.sanitizePayloadForPlayers(payload)) : payload;
         },
 
         async switchToScene(id) {
@@ -13338,6 +13360,7 @@
               <label class="field-label">Players in the room</label>
               ${rows.length ? rows.join("") : `<div class="codm-off">No players connected yet. Each player's screen shows their name or number.</div>`}
               <div class="codm-off" style="margin-top:4px;">Choose which hero tokens each player plays. A Co-DM can damage, heal, change conditions and move heroes and the monsters players can see, and delete those monsters. They see only what players see.</div>
+              <label class="wr-extras-row"><input type="checkbox" id="wr-extras" ${WaitingRoom.extrasOn() ? "checked" : ""}><span>Tavern extras<br><span class="codm-off">In the Waiting Room players can tap the fire, the bell and the mugs, and say Cheers!</span></span></label>
             </div>`;
         },
         bindPanel(root) {
@@ -13347,6 +13370,7 @@
           }));
           root.querySelectorAll("[data-codm-remove]").forEach(btn => btn.addEventListener("click", () => this.revoke(btn.dataset.codmRemove)));
           RoomPlayers.bindPanel(root);
+          root.querySelector("#wr-extras")?.addEventListener("change", (e) => WaitingRoom.setExtras(e.target.checked));
         },
 
         // ---- Player side ----
@@ -13956,6 +13980,7 @@
           this.me = next;
           const btn = document.getElementById("btn-rp-name");
           if (btn) btn.hidden = !(this.isRoomClient() && next.guest);
+          WaitingRoom.updatePlayerBar();
           if (!changed) return;
           SyncManager.updateSyncUI();
           if (typeof TableChat !== "undefined") TableChat.updateSpeakerLabel();
@@ -14320,6 +14345,165 @@
           }
           SyncManager.broadcastNow({ includeMap: false, includeFog: true });
           return true;
+        },
+
+        /* ---------- things to tap in the tavern ----------
+           A player's page only asks ("wr-tap"); the DM's page checks and tells everyone ("wr-fx"). Nothing is saved. */
+        EXTRAS_KEY: "arcanetable_tavern_extras_v1",
+        FX_MS: 2000,
+        TAP_MS: 1000,       // one tap a second for each player
+        BELL_MS: 3000,      // one bell for the whole room
+        _fx: [],            // what is showing now: [{ what, tokenId, at }]
+        _press: null,       // a press on a thing, until it's lifted or becomes a drag
+        _bellAt: -Infinity,
+        _extras: null,
+        extrasOn() {
+          if (this._extras === null) { try { this._extras = localStorage.getItem(this.EXTRAS_KEY) !== "0"; } catch (_) { this._extras = true; } }
+          return this._extras;
+        },
+        setExtras(on) {
+          this._extras = Boolean(on);
+          try { localStorage.setItem(this.EXTRAS_KEY, on ? "1" : "0"); } catch (_) {}
+          if (this.liveIsTavern()) SyncManager.broadcastNow({ includeMap: false, includeFog: false });
+        },
+        // What players are told about the room: only while the tavern is live
+        markPayload(out) {
+          if (!out || !this.liveIsTavern()) return out;
+          return { ...out, tavern: 1, tavernExtras: this.extrasOn() };
+        },
+        // The hero this connection plays in the live room, or null
+        heroIn(conn) {
+          if (!conn || !this.hosting() || !this.liveIsTavern()) return null;
+          return this.liveTokens().find(t => RoomPlayers.ownsHero(conn, t)) || null;
+        },
+        onTap(act, conn) {
+          const what = act.what;
+          if (what !== "fire" && what !== "bell" && what !== "cheers") return;
+          if (!this.extrasOn()) return;
+          const tok = this.heroIn(conn);
+          if (!tok) return;
+          const now = performance.now();
+          if (now - (conn.__wrTapAt ?? -Infinity) < this.TAP_MS) return;
+          if (what === "bell" && now - this._bellAt < this.BELL_MS) return;
+          conn.__wrTapAt = now;
+          if (what === "bell") this._bellAt = now;
+          SyncManager.postEnvelope({ type: "wr-fx", what, tokenId: tok.id });
+          if (SceneManager.isViewingLiveScene()) this.showFx(what, tok.id);
+        },
+
+        // ---- Player side ----
+        me: null,           // { extras } while the DM says the tavern is live
+        onState(data) {
+          this.me = data.tavern === 1 ? { extras: data.tavernExtras === true } : null;
+          if (!this.me) this._fx = [];
+        },
+        playFx(msg) {
+          if (!this.me || !["fire", "bell", "cheers"].includes(msg.what)) return;
+          this.showFx(msg.what, typeof msg.tokenId === "string" ? msg.tokenId : "");
+        },
+        ask(what) { SyncManager.sendPlayerAction({ kind: "wr-tap", what }); },
+        // A room player with a hero in the live tavern
+        playing() {
+          return Boolean(this.me && RoomPlayers.isRoomClient() && OnlineRoom.status === "connected" && State.tokens.some(t => RoomPlayers.me.heroes.includes(t.id)));
+        },
+        updatePlayerBar() {
+          const bar = document.getElementById("tavern-bar");
+          if (!bar) return;
+          const on = this.playing() && this.me.extras;
+          bar.hidden = !on;
+          document.body.classList.toggle("in-tavern", on);
+        },
+        // The thing under a point (world px): at least 44 px on screen; the nearest one where they'd overlap
+        hitThing(wx, wy) {
+          const min = 22 / State.camera.zoom;
+          let best = null, bestD = Infinity;
+          for (const t of this.TAVERN.things) {
+            const dx = Math.abs(wx - (t.x + t.w / 2)), dy = Math.abs(wy - (t.y + t.h / 2));
+            if (dx > Math.max(t.w / 2, min) || dy > Math.max(t.h / 2, min)) continue;
+            const d = Math.hypot(Math.max(0, dx - t.w / 2), Math.max(0, dy - t.h / 2));
+            if (d < bestD) { best = t; bestD = d; }
+          }
+          return best ? (best.id.startsWith("mug") ? "cheers" : best.id) : null;
+        },
+        // Only reached with the select tool, when no door, token or anything else was under the press
+        pressThing(e, sx, sy, w) {
+          if (!this.playing() || !this.me.extras || e.button !== 0) return;
+          const what = this.hitThing(w.x, w.y);
+          if (what) this._press = { id: e.pointerId, sx, sy, what };
+        },
+        movePress(e, sx, sy) {
+          const p = this._press;
+          if (p && p.id === e.pointerId && Math.hypot(sx - p.sx, sy - p.sy) >= 8) this._press = null;
+        },
+        releasePress(e, cancelled) {
+          const p = this._press;
+          if (!p || p.id !== e.pointerId) return;
+          this._press = null;
+          const r = viewportEl.getBoundingClientRect();
+          if (!cancelled && Math.hypot(e.clientX - r.left - p.sx, e.clientY - r.top - p.sy) < 8) this.ask(p.what);
+        },
+
+        // ---- drawing ----
+        lessMotion() { return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); },
+        showFx(what, tokenId) {
+          const f = { what, tokenId, at: performance.now() };
+          this._fx = [...this._fx.filter(x => !(x.what === what && x.tokenId === tokenId)), f].slice(-40);
+          Renderer.requestRender();
+          if (!this.lessMotion() && !this._fxLoop) {
+            const tick = () => {
+              this._fxLoop = this._fx.length ? requestAnimationFrame(tick) : null;
+              if (this._fxLoop) Renderer.requestRender();
+            };
+            this._fxLoop = requestAnimationFrame(tick);
+          }
+          setTimeout(() => { this._fx = this._fx.filter(x => x !== f); Renderer.requestRender(); }, this.FX_MS);
+        },
+        // Under the tokens: the fire and the bell. Over them: what a hero says.
+        drawFx(g, over) {
+          const still = this.lessMotion(), now = performance.now(), invZ = 1 / State.camera.zoom;
+          for (const f of this._fx) {
+            const t = Math.max(0, Math.min(1, (now - f.at) / this.FX_MS));
+            const fade = still ? 1 : Math.min(1, t / 0.12, (1 - t) / 0.15);
+            if (!over && f.what === "fire") {
+              g.save();
+              g.globalAlpha = fade;
+              this.fireGlow(g, 0.8);
+              // The flames grow from the logs, and reach out of the hearth
+              const k = still ? 1 : fade * (1 + 0.05 * Math.sin(now / 60));
+              g.translate(350, 196); g.scale(0.9 + 0.1 * k, 0.6 + 0.4 * k); g.translate(-350, -196);
+              for (const [c, d] of this.flamePaths(true)) { g.fillStyle = c; g.fill(new Path2D(d)); }
+              g.restore();
+            }
+            if (!over && f.what === "bell") {
+              g.save();
+              g.strokeStyle = "#ffe08a";
+              for (const [i, w] of [[0, 7], [1, 5]]) {
+                const rt = still ? 0.45 + i * 0.3 : (t * this.FX_MS - i * 200) / 1100;
+                if (rt <= 0 || rt >= 1) continue;
+                g.globalAlpha = still ? 0.8 : 0.9 * (1 - rt);
+                g.lineWidth = w;
+                g.beginPath(); g.arc(650, 446, 80 * (0.2 + 1.4 * rt), 0, Math.PI * 2); g.stroke();
+              }
+              g.restore();
+            }
+            if (over && f.what !== "fire") {
+              const tok = State.tokens.find(x => x.id === f.tokenId);
+              if (!tok || tok.hidden) continue;
+              if (this._fx.some(x => x.at > f.at && x.what !== "fire" && x.tokenId === f.tokenId)) continue;   // one thing at a time: the newest
+              const size = Math.max(22, 14 * invZ), text = f.what === "bell" ? "Ding!" : "Cheers!";
+              g.save();
+              g.globalAlpha = fade;
+              g.font = `700 ${size}px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif`;
+              const w = g.measureText(text).width + size * 1.2, h = size * 1.9, tail = size * 0.5;
+              const base = tok.y - tok.size * State.grid.cellSize * 0.44 - 15 * invZ;   // clear of the HP bar
+              g.fillStyle = "#fff8e6";
+              g.beginPath(); g.roundRect(tok.x - w / 2, base - tail - h, w, h, size * 0.45); g.fill();
+              g.beginPath(); g.moveTo(tok.x - tail * 0.75, base - tail - 1); g.lineTo(tok.x + tail * 0.75, base - tail - 1); g.lineTo(tok.x, base); g.fill();
+              g.fillStyle = "#3b2113"; g.textAlign = "center"; g.textBaseline = "middle";
+              g.fillText(text, tok.x, base - tail - h / 2 + 1);
+              g.restore();
+            }
+          }
         },
 
         /* ---------- the party's tokens on Send to players ---------- */
@@ -15728,6 +15912,11 @@
             return;
           }
 
+          if (msg.type === "wr-fx" && State.viewMode === "player") {
+            WaitingRoom.playFx(msg);
+            return;
+          }
+
           if (msg.type === "init-sync" && msg.data && State.viewMode === "player") {
             InitiativeTracker.applyRemote(msg.data);
             return;
@@ -15763,6 +15952,7 @@
               CoDm.handleAction(act, sourcePeerConn);
               return;
             }
+            if (act.kind === "wr-tap") { WaitingRoom.onTap(act, sourcePeerConn); return; }
             if (act.kind === "init-roll") {
               InitiativeTracker.onRollRequest(act, sourcePeerConn);
               return;
@@ -16180,6 +16370,7 @@
           const isRoomClient = OnlineRoom.role === "client";
           const isOnlineClient = isRoomClient && OnlineRoom.status === "connected";
           document.body.classList.toggle("is-codm", CoDm.isCoDmClient());
+          WaitingRoom.updatePlayerBar();
           // A room player is green only while its DM connection is open
           const isSyncedPlayer = isRoomClient ? isOnlineClient : (this.connectedPeerCount > 0 || (window.opener && !window.opener.closed));
           if (plDot) {
@@ -21105,7 +21296,9 @@
           }
 
           // Phase 3 & 5: Tokens Layer (hides monsters outside active LoS/Darkvision/Reveal in Player POV)
+          if (WaitingRoom._fx.length) WaitingRoom.drawFx(ctx, false);
           this.drawTokens(isPlayerPOV);
+          if (WaitingRoom._fx.length) WaitingRoom.drawFx(ctx, true);
 
           // Freehand Pencil / Brush Drawings (visible to all players, synced DM <-> Players)
           if (State.drawings.length > 0 || State.drawTool.activeStroke) {
@@ -23982,7 +24175,7 @@
         if (brushBannerEl) {
           brushBannerEl.addEventListener("pointerdown", (e) => e.stopPropagation());
         }
-        ["dice-panel", "init-panel", "chat-panel", "token-quick-bar", "quickstart-strip", "controls-hint", "btn-exit-tv-mode", "map-dock"].forEach((pid) => {
+        ["dice-panel", "init-panel", "chat-panel", "token-quick-bar", "quickstart-strip", "controls-hint", "btn-exit-tv-mode", "map-dock", "tavern-bar"].forEach((pid) => {
           const el = document.getElementById(pid);
           if (el) {
             el.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -24075,6 +24268,7 @@
         });
 
         viewportEl.addEventListener("pointerdown", (e) => {
+          WaitingRoom._press = null;   // a second finger or button: a pinch or a pan, never a tap on a thing
           const actEl = document.activeElement;
           if (actEl && actEl !== document.body && ["INPUT", "TEXTAREA", "SELECT"].includes(actEl.tagName)) {
             actEl.blur();
@@ -25006,6 +25200,7 @@
               e.preventDefault();
             } else {
               // Player View: dragging empty space smoothly pans the map (great for phones, tablets & laptops!)
+              WaitingRoom.pressThing(e, sx, sy, w);
               if (CoDm.isCoDmClient()) State.touch.dmPan = { sx, sy, moved: false, keep: true };
               if (State.selectedTokenId !== null && !CoDm.isCoDmClient()) {
                 SelectionManager.clear("tokens");
@@ -25038,6 +25233,7 @@
           const sx = e.clientX - rect.left;
           const sy = e.clientY - rect.top;
           State.pointer.inside = true;
+          WaitingRoom.movePress(e, sx, sy);
           if (e.pointerType !== "touch") {
             State.pointer.shiftDown = e.shiftKey;
           }
@@ -25289,6 +25485,7 @@
         });
 
         const handlePointerRelease = (e, cancelled = false) => {
+          WaitingRoom.releasePress(e, cancelled);
           if (e.pointerType === "touch") {
             State.touch.pointers.delete(e.pointerId);
 
@@ -31094,6 +31291,7 @@
             autoChk.addEventListener("change", () => InitiativeTracker.setAutoRoll(autoChk.checked));
           }
           document.getElementById("btn-rp-name")?.addEventListener("click", () => RoomPlayers.openWindow(""));
+          document.getElementById("btn-tavern-cheers")?.addEventListener("click", () => WaitingRoom.ask("cheers"));
           document.getElementById("btn-init-clear")?.addEventListener("click", () => InitiativeTracker.clear());
 
           // Shared Table Chat & Activity Log bindings

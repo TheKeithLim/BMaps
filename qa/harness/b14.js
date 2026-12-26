@@ -236,11 +236,91 @@ async function sectionM(b) {
   await close(A, B, dm);
 }
 
+// ---------- things to tap ----------
+const FIRE = [350, 130], BELL = [650, 446], MUG = [140, 350];
+const fxOf = (p) => p.evaluate(() => (window.__T.WaitingRoom._fx || []).map(f => [f.what, (window.__T.State.tokens.find(t => t.id === f.tokenId) || {}).name || null]));
+const sent = (p) => count(p, '\\"wr-fx\\"');
+const quiet = (dm) => dm.evaluate(() => { document.getElementById('toast').textContent = '(quiet)'; });
+const toastOf = (p) => p.evaluate(() => document.getElementById('toast').textContent);
+// Average brightness of a small patch of the map, to see that something was really drawn there
+const patch = (p, x, y, r = 12) => p.evaluate(([x, y, r]) => { const T = window.__T; const c = [...document.querySelectorAll('.viewport canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]; const s = T.Coords.worldToScreen(x, y); const k = c.width / c.getBoundingClientRect().width; const d = c.getContext('2d').getImageData(Math.round((s.x - r) * k), Math.round((s.y - r) * k), Math.max(1, Math.round(2 * r * k)), Math.max(1, Math.round(2 * r * k))).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] + d[i + 1] + d[i + 2]; return n / (d.length / 4); }, [x, y, r]);
+
+async function sectionT(b) {
+  const code = 'TAVT-4821-K7QM'; const dm = await dmPage(b, code);
+  const [A, B] = await Promise.all([join(b, code, W, PHONE), join(b, code, LUX)]);
+  await put(dm, W, 385, 595); await put(dm, LUX, 245, 595); await wait(dm, 400); await quiet(dm);
+  const before = await secretScene(dm); const seen = {};
+  for (const [p, name, tag] of [[A, W, '390'], [B, LUX, '1440']]) {
+    for (const [what, at] of [['fire', FIRE], ['bell', BELL], ['cheers', MUG]]) {
+      const lit0 = await patch(B, 350, 105, 5);
+      const s = await screenOf(p, at[0], at[1]); if (p.__touch) await p.touchscreen.tap(s.x, s.y); else await p.mouse.click(s.x, s.y);
+      await wait(p, 450);
+      const got = [await fxOf(A), await fxOf(B)];
+      seen[`${what}@${tag}`] = got.every(g => g.length === 1 && g[0][0] === what && g[0][1] === name) && (what !== 'fire' || Math.abs(await patch(B, 350, 105, 5) - lit0) > 8);
+      await L.shot(p, `b14-${what}-player-${tag}`);
+      await wait(p, what === 'bell' ? 3000 : 2100);
+      if ((await fxOf(A)).length || (await fxOf(B)).length) seen[`${what}@${tag} ends`] = false;
+    }
+    await p.click('#btn-tavern-cheers', { timeout: 1500 }).catch(() => {}); await wait(p, 400); const got = [await fxOf(A), await fxOf(B)];
+    seen[`button@${tag}`] = got.every(g => g.length === 1 && g[0][0] === 'cheers' && g[0][1] === name); await wait(p, 2100);
+  }
+  chk('B14-T1', 'Fire, bell, a mug and the Cheers! button: both players see each one, over the right hero, by touch at 390 and mouse at 1440, and it ends', Object.values(seen).every(Boolean), seen);
+  const saved = await dm.evaluate(() => JSON.stringify(window.__T.SceneManager.scenes).includes('wr-fx'));
+  chk('B14-T1-dm', 'The DM on another scene gets no message, and nothing of it is saved or changes their scene', (await toastOf(dm)) === '(quiet)' && !saved && (await secretScene(dm)) === before, { toast: await toastOf(dm), saved });
+  // Trouble 3: a drag or pinch that starts on a thing moves the view only
+  let n0 = await sent(B); const cam = (p) => p.evaluate(() => ({ ...window.__T.State.camera })); const c0 = await cam(A), k0 = await cam(B);
+  await drag(A, { x: FIRE[0], y: FIRE[1] }, { x: FIRE[0] + 100, y: FIRE[1] + 60 }); const c1 = await cam(A);
+  await drag(B, { x: BELL[0], y: BELL[1] }, { x: BELL[0] - 100, y: BELL[1] + 60 }); const k1 = await cam(B);
+  const at = await screenOf(A, BELL[0], BELL[1]); const tp = (type, pts) => A.__cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i + 1 })) });
+  await tp('touchStart', [at]); await tp('touchStart', [at, { x: at.x - 60, y: at.y }]); for (let i = 1; i <= 5; i++) { await tp('touchMove', [at, { x: at.x - 60 - i * 10, y: at.y }]); await wait(A, 25); } await tp('touchEnd', [at]); await tp('touchEnd', []); await wait(A, 700); const c2 = await cam(A);
+  const there = await screenOf(B, FIRE[0], FIRE[1]); await B.mouse.move(there.x, there.y); await B.mouse.down(); await B.mouse.move(there.x + 40, there.y); await B.mouse.move(there.x, there.y); await B.mouse.up(); await wait(B, 600);   // out and back again
+  chk('B14-T2', 'A drag or pinch that starts on the fire or bell moves the view and sets nothing off', (await sent(B)) === n0 && c1.x !== c0.x && k1.x !== k0.x && c2.zoom !== c1.zoom, { n: [n0, await sent(B)], c0, c1, c2 });
+  await A.evaluate(() => window.__T.Viewport.fitToMap()); await B.evaluate(() => window.__T.Viewport.fitToMap()); await wait(A, 300);
+  // A hero on a mug gets the tap; another tool in use: nothing
+  await put(dm, W, 140, 350); await wait(A, 500); n0 = await sent(B); await tapAt(A, 140, 350);
+  const sel = await A.evaluate(() => (window.__T.TokenManager.getSelected() || {}).name); const n1 = await sent(B);
+  await B.click('[data-tool="ruler"]'); await tapAt(B, FIRE[0], FIRE[1]); await B.keyboard.press('Escape'); await B.evaluate(() => window.__T.UI.setTool('select')); await wait(B, 300);
+  chk('B14-T3', 'A hero standing on a mug is selected instead; with the ruler in use the fire stays quiet', sel === W && n1 === n0 && (await sent(B)) === n0, { sel, n: [n0, n1, await sent(B)] });
+  await put(dm, W, 385, 595);
+  // Limits
+  await wait(A, 1100); n0 = await sent(B); await A.evaluate(() => { for (let i = 0; i < 10; i++) window.__T.SyncManager.sendPlayerAction({ kind: 'wr-tap', what: 'fire' }); }); await wait(A, 500); const ten = (await sent(B)) - n0;
+  await wait(A, 3000); n0 = await sent(B); await send(A, { kind: 'wr-tap', what: 'bell' }); await wait(A, 200); await send(B, { kind: 'wr-tap', what: 'bell' }); await wait(A, 1200); await send(B, { kind: 'wr-tap', what: 'bell' }); await wait(A, 300); const bell1 = (await sent(B)) - n0; await wait(A, 1700); await send(B, { kind: 'wr-tap', what: 'bell' }); await wait(A, 400); const bell2 = (await sent(B)) - n0;
+  chk('B14-T4', 'Ten quick taps give one effect; the bell rings once in 3 seconds for the whole room', ten === 1 && bell1 === 1 && bell2 === 2, { ten, bell1, bell2 });
+  // Requests that aren't real: unknown things, a watcher, another player's hero named, the Player TV, no connection
+  const X = await join(b, code, ''); const watcherSees = await X.evaluate(() => { const e = document.getElementById('tavern-bar'); return Boolean(e && e.offsetParent); });
+  await wait(A, 1200); n0 = await sent(B);
+  for (const what of ['darts', 'FIRE', '', null, { a: 1 }, '__proto__', 'constructor', ['fire']]) await send(A, { kind: 'wr-tap', what });
+  await send(X, { kind: 'wr-tap', what: 'fire', tokenId: (await tokOf(dm, W)).id });
+  await dm.evaluate(() => { const T = window.__T; T.SyncManager.handleIncoming({ type: 'player-action', action: { kind: 'wr-tap', what: 'fire' }, __vttSync: true, senderId: 'tv' }, null, null); }); await wait(A, 500); const bad = (await sent(B)) - n0;
+  await dm.evaluate(() => { const T = window.__T; T.SceneManager.scenes.find(s => s.waitingRoom).snapshot.tokens.find(t => t.name === 'ZZ Test Wren').hidden = true; }); await send(A, { kind: 'wr-tap', what: 'fire' }); await wait(A, 400); const hid = (await sent(B)) - n0;
+  await dm.evaluate(() => { const T = window.__T; T.SceneManager.scenes.find(s => s.waitingRoom).snapshot.tokens.find(t => t.name === 'ZZ Test Wren').hidden = false; T.SyncManager.broadcastNow({ includeMap: false }); }); await wait(A, 400);
+  chk('B14-T5', 'Unknown things, a watcher without a hero, a hidden hero and the TV set nothing off; a watcher has no tavern buttons', bad === 0 && hid === 0 && !watcherSees, { bad, hid, watcherSees });
+  // A late joiner gets none of it; the TV shows it; less motion
+  await send(A, { kind: 'wr-tap', what: 'fire' }); const Y = await join(b, code, 'ZZ Test Late'); const late = await sent(Y); await close(Y, X);
+  const tv = await openPage(dm.__ctx, '#player', 'TV'); await wait(tv, 1200); await send(A, { kind: 'wr-tap', what: 'cheers' }); await wait(tv, 400); const onTv = await fxOf(tv); const tvBar = await tv.evaluate(() => { const e = document.getElementById('tavern-bar'); return Boolean(e && e.offsetParent); }); await tv.close();
+  await B.emulateMedia({ reducedMotion: 'reduce' }); await wait(A, 1200); await send(A, { kind: 'wr-tap', what: 'fire' }); await wait(B, 300); const f1 = await patch(B, 350, 105, 5); await wait(B, 500); const f2 = await patch(B, 350, 105, 5); await wait(B, 1600); const f3 = await patch(B, 350, 105, 5); await B.emulateMedia({ reducedMotion: null });
+  chk('B14-T6', 'A late joiner gets no old effect; the Player TV shows effects but no buttons; with less motion the fire changes without moving, then goes back', late === 0 && onTv.length === 1 && !tvBar && f1 === f2 && Math.abs(f3 - f1) > 5, { late, onTv, tvBar, f: [f1, f2, f3] });
+  // Tavern extras off, by the DM's own switch
+  await dm.evaluate(() => window.__T.OnlineRoom.openModal('host')); await wait(dm, 300);
+  const sw = await dm.evaluate(() => { const e = document.getElementById('wr-extras'); if (!e) return { h: 0, on: false }; return { h: e.closest('label').getBoundingClientRect().height, on: e.checked }; });
+  await L.shot(dm, 'b14-extras-switch-1440'); await dm.click('#wr-extras', { timeout: 1500 }).catch(() => {}); await wait(dm, 500); await dm.evaluate(() => window.__T.OnlineRoom.closeModal());
+  const shown = (p) => p.evaluate(() => { const e = document.getElementById('btn-tavern-cheers'); return Boolean(e && e.offsetParent); });
+  const off = { cheers: await shown(A) || await shown(B) }; n0 = await sent(B); await tapAt(A, FIRE[0], FIRE[1]); await send(A, { kind: 'wr-tap', what: 'fire' }); await wait(A, 400); off.fx = (await sent(B)) - n0;
+  await tapAt(A, 175, 770); off.door = (await room(dm)).obs.find(o => o.type === 'door').open;
+  const kept = await dm.evaluate(() => window.localStorage.getItem('arcanetable_tavern_extras_v1')); await dm.evaluate(() => { const T = window.__T; T.WaitingRoom.setExtras && T.WaitingRoom.setExtras(true); }); await wait(A, 500); off.back = await shown(A);
+  chk('B14-T7', 'Tavern extras off: no Cheers! button, taps sent by hand do nothing, the door still works; remembered, and back on again', sw.on && sw.h >= 44 && !off.cheers && off.fx === 0 && off.door && kept === '0' && off.back, { sw, off, kept });
+  // An ordinary live scene
+  await dm.evaluate(() => { const S = window.__T.SceneManager; delete S.scenes.find(s => s.waitingRoom).waitingRoom; window.__T.SyncManager.broadcastNow({ includeMap: false }); }); await wait(A, 1200); n0 = await sent(B);
+  await send(A, { kind: 'wr-tap', what: 'fire' }); await tapAt(A, FIRE[0], FIRE[1]);
+  chk('B14-T8', 'On an ordinary scene: nothing sent, no tavern buttons', (await sent(B)) === n0 && !(await shown(A)), { n: [n0, await sent(B)] });
+  await close(A, B, dm);
+}
+
 (async () => {
   L.setPass('b14');
   await ctl('reset');
   const b = await L.chromium.launch();
-  const sections = { R: sectionR, M: sectionM };
+  const sections = { R: sectionR, M: sectionM, T: sectionT };
   for (const k of Object.keys(sections)) {
     if (!ONLY.includes(k)) continue;
     try { await sections[k](b); } catch (e) { chk(`B14-${k}-section`, 'The section ran to its end', false, String(e.stack || e).split('\n').slice(0, 3).join(' | ').slice(0, 400)); }
