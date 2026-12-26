@@ -696,11 +696,20 @@
     .tavern-bar { position: absolute; right: 14px; bottom: 14px; z-index: 34; display: flex; gap: 8px; }
     .tavern-bar[hidden], .tavern-bar .btn[hidden] { display: none !important; }
     .tavern-bar .btn { min-height: 44px; padding: 0 18px; font-size: 14px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+    #btn-tavern-ready { background: var(--accent); border-color: var(--accent); color: #0c1d1a; }
+    #btn-tavern-ready[aria-pressed="true"] { background: #1f4a35; border-color: #3fb97c; color: #d8ffe9; }
+    /* The DM's count of who is ready, beside Send to players */
+    .wr-ready { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 340px; padding: 0 4px; font-size: 12px; line-height: 1.2; white-space: nowrap; color: var(--text-secondary); }
+    .wr-ready[hidden] { display: none; }
+    #wr-ready-n { flex: 0 0 auto; color: #6fe3a8; font-weight: 700; }
+    #wr-ready-who { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .wr-extras-row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; cursor: pointer; }
     .wr-extras-row input { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--accent); }
     @media (max-width: 768px) {
       .tavern-bar { left: 8px; right: 8px; bottom: 8px; }
       .tavern-bar .btn { flex: 1 1 0; padding: 0 8px; }
+      .wr-ready { flex-direction: column; align-items: flex-end; gap: 0; max-width: 112px; padding: 0 2px; font-size: 11px; }
+      #wr-ready-who { max-width: 100%; font-size: 10.5px; }
       /* Messages and the move bar stay clear of the buttons */
       body.in-tavern .toast { bottom: 62px; }
       body.in-tavern .touch-move-bar { bottom: 62px; }
@@ -3331,6 +3340,7 @@
       </div>
       <div class="scene-actions">
         <span class="prep-banner-pill" id="prep-mode-pill" style="display:none;" title="Prepping — Players stay on LIVE scene">Prepping</span>
+        <span class="wr-ready" id="wr-ready" role="status" hidden><span id="wr-ready-n"></span><span id="wr-ready-who"></span></span>
         <button class="btn btn-xs btn-green" id="btn-send-scene-live" style="display:none; flex:0 0 auto; padding:0 9px; height:24px;" title="Switch the Player TV &amp; Online Room to this scene" aria-label="Send to players">
           Send<span class="scene-act-long"> to players</span>
         </button>
@@ -3818,6 +3828,7 @@
 
       <!-- The tavern Waiting Room: a room player's buttons -->
       <div class="tavern-bar player-only" id="tavern-bar" role="group" aria-label="Waiting Room" hidden>
+        <button type="button" class="btn" id="btn-tavern-ready" aria-pressed="false">I'm ready</button>
         <button type="button" class="btn" id="btn-tavern-cheers">Cheers!</button>
       </div>
 
@@ -11563,6 +11574,8 @@
                 isSample: Boolean(t.isSample),
                 // Players' pages only: this hero's conditions are changed on the CharForge sheet
                 ...(fromSync && State.viewMode === "player" && t.sheetConds === true ? { sheetConds: true } : {}),
+                // Players' pages only: this hero's player pressed "I'm ready" in the tavern
+                ...(fromSync && State.viewMode === "player" && t.wrReady === true ? { wrReady: true } : {}),
                 // The DM's own page only (scene switches and undo import with fromSync too); players never receive it
                 ...(CharForge.dmRoute && joinHoldOf(t) ? { joinHold: joinHoldOf(t) } : {}),
                 ...heroFields(t)
@@ -12237,6 +12250,7 @@
                 const t = { ...t0 };
                 for (const f of HERO_FIELDS) delete t[f];
                 delete t.joinHold;
+                delete t.wrReady;   // added by WaitingRoom.markPayload while the tavern is live
                 // One yes/no mark: this hero's conditions come from a sheet (nothing else about the link)
                 delete t.sheetConds;
                 if (t0.cfHero && CharForge.condSyncedTok(t0)) t.sheetConds = true;
@@ -12384,6 +12398,7 @@
           if (!target) return;
           this.captureCurrentIntoActive();
           this.liveSceneId = id;
+          WaitingRoom.clearReady();
           this.renderSceneBar();
           SyncManager.broadcastNow({ includeMap: true, includeFog: true });
           UI.showToast(`LIVE on Player Screen & Online Room: "${target.name}"`);
@@ -12691,6 +12706,7 @@
           const fallback = this.scenes[Math.max(0, idx - 1)];
           if (this.liveSceneId === id) {
             this.liveSceneId = fallback.id;
+            WaitingRoom.clearReady();
             SyncManager.broadcastNow({ includeMap: true, includeFog: true });
           }
           if (this.activeSceneId === id) {
@@ -12779,6 +12795,7 @@
           const targetActive = this.scenes.some(s => s.id === campaign.activeSceneId) ? campaign.activeSceneId : this.liveSceneId;
           this.activeSceneId = null;
           this.scenes.forEach(sc => WaitingRoom.upgradePlain(sc));
+          WaitingRoom.clearReady();
           await this.switchToScene(targetActive);
           if (Array.isArray(campaign.monsterSets) && campaign.monsterSets.length > 0 && typeof MonsterSetManager !== "undefined") {
             MonsterSetManager.importSetsFromObject(campaign, { silent: true });
@@ -13118,6 +13135,7 @@
           const str = JSON.stringify(msg);
           if (onlyIfChanged && conn.__told === str) return;
           conn.__told = str;
+          WaitingRoom.renderReady();   // a new role, hero or name changes who counts
           this.sendTo(conn, msg);
         },
         // A player's device said hello: give it its number (the same one as before on this device)
@@ -14204,6 +14222,7 @@
           if (SceneManager.liveSceneId === sc.id) return sc;
           if (SceneManager.isViewingLiveScene()) SceneManager.captureCurrentIntoActive();
           SceneManager.liveSceneId = sc.id;
+          this.clearReady();
           SceneManager.renderSceneBar();
           State.hasUnsavedChanges = true;
           SyncManager.broadcastNow({ includeMap: true, includeFog: true });
@@ -14369,7 +14388,8 @@
         // What players are told about the room: only while the tavern is live
         markPayload(out) {
           if (!out || !this.liveIsTavern()) return out;
-          return { ...out, tavern: 1, tavernExtras: this.extrasOn() };
+          const tokens = Array.isArray(out.tokens) && this._ready.size ? out.tokens.map(t => this.isReady(t) ? { ...t, wrReady: true } : t) : out.tokens;
+          return { ...out, tokens, tavern: 1, tavernExtras: this.extrasOn() };
         },
         // The hero this connection plays in the live room, or null
         heroIn(conn) {
@@ -14391,6 +14411,45 @@
           if (SceneManager.isViewingLiveScene()) this.showFx(what, tok.id);
         },
 
+        // ---- who is ready ----
+        _ready: new Set(),  // link ids (RoomPlayers), so a lost connection or a reload keeps the tick. Memory only.
+        clearReady() { this._ready.clear(); this.renderReady(); },
+        isReady(tok) {
+          if (!tok || tok.type !== "player" || !this._ready.size) return false;
+          const l = RoomPlayers.ownerOf(tok);
+          return Boolean(l && this._ready.has(l.id));
+        },
+        onReady(act, conn) {
+          if (typeof act.on !== "boolean" || !this.heroIn(conn)) return;
+          const id = RoomPlayers.linkFor(conn).id;
+          if (this._ready.has(id) === act.on) return;
+          if (act.on) this._ready.add(id); else this._ready.delete(id);
+          SyncManager.broadcastNow({ includeMap: false, includeFog: false });
+          if (SceneManager.isViewingLiveScene()) Renderer.requestRender();
+        },
+        // Connected players with a visible hero in the room; never the Player TV or a Co-DM
+        readyCount() {
+          const out = { ready: 0, total: 0, missing: [] };
+          for (const c of OnlineRoom.connections) {
+            if (!c.open || CoDm.grantFor(c) || !this.heroIn(c)) continue;
+            out.total++;
+            if (this._ready.has(c.__link)) out.ready++; else out.missing.push(RoomPlayers.nameFor(c));
+          }
+          return out;
+        },
+        renderReady() {
+          const el = document.getElementById("wr-ready");
+          if (!el) return;
+          const r = this.readyCount();
+          el.hidden = !r.total;
+          if (!r.total) return;
+          const n = `${r.ready} of ${r.total} ready`, who = r.missing.length ? `Waiting for ${RoomPlayers.joinNames(r.missing)}` : "";
+          // Only when it changed: screen readers read each change
+          const set = (id, t) => { const e = document.getElementById(id); if (e.textContent !== t) e.textContent = t; };
+          set("wr-ready-n", n); set("wr-ready-who", who);
+          el.title = who ? `${n}. ${who}` : n;
+        },
+
         // ---- Player side ----
         me: null,           // { extras } while the DM says the tavern is live
         onState(data) {
@@ -14409,10 +14468,16 @@
         updatePlayerBar() {
           const bar = document.getElementById("tavern-bar");
           if (!bar) return;
-          const on = this.playing() && this.me.extras;
+          const on = this.playing();
           bar.hidden = !on;
           document.body.classList.toggle("in-tavern", on);
+          if (!on) return;
+          document.getElementById("btn-tavern-cheers").hidden = !this.me.extras;
+          const btn = document.getElementById("btn-tavern-ready"), ready = this.iAmReady();
+          btn.setAttribute("aria-pressed", String(ready));
+          btn.textContent = ready ? "Ready (tap to undo)" : "I'm ready";
         },
+        iAmReady() { return State.tokens.some(t => t.wrReady && RoomPlayers.me.heroes.includes(t.id)); },
         // The thing under a point (world px): at least 44 px on screen; the nearest one where they'd overlap
         hitThing(wx, wy) {
           const min = 22 / State.camera.zoom;
@@ -14977,6 +15042,7 @@
         async hostRoom(customCode, { _retried = false } = {}) {
           this.disconnect({ silent: true, closeCharForge: false });
           if (!_retried) WaitingRoom._here.clear();
+          WaitingRoom.clearReady();
           const code = this.sanitizeCode(customCode) || this.generateCode();
           this.roomCode = code;
           this.role = "host";
@@ -15646,6 +15712,7 @@
           // What the heroes see may have changed: monsters they now see join the players' turn order
           if (typeof InitiativeTracker !== "undefined") InitiativeTracker.refreshSeen();
           if (typeof RoomPlayers !== "undefined") RoomPlayers.tellAll();
+          WaitingRoom.renderReady();
           if (typeof CharForge !== "undefined") { CharForge.reconcileSoon(); CharForge.checkHeldSoon(); }
           const payload = SceneManager.getLiveScenePayload({
             includeMap,
@@ -15952,6 +16019,7 @@
               CoDm.handleAction(act, sourcePeerConn);
               return;
             }
+            if (act.kind === "wr-ready") { WaitingRoom.onReady(act, sourcePeerConn); return; }
             if (act.kind === "wr-tap") { WaitingRoom.onTap(act, sourcePeerConn); return; }
             if (act.kind === "init-roll") {
               InitiativeTracker.onRollRequest(act, sourcePeerConn);
@@ -16371,6 +16439,7 @@
           const isOnlineClient = isRoomClient && OnlineRoom.status === "connected";
           document.body.classList.toggle("is-codm", CoDm.isCoDmClient());
           WaitingRoom.updatePlayerBar();
+          WaitingRoom.renderReady();
           // A room player is green only while its DM connection is open
           const isSyncedPlayer = isRoomClient ? isOnlineClient : (this.connectedPeerCount > 0 || (window.opener && !window.opener.closed));
           if (plDot) {
@@ -23379,6 +23448,19 @@
               }
               ctx.restore();
             }
+          }
+
+          // Ready in the tavern: a tick at the upper left (conditions sit at the upper right)
+          if (tok.wrReady || (State.viewMode === "dm" && SceneManager.isViewingLiveScene() && WaitingRoom.liveIsTavern() && WaitingRoom.isReady(tok))) {
+            const r = Math.max(14, 9 * invZ), x = cx - radius * 0.5, y = cy - radius * 0.66;
+            ctx.save();
+            ctx.globalAlpha = 1;
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fillStyle = "#1f9d63"; ctx.fill();
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = r * 0.21; ctx.stroke();
+            ctx.lineWidth = r * 0.28; ctx.lineCap = "round"; ctx.lineJoin = "round";
+            ctx.beginPath(); ctx.moveTo(x - r * 0.45, y); ctx.lineTo(x - r * 0.1, y + r * 0.38); ctx.lineTo(x + r * 0.5, y - r * 0.38); ctx.stroke();
+            ctx.restore();
           }
 
           // Dead skull medallion at bottom-right when marked Dead
@@ -31291,6 +31373,7 @@
             autoChk.addEventListener("change", () => InitiativeTracker.setAutoRoll(autoChk.checked));
           }
           document.getElementById("btn-rp-name")?.addEventListener("click", () => RoomPlayers.openWindow(""));
+          document.getElementById("btn-tavern-ready")?.addEventListener("click", () => SyncManager.sendPlayerAction({ kind: "wr-ready", on: !WaitingRoom.iAmReady() }));
           document.getElementById("btn-tavern-cheers")?.addEventListener("click", () => WaitingRoom.ask("cheers"));
           document.getElementById("btn-init-clear")?.addEventListener("click", () => InitiativeTracker.clear());
 

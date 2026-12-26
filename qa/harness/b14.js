@@ -316,11 +316,75 @@ async function sectionT(b) {
   await close(A, B, dm);
 }
 
+// ---------- I'm ready ----------
+const readyBox = (dm) => dm.evaluate(() => {
+  const e = document.getElementById('wr-ready'); if (!e || !e.offsetParent) return null;
+  const a = e.getBoundingClientRect(), s = document.getElementById('btn-send-scene-live').getBoundingClientRect(), n = document.getElementById('wr-ready-n').getBoundingClientRect();
+  const bar = document.getElementById('scenebar').getBoundingClientRect();
+  return { text: e.innerText.replace(/\s+/g, ' ').trim(), full: e.title, inView: a.left >= 0 && a.right <= innerWidth && n.width > 0 && a.top >= bar.top - 1 && a.bottom <= bar.bottom + 1, clear: s.width === 0 || a.right <= s.left + 1 || a.left >= s.right - 1, sendIn: s.width === 0 || s.right <= innerWidth };
+});
+const pressReady = async (p) => { await p.click('#btn-tavern-ready', { timeout: 1500 }).catch(() => {}); await wait(p, 700); };
+const readyBtn = (p) => p.evaluate(() => { const e = document.getElementById('btn-tavern-ready'); return e && e.offsetParent ? { t: e.textContent.trim(), on: e.getAttribute('aria-pressed'), h: e.getBoundingClientRect().height } : null; });
+const ticked = (p) => p.evaluate(() => window.__T.State.tokens.filter(t => t.wrReady).map(t => t.name).sort());
+const has = (b, ...bits) => Boolean(b) && bits.every(x => b.text.includes(x) || b.full.includes(x));
+
+async function sectionY(b) {
+  for (const [vp, opts] of [[1440, DESK], [390, PHONE]]) {
+    const code = `TAVY-${vp}-K7QM`; const dm = await dmPage(b, code, { ctxOpts: opts });
+    const none = await readyBox(dm);
+    const [A, B] = await Promise.all([join(b, code, W, PHONE), join(b, code, LUX, opts)]); await wait(dm, 500);
+    const r0 = await readyBox(dm); const b0 = await readyBtn(A);
+    await pressReady(A); const r1 = await readyBox(dm), b1 = await readyBtn(A), t1 = [await ticked(A), await ticked(B)];
+    await L.shot(dm, `b14-ready-dm-${vp}`); await L.shot(A, `b14-ready-player-390-dm${vp}`); if (vp === 1440) await L.shot(B, 'b14-ready-player-1440');
+    await pressReady(A); const r2 = await readyBox(dm), t2 = await ticked(B);
+    chk(`B14-Y1@${vp}`, 'Two players, one ready: 1 of 2 and the other named, beside Send to players without covering it; a tick on the hero for everyone; tap again to undo', !none && has(r0, '0 of 2 ready') && b0 && b0.t === "I'm ready" && b0.h >= 44 && has(r1, '1 of 2 ready', LUX) && !r1.full.includes(W) && r1.inView && r1.clear && r1.sendIn && b1.on === 'true' && b1.t === 'Ready (tap to undo)' && t1.every(t => JSON.stringify(t) === JSON.stringify([W])) && has(r2, '0 of 2 ready') && !t2.length, { none, r0, b0, r1, b1, t1, r2, t2 });
+    if (vp === 1440) {
+      // Trouble 4: a ready player loses the connection and comes back
+      await pressReady(A); await A.reload(); await A.waitForFunction(() => window.__T && window.__T.State && window.__T.State.tokens.some(t => t.name === 'ZZ Test Wren'), null, { timeout: 20000 }); await wait(A, 2500);
+      const back = await readyBox(dm), bBack = await readyBtn(A);
+      chk('B14-Y2', 'A ready player who reloads is counted once and still ticked', has(back, '1 of 2 ready', LUX) && bBack && bBack.on === 'true', { back, bBack });
+      // A Co-DM and the TV don't count; a watcher doesn't either
+      const tv = await openPage(dm.__ctx, '#player', 'TV'); const X = await join(b, code, ''); await wait(dm, 700); const c0 = await readyBox(dm); const xBtn = await readyBtn(X); const tvBtn = await readyBtn(tv);
+      await dm.evaluate(async () => { const T = window.__T; await T.CoDm.grant(T.OnlineRoom.connections.find(c => T.RoomPlayers.nameFor(c) === 'ZZ Test Lux')); }); await wait(dm, 600); const c1 = await readyBox(dm);
+      await dm.evaluate(() => { const T = window.__T; T.CoDm.revoke(T.CoDm.grants[0].id); }); await wait(dm, 600); const c2 = await readyBox(dm); await tv.close();
+      chk('B14-Y3', 'The Player TV, a watcher and a Co-DM are not counted', has(c0, '1 of 2 ready') && !xBtn && !tvBtn && has(c1, '1 of 1 ready') && !c1.full.includes(LUX) && has(c2, '1 of 2 ready', LUX), { c0, xBtn, tvBtn, c1, c2 });
+      // Made-up requests
+      const n0 = await readyBox(dm); await send(X, { kind: 'wr-ready', on: true }); for (const on of ['false', 0, null, {}, undefined]) await send(A, { kind: 'wr-ready', on });
+      await dm.evaluate(() => { const T = window.__T; T.SyncManager.handleIncoming({ type: 'player-action', action: { kind: 'wr-ready', on: true }, __vttSync: true, senderId: 'tv' }, null, null); }); await wait(dm, 500);
+      // Extras off: ready still works
+      await dm.evaluate(() => window.__T.WaitingRoom.setExtras(false)); await wait(B, 500); const bOff = await readyBtn(B); await pressReady(B); const both = await readyBox(dm); await dm.evaluate(() => window.__T.WaitingRoom.setExtras(true)); await wait(B, 400);
+      chk('B14-Y4', "A watcher's or made-up request changes nothing; I'm ready works with extras off; all ready says so", n0.text === c2.text && bOff && has(both, '2 of 2 ready') && !/Waiting for/.test(both.full), { n0, c2, bOff, both });
+      // Leaving drops from the total
+      await B.evaluate(() => window.__T.OnlineRoom.disconnect()); await wait(dm, 900); const left = await readyBox(dm);
+      chk('B14-Y5', 'A player who leaves drops out of the count', has(left, '1 of 1 ready') && !left.full.includes(LUX), left);
+      const saved = await dm.evaluate(() => { const T = window.__T; T.SceneManager.captureCurrentIntoActive(); return JSON.stringify(T.SceneManager.scenes).includes('wrReady'); });
+      await switchTo(dm, 'Waiting Room'); await wait(dm, 400); const onRoom = await readyBox(dm); await L.shot(dm, 'b14-ready-dm-on-room-1440'); await switchTo(dm, SECRET);
+      const B2 = await join(b, code, 'ZZ Test Ash'); await wait(dm, 500);
+      chk('B14-Y6', "The count also shows with the DM on the room; ticks aren't written into the scene", has(onRoom, '1 of 1 ready') && !saved, { onRoom, saved });
+      // Send works with someone missing, and clears the ticks
+      await A.evaluate(() => { window.__rx = []; }); await dm.click('#btn-send-scene-live'); await wait(dm, 600);
+      if (await dm.evaluate(() => document.getElementById('party-spot-banner').classList.contains('visible'))) { const q = await screenOf(dm, 700, 300); await dm.mouse.click(q.x, q.y); await wait(dm, 1500); }
+      const live = await dm.evaluate(() => window.__T.SceneManager.getLiveScene().name); const after = { box: await readyBox(dm), ticks: await ticked(A), rx: await count(A, '\\"wrReady\\"'), tav: await count(A, '\\"tavern\\"'), btn: await readyBtn(A), here: await A.evaluate(() => window.__T.State.tokens.some(t => t.name === 'ZZ Test Wren')) };
+      await switchTo(dm, 'Waiting Room'); await dm.click('#btn-send-scene-live'); await wait(dm, 1200); const again = await readyBox(dm);
+      chk('B14-Y7', 'Send to players works whatever the count; the ticks clear, and nothing about them or the tavern reaches the next map', live === SECRET && !after.box && !after.ticks.length && after.rx === 0 && after.tav === 0 && !after.btn && after.here && has(again, '0 of 2 ready'), { live, after, again });
+      // Hosting again clears them too
+      await pressReady(A); const y0 = await readyBox(dm); await dm.evaluate((c) => window.__T.OnlineRoom.hostRoom(c), code); await wait(dm, 900); const cleared = await dm.evaluate(() => window.__T.WaitingRoom._ready.size);
+      chk('B14-Y8', 'Ticks clear when hosting starts', has(y0, '1 of 2 ready') && cleared === 0, { y0, cleared });
+      await close(B2, X);
+    } else {
+      // Undone at 0 of 2 the DM still sends
+      await dm.click('#btn-send-scene-live'); await wait(dm, 600); const ask = await dm.evaluate(() => document.getElementById('party-spot-banner').classList.contains('visible'));
+      chk('B14-Y7@390', 'On a phone the DM can press Send to players beside the count, at 0 of 2', ask, { ask });
+    }
+    await close(A, B, dm);
+  }
+}
+
 (async () => {
   L.setPass('b14');
   await ctl('reset');
   const b = await L.chromium.launch();
-  const sections = { R: sectionR, M: sectionM, T: sectionT };
+  const sections = { R: sectionR, M: sectionM, T: sectionT, Y: sectionY };
   for (const k of Object.keys(sections)) {
     if (!ONLY.includes(k)) continue;
     try { await sections[k](b); } catch (e) { chk(`B14-${k}-section`, 'The section ran to its end', false, String(e.stack || e).split('\n').slice(0, 3).join(' | ').slice(0, 400)); }
