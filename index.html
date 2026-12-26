@@ -705,6 +705,8 @@
     #wr-ready-who { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .wr-extras-row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; cursor: pointer; }
     .wr-extras-row input { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--accent); }
+    /* Not wide enough to stand beside the dock: above it */
+    @media (min-width: 769px) and (max-width: 1260px) { .tavern-bar { bottom: 68px; } }
     @media (max-width: 768px) {
       .tavern-bar { left: 8px; right: 8px; bottom: 8px; }
       .tavern-bar .btn { flex: 1 1 0; padding: 0 8px; }
@@ -14056,8 +14058,8 @@
 
       /* =====================================================================
          Waiting Room (B12): where players wait while the DM prepares.
-         A new Online Room player who joins a live scene with no heroes goes to a plain, bright "Waiting Room"
-         scene (made live; the DM stays on their own scene). Decided on the DM's page before that device is sent
+         A new Online Room player who joins a live scene with no heroes goes to the "Waiting Room", a
+         tavern (a scene made live; the DM stays on their own scene). Decided on the DM's page before that device is sent
          any map. Send to players then carries the party's tokens to the scene that goes live.
          ===================================================================== */
       const WaitingRoom = {
@@ -14388,7 +14390,9 @@
         // What players are told about the room: only while the tavern is live
         markPayload(out) {
           if (!out || !this.liveIsTavern()) return out;
-          const tokens = Array.isArray(out.tokens) && this._ready.size ? out.tokens.map(t => this.isReady(t) ? { ...t, wrReady: true } : t) : out.tokens;
+          // Judged on the DM's own tokens: what goes to players no longer says which hero is a Herobinder one
+          const ready = new Set(this._ready.size ? this.liveTokens().filter(t => this.isReady(t)).map(t => t.id) : []);
+          const tokens = Array.isArray(out.tokens) && ready.size ? out.tokens.map(t => ready.has(t.id) ? { ...t, wrReady: true } : t) : out.tokens;
           return { ...out, tokens, tavern: 1, tavernExtras: this.extrasOn() };
         },
         // The hero this connection plays in the live room, or null

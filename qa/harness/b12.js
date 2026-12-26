@@ -1,4 +1,4 @@
-// B12: the Waiting Room. A new Online Room player who joins a live scene with no heroes waits in a plain, bright
+// B12: the Waiting Room. A new Online Room player who joins a live scene with no heroes waits in a bright
 // "Waiting Room" scene while the DM prepares; Send to players then carries the party's tokens to the scene going live.
 // The DM's unfinished map never reaches the player's device. Runs at 1440 and 1024 (mouse) and 390 (touch).
 const L = require('./lib.js');

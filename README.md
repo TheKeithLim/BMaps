@@ -18,6 +18,7 @@ The app works from any repository name: the deploy workflow and the app use only
 - **Multi-Scene Prep & Dual-Screen / Online Sync**: Roll20-style Multi-Scene tabs (a red edge on the map while the DM views the live scene, dashed grey while prepping another), local **Player TV** pop-out, WebRTC **Online Rooms** (1-click Join Links for phones/tablets/laptops), portable **JSON Session / Campaign** export & import, and **Co-DMs** chosen from the room's players. The DM table is **autosaved every 2 minutes** in the browser (IndexedDB) and offered back with *Restore Last Session?* on the next load.
 
 - **Herobinder heroes**: link hero tokens to their Herobinder character sheets. HP, conditions and initiative follow the sheet, and players can join the Online Room from their sheet.
+- **Waiting Room**: players who join while the DM prepares wait in a tavern where they can walk around, open a door, tap things and say they're ready.
 - **Layout**: a one-row top bar, a foldable map dock (chat, dice, initiative, grid, snap, zoom), and on phones a bottom tool strip with a resizable inspector sheet.
 
 ## Preview builds keep separate saves

@@ -380,11 +380,51 @@ async function sectionY(b) {
   }
 }
 
+// ---------- a page that hasn't been reloaded, on either side ----------
+async function sectionV(b) {
+  // The live version before the tavern, as the player, with a new DM page
+  const dm = await dmPage(b, 'TAVV-4821-K7QM'); const O = await join(b, 'TAVV-4821-K7QM', W, PHONE, OLD); const N = await join(b, 'TAVV-4821-K7QM', LUX);
+  const old = await O.evaluate(() => ({ w: window.__T.State.map.width, obs: window.__T.State.obstacles.length, isOld: !window.__T.WaitingRoom.isTavern, bar: Boolean(document.getElementById('tavern-bar')) }));
+  await put(dm, W, 175, 735); await wait(O, 500); await drag(O, { x: 175, y: 735 }, { x: 175, y: 805 }); const shut = near(await tokOf(dm, W), 175, 735);
+  await tapAt(O, 175, 770); const open = (await room(dm)).obs.find(o => o.type === 'door').open; await drag(O, { x: 175, y: 735 }, { x: 175, y: 805 }); const inside = near(await tokOf(dm, W), 175, 805) && near(await mine(N, W), 175, 805);
+  await tapAt(N, FIRE[0], FIRE[1]); await pressReady(N); const box = await readyBox(dm); const still = await mine(O, W);
+  chk('B14-V1', 'An older player page with a new DM page: sees the room, is stopped by the shut door, opens it and walks in; others\' taps and ticks do it no harm', old.isOld && !old.bar && old.w === 700 && old.obs === 6 && shut && open && inside && has(box, '1 of 2 ready', W) && near(still, 175, 805), { old, shut, open, inside, box, still });
+  await close(O, N, dm);
+  // A new player page with the old DM page: the plain room, as it was
+  const od = await dmPage(b, 'TAVW-4821-K7QM', { base: OLD }); const P = await join(b, 'TAVW-4821-K7QM', W, PHONE);
+  const st = await P.evaluate(() => { const e = document.getElementById('tavern-bar'); return { w: window.__T.State.map.width, bar: Boolean(e && e.offsetParent) }; });
+  const a = await mine(P, W); await drag(P, a, { x: a.x + 140, y: a.y }); const moved = await od.evaluate(n => { const S = window.__T.SceneManager; const t = S.scenes.find(s => s.waitingRoom).snapshot.tokens.find(t => t.name === n); return { x: t.x, y: t.y }; }, W);
+  await send(P, { kind: 'wr-tap', what: 'fire' }); await send(P, { kind: 'wr-ready', on: true }); await wait(P, 400);
+  chk('B14-V2', 'A new player page with an older DM page: the plain room, moving works, no tavern buttons', st.w === 1120 && !st.bar && near(moved, a.x + 140, a.y), { st, a, moved });
+  await close(P, od);
+}
+
+// ---------- a hero from Herobinder waits, taps, gets ready and is sent to a map ----------
+async function sectionH(b) {
+  await ctl('reset'); await ctl('addHero', { id: 'h_zz', name: 'ZZ Test Hild', set: { hp: 17, max: 25, temp: 3, ac: 15, speed: 30, darkvision: 0 } });
+  const code = 'TAVH-4821-K7QM'; const dm = await dmPage(b, code, { ctxOpts: { viewport: { width: 1024, height: 768 } } });
+  await dm.evaluate(async () => { await window.__T.CharForge.createTable('ZZ Test table'); });
+  await ctl('join', { hero: 'h_zz' }); const { ticket } = await ctl('ticket', { hero: 'h_zz' });
+  const cx = await L.newContext(b, { plainStart: true, nameWindow: true, viewport: { width: 1024, height: 768 } }); const P = await openPage(cx, `#room=${code}&t=${ticket}`, 'Hild'); P.__ctx = cx;
+  await P.waitForFunction(() => window.__T.State.tokens.some(t => t.name === 'ZZ Test Hild') && window.__T.RoomPlayers.me.heroes.length, null, { timeout: 25000 }); await wait(P, 800);
+  const n0 = (await ctl('log')).filter(x => /_(hp|condition|undo|initiative)$/.test(x.name)).length;
+  const hero = async () => (await ctl('state')).heroes.h_zz; const h0 = await hero(), t0 = await tokOf(dm, 'ZZ Test Hild');
+  await P.click('#btn-tavern-cheers'); await wait(P, 1200); await tapAt(P, FIRE[0], FIRE[1]); await pressReady(P); await put(dm, 'ZZ Test Hild', 175, 735); await wait(P, 400); await tapAt(P, 175, 770); await drag(P, { x: 175, y: 735 }, { x: 175, y: 805 });
+  const tick = [await ticked(P), await readyBtn(P)]; await L.shot(P, 'b14-open-player-1024'); await L.shot(dm, 'b14-ready-dm-1024');
+  const box = await readyBox(dm), t1 = await tokOf(dm, 'ZZ Test Hild'); const layout = await P.evaluate(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(); const a = r('tavern-bar'), d = r('map-dock'); return { clear: a.left >= d.right || a.top >= d.bottom || a.bottom <= d.top, in: a.right <= innerWidth && a.bottom <= innerHeight }; });
+  await dm.click('#btn-send-scene-live'); await wait(dm, 600); const q = await screenOf(dm, 700, 300); await dm.mouse.click(q.x, q.y); await wait(dm, 4500);
+  const t2 = await dm.evaluate(() => { const T = window.__T; const t = T.State.tokens.filter(t => t.cfHero === 'h_zz'); return { n: t.length, hp: t[0] && t[0].hp, max: t[0] && t[0].maxHp, st: t[0] && t[0].statuses, live: T.SceneManager.getLiveScene().name }; });
+  const h1 = await hero(); const n1 = (await ctl('log')).filter(x => /_(hp|condition|undo)$/.test(x.name)).length; const rx = await P.evaluate(() => /cfHero|joinHold/.test(JSON.stringify(window.__rx)));
+  chk('B14-H1', 'A Herobinder hero joins the tavern, taps, gets ready, opens the door and is sent to a map: HP, conditions and the sheet are untouched, no link data reaches the player', has(box, '1 of 1 ready') && tick[0].length === 1 && tick[1].on === 'true' && near(t1, 175, 805) && t0.hp === 17 && t2.n === 1 && t2.live === SECRET && t2.hp === 17 && t2.max === 25 && !t2.st.length && JSON.stringify(h0) === JSON.stringify(h1) && n1 === 0 && n0 === 0 && !rx, { box, tick, t1, t2, n: [n0, n1], rx });
+  chk('B14-H2', "At 1024 the player's buttons are on screen and clear of the dock; the DM's count is clear of Send to players", layout.clear && layout.in && box && box.inView && box.clear, { layout, box });
+  await close(P, dm); await ctl('reset');
+}
+
 (async () => {
   L.setPass('b14');
   await ctl('reset');
   const b = await L.chromium.launch();
-  const sections = { R: sectionR, M: sectionM, T: sectionT, Y: sectionY };
+  const sections = { R: sectionR, M: sectionM, T: sectionT, Y: sectionY, V: sectionV, H: sectionH };
   for (const k of Object.keys(sections)) {
     if (!ONLY.includes(k)) continue;
     try { await sections[k](b); } catch (e) { chk(`B14-${k}-section`, 'The section ran to its end', false, String(e.stack || e).split('\n').slice(0, 3).join(' | ').slice(0, 400)); }

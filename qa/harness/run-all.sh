@@ -8,6 +8,8 @@ export REPO
 # b9 needs the build before the rename (117c56c) next to the new one: old-app.html, old-app-cf.html
 OLD_REV="${OLD_REV:-117c56c}"
 mkdir -p runs/old-src && git -C "$REPO" show "$OLD_REV:index.html" > runs/old-src/index.html && REPO="$PWD/runs/old-src" PREFIX=old- ./build.sh
+# b14 needs the build before the tavern (c4bb736): old14-app-cf.html
+mkdir -p runs/old14-src && git -C "$REPO" show "${OLD14_REV:-c4bb736}:index.html" > runs/old14-src/index.html && REPO="$PWD/runs/old14-src" PREFIX=old14- ./build.sh
 python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & SRV=$!
 node cf-standin.js >/dev/null 2>&1 & CFS=$!
 trap 'kill $SRV $CFS' EXIT
