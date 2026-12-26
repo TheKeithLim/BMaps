@@ -16358,6 +16358,11 @@
 
         // Send every unsent change, oldest first, with its own key (resending is safe).
         // Returns an error that should not stop the read, or throws one that should.
+        // Take one event off the queue by identity (an undo may have taken an in-flight one off already)
+        dropEv(ev) {
+          const i = this.queue.indexOf(ev);
+          if (i !== -1) this.queue.splice(i, 1);
+        },
         async flush() {
           this.pruneQueue();
           while (this.running && this.queue.length > 0) {
@@ -16377,7 +16382,7 @@
               const code = String(e && e.code || "");
               if (code === "local:offline" || code === "cf:rate" || code === "cf:bad-table") throw e;
               if (ev.kind === "undo" && (code === "cf:no-event" || code === "cf:too-late" || code === "cf:bad-payload" || code === "cf:bad-key" || code === "cf:not-joined")) {
-                this.queue.shift(); this.saveQueue();
+                this.dropEv(ev); this.saveQueue();
                 // An undo of a change whose answer was lost: no event means it never arrived, so nothing to say
                 if (!(code === "cf:no-event" && ev.unsure)) {
                   const tok = State.tokens.find(t => t.cfHero === ev.hero);
@@ -16388,7 +16393,7 @@
               }
               if (ev.kind === "undo" && (code === "http:404" || /could not find the function|PGRST202/i.test(code))) {
                 // An older database without cf_table_undo
-                this.queue.shift(); this.saveQueue();
+                this.dropEv(ev); this.saveQueue();
                 this.undoSync = false; this.saveStored();
                 UI.showToast("Herobinder can't undo changes yet: that undo wasn't sent");
                 this.refreshHero(ev.hero);
@@ -16396,7 +16401,7 @@
               }
               if (code === "cf:bad-payload" || code === "cf:bad-key" || code === "cf:not-joined") {
                 // This change can never be accepted: drop it and say so
-                this.queue.shift(); this.saveQueue();
+                this.dropEv(ev); this.saveQueue();
                 const tok = State.tokens.find(t => t.cfHero === ev.hero);
                 const what = ev.kind === "condition"
                   ? (ev.condition === "concentrating" ? "ending concentration" : `${ev.on ? "adding" : "removing"} ${CF_CONDITIONS[ev.condition] || "a condition"}`)
@@ -16408,8 +16413,8 @@
               return e; // e.g. HTTP 500: keep it queued, still read
             }
             // Accepted (or already accepted earlier under the same key)
-            if (this.queue[0] === ev) this.queue.shift(); else this.queue = this.queue.filter(x => x !== ev);
-            if (ev.kind !== "undo") this.accepted.push({ ev, at: Date.now() });
+            this.dropEv(ev);
+            if (ev.kind !== "undo" && !ev.undone) this.accepted.push({ ev, at: Date.now() });
             this.saveQueue();
           }
           return null;
@@ -16509,7 +16514,8 @@
             }
             if (!this.undoOn() || !tid) { blocked++; continue; }
             // Sent (or sent without an answer): never apply it again here, ask the sheet to undo it
-            if (ev) this.queue.splice(this.queue.indexOf(ev), 1);
+            // (an answer still on its way must not add it back: flush checks ev.undone)
+            if (ev) { ev.undone = true; this.queue.splice(this.queue.indexOf(ev), 1); }
             this.accepted = this.accepted.filter(a => a.ev.key !== k);
             if (this.queue.some(e => e.kind === "undo" && e.of === k)) continue;
             this.queue.push({ hero: heroId, kind: "undo", of: k, key: this.makeEventKey(), at: Date.now(), table: tid, unsure: Boolean(ev) });
@@ -17527,6 +17533,12 @@
         },
         hpLabel(e) {
           const it = e.items[0];
+          // A Herobinder hero: only what was sent (the sheet works out ward, temp and max)
+          if (it.keys.length) {
+            const raw = it.raw || [];
+            if (raw.length === 1) return raw[0] < 0 ? `${it.name}: ${-raw[0]} damage sent` : `${it.name}: healed ${raw[0]} sent`;
+            return `${it.name}: ${raw.map(v => (v < 0 ? "\u2212" + -v : "+" + v)).join(" ")} HP sent`;
+          }
           return it.diff < 0 ? `${it.name}: ${-it.diff} damage` : `${it.name}: healed ${it.diff}`;
         },
         // After an HP change: diff is what it really did (after clamping); for a Herobinder hero the raw change and its event key
@@ -17538,9 +17550,10 @@
           if (e) {
             const it = e.items[0];
             it.diff += diff;
-            if (key) it.keys.push(key);
+            if (key) { it.keys.push(key); it.raw.push(diff); }
             e.last = now;
-            if (it.diff === 0) {
+            // Only a local token's change is exact; a hero's events are real even when the amounts cancel out
+            if (it.diff === 0 && !it.keys.length) {
               // Damage and healing joined to nothing: nothing to undo
               UndoManager.remove(e.id);
               this._open = null;
@@ -17552,7 +17565,7 @@
             UndoManager.relabel(e.id, e.label);
           } else {
             e = { id: this.newId(), kind: "hp", by, sceneId, at: now, last: now,
-              items: [{ id: tok.id, name: String(tok.name || "Token").slice(0, 60), hero: tok.cfHero || null, diff, keys: key ? [key] : [] }] };
+              items: [{ id: tok.id, name: String(tok.name || "Token").slice(0, 60), hero: tok.cfHero || null, diff, keys: key ? [key] : [], raw: key ? [diff] : [] }] };
             e.label = this.hpLabel(e);
             UndoManager.push(e.label, () => this.undoHp(e), { id: e.id, by, kind: "hp" });
             this._open = e;

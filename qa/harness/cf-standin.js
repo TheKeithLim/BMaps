@@ -266,6 +266,7 @@ http.createServer((req, res) => {
       if (f.mode === 'down') { req.socket.destroy(); return; }
       if (f.mode === 'http500') return send(500, { message: 'internal error' });
       if (f.mode === 'delay') { const d = f.ms || 2000; f.times++; f.times--; return setTimeout(() => handle(), d); }
+      if (f.mode === 'delay-error') return setTimeout(() => send(400, err(f.code)), f.ms || 2000);
       if (f.mode === 'error') return send(f.code === 'cf:rate' ? 429 : 400, err(f.code, f.retry_after ? { retry_after: f.retry_after } : {}));
     }
     handle();

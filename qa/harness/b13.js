@@ -377,6 +377,99 @@ const typeHp = async (p, txt, touch) => { if (touch) { await p.locator('#tok-hp'
     await cx.close();
   } catch (e) { chk('B13-H-section', 'Herobinder', 'A section stopped early', false, 'ran', String(e.message || e).split('\n')[0].slice(0, 200)); }
 
+  /* ---------- X: review fixes: a hero's presses that cancel out, undo during a call ---------- */
+  if (run('X')) try {
+    await ctl('reset');
+    const cx = await L.newContext(b, { plainStart: true, viewport: { width: 1440, height: 900 } });
+    const dm = await openPage(cx, BASE, 'DM');
+    await dm.evaluate(() => window.__T.CharForge.createTable('Review table'));
+    for (const h of ['h_brin', 'h_mira']) await ctl('join', { hero: h });
+    await ctl('hero', { id: 'h_brin', set: { hp: 28, max: 30 } });
+    const ids = await dm.evaluate(() => { const T = window.__T; T.State.lighting.enabled = false;
+      const a = T.TokenManager.createToken({ type: 'player', name: 'Brin Ashfoot', x: 455, y: 385, hp: 28, maxHp: 30, cfHero: 'h_brin' });
+      const m = T.TokenManager.createToken({ type: 'player', name: 'Mira Vell', x: 595, y: 385, hp: 18, maxHp: 18, cfHero: 'h_mira' });
+      return { brin: a.id, mira: m.id }; });
+    const readAgain = () => wait(dm, 3800);
+    await readAgain();
+    const undoCalls = async () => (await log('cf_table_undo')).map(x => x.args);
+    const hpCalls = async () => (await log('cf_table_hp')).map(x => x.args);
+    const topStep = () => dm.evaluate(() => { const s = window.__T.UndoManager.stack.slice(-1)[0]; return s ? { id: s.meta && s.meta.id, label: s.label } : null; });
+    const sheetHp = async (h) => (await ctl('state')).heroes[h].hp;
+    const twoPresses = async (first, second) => {
+      await centreOn(dm, ids.brin); await select(dm, ids.brin);
+      const n0 = await stackLen(dm);
+      await dm.click(`[data-qbar-hp="${first}"]`); await wait(dm, 250); await dm.click(`[data-qbar-hp="${second}"]`); await wait(dm, 400);
+      return { added: (await stackLen(dm)) - n0, step: await topStep(), bar: await bar(dm) };
+    };
+    // X1 (H11): 28/30, +5 then -5: two real events, one step, a label of what was sent; Undo undoes both keys
+    const x1 = await twoPresses('5', '-5');
+    await readAgain();
+    const keys1 = (await hpCalls()).slice(-2).map(a => a.p_event_key);
+    const u0 = (await undoCalls()).length;
+    await dm.click('#btn-undo-bar', { timeout: 1500 }).catch(() => {}); await readAgain(); await readAgain();
+    const u1 = (await undoCalls()).slice(u0).map(a => a.p_of);
+    chk('B13-X1', 'Herobinder', 'Hero at 28/30: +5 then -5 within 2 s stays one undo step "+5 \u22125 HP sent"; Undo undoes both events; back to 28', x1.added === 1 && /Brin Ashfoot: \+5 \u22125 HP sent/.test(x1.step && x1.step.label) && x1.bar && x1.bar.btn && keys1.every(k => u1.includes(k)) && u1.length === 2 && (await hpOf(dm, ids.brin)) === 28, 'one step, two undo calls, 28', { x1, keys1, u1, hp: await hpOf(dm, ids.brin) });
+    // X2 (H12): 2/30, -5 then +5
+    await ctl('hero', { id: 'h_brin', set: { hp: 2 } }); await readAgain(); await wait(dm, 2200);
+    const x2 = await twoPresses('-5', '5');
+    await readAgain();
+    const keys2 = (await hpCalls()).slice(-2).map(a => a.p_event_key);
+    const u2a = (await undoCalls()).length;
+    await dm.click('#btn-undo-bar', { timeout: 1500 }).catch(() => {}); await readAgain(); await readAgain();
+    const u2 = (await undoCalls()).slice(u2a).map(a => a.p_of);
+    chk('B13-X2', 'Herobinder', 'Hero at 2/30: -5 then +5 stays one step "\u22125 +5 HP sent"; Undo undoes both; back to 2', x2.added === 1 && /\u22125 \+5 HP sent/.test(x2.step && x2.step.label) && keys2.every(k => u2.includes(k)) && (await hpOf(dm, ids.brin)) === 2 && (await sheetHp('h_brin')) === 2, 'one step, 2', { x2, keys2, u2, hp: await hpOf(dm, ids.brin) });
+    // X3: a single press names what was sent
+    await wait(dm, 2200);
+    await dm.click('[data-qbar-hp="5"]'); await wait(dm, 400);
+    const x3 = await topStep();
+    await dm.click('#btn-undo-bar', { timeout: 1500 }).catch(() => {}); await readAgain();
+    chk('B13-X3', 'Herobinder', 'One press on a hero reads "healed 5 sent" (the sheet decides how much really comes back)', /Brin Ashfoot: healed 5 sent/.test(x3 && x3.label), 'healed 5 sent', x3);
+    // X4 (2a): Undo while the hit's call is on its way: the damage never shows again, also when the hero is redrawn meanwhile
+    await ctl('hero', { id: 'h_brin', set: { hp: 28 } }); await readAgain(); await wait(dm, 2200);
+    await ctl('fail', { name: 'cf_table_hp', mode: 'delay', ms: 2500, times: 1 });
+    await ctl('fail', { name: 'cf_table_undo', mode: 'delay', ms: 3000, times: 1 }); // keeps the gap between the answer and the next read open
+    await dm.evaluate(() => { window.__hpSeen = []; const T = window.__T; window.__hpPoll = setInterval(() => { const t = T.State.tokens.find(t => t.cfHero === 'h_brin'); if (t) window.__hpSeen.push(t.hp); }, 100); });
+    await dm.click('[data-qbar-hp="-5"]'); await wait(dm, 900);
+    const at4 = await dm.evaluate(() => window.__hpSeen.length);
+    await dm.click('#btn-undo-bar', { timeout: 1500 }).catch(() => {}); await wait(dm, 300);
+    // redraw the hero after the call answers (a press on it, as the DM would make)
+    await wait(dm, 2000);
+    await dm.evaluate(() => window.__T.CharForge.refreshHero('h_brin'));
+    const mid4 = await hpOf(dm, ids.brin);
+    await readAgain(); await readAgain();
+    const seen4 = await dm.evaluate(() => { clearInterval(window.__hpPoll); return window.__hpSeen; });
+    const after = seen4.slice(at4 + 4);
+    chk('B13-X4', 'Herobinder', 'Undo pressed while the hit is being sent: once undone, 23 never shows again (also after the answer and a redraw); ends at 28', mid4 === 28 && (await hpOf(dm, ids.brin)) === 28 && !after.includes(23) && (await sheetHp('h_brin')) === 28, '28 throughout after undo', { mid4, seen: seen4.join(','), end: await hpOf(dm, ids.brin) });
+    // X5 (2b): the hit is refused (cf:not-joined) after Undo was pressed and another hero's change is queued: that change is kept
+    await wait(dm, 2200);
+    await ctl('fail', { name: 'cf_table_hp', mode: 'delay-error', ms: 2500, code: 'cf:not-joined', times: 1 });
+    await dm.click('[data-qbar-hp="-5"]'); await wait(dm, 400);
+    const brinStep = ((await topStep()) || {}).id;
+    await centreOn(dm, ids.mira); await select(dm, ids.mira);
+    await dm.click('[data-qbar-hp="-1"]'); await wait(dm, 300);
+    await dm.evaluate((id) => window.__T.UndoManager.undoById(id), brinStep); await wait(dm, 300);
+    const q5 = await dm.evaluate(() => window.__T.CharForge.queue.map(e => `${e.hero}:${e.kind}`));
+    await wait(dm, 3000); await readAgain(); await readAgain();
+    const miraSent = (await hpCalls()).some(a => a.p_hero === 'h_mira' && a.p_kind === 'damage' && a.p_amount === 1);
+    chk('B13-X5', 'Herobinder', "A refused hit whose undo was already asked removes only itself: another hero's change queued meanwhile is still sent", miraSent && (await ctl('state')).tables.some(t => (t.waiting || []).some(w => w.hero === 'h_mira')) && (await dm.evaluate(() => window.__T.CharForge.queue.length)) === 0, 'Mira -1 sent', { q5, miraSent, mira: await sheetHp('h_mira') });
+    chk('B13-X6', 'Herobinder', 'No page errors', dm.__errs.length === 0, '0', dm.__errs.join(' | ') || '0');
+    // X7 (H13): a Co-DM's +5 then -5 on a hero keeps the step on the Co-DM's page too
+    await dm.evaluate((c) => window.__T.OnlineRoom.hostRoom(c), CODE); await wait(dm, 1200);
+    const cxA = await L.newContext(b, { viewport: { width: 1024, height: 768 } });
+    const A = await openPage(cxA, `${BASE}#room=${CODE}`, 'A'); await wait(A, 2500);
+    await dm.evaluate(() => window.__T.OnlineRoom.openModal('host')); await wait(dm, 300);
+    const key = await dm.evaluate(() => { const c = window.__T.OnlineRoom.connections.find(c => c.__num === 1); return c ? c.__key : null; });
+    await dm.click(`[data-codm-make="${key}"]`, { timeout: 8000 }); await wait(dm, 1200);
+    await dm.evaluate(() => window.__T.OnlineRoom.closeModal());
+    await A.evaluate((id) => { const T = window.__T; T.SelectionManager.setSelection('tokens', [id]); T.State.selectedTokenId = id; T.UI.updateTokenQuickBar(); }, ids.mira); await wait(A, 400);
+    await A.fill('#qbar-codm-amt', '5'); await A.click('#qbar-codm-heal'); await wait(A, 500);
+    await A.fill('#qbar-codm-amt', '5'); await A.click('#qbar-codm-dmg'); await wait(A, 1200);
+    const aBar = await bar(A);
+    const gone7 = await A.evaluate(() => (window.__rx || []).some(m => /codm-undo-id/.test(JSON.stringify(m)) && /gone/.test(JSON.stringify(m))));
+    chk('B13-X7', 'Co-DM', 'A Co-DM\'s +5 then -5 on a hero keeps its undo ("+5 \u22125 HP sent"), never "gone"', aBar && /Mira Vell: \+5 \u22125 HP sent/.test(aBar.text) && !gone7, 'kept', { aBar, gone7 });
+    await cxA.close(); await cx.close();
+  } catch (e) { chk('B13-X-section', 'Herobinder', 'A section stopped early', false, 'ran', String(e.message || e).split('\n')[0].slice(0, 200)); }
+
   /* ---------- T: two DM tabs ---------- */
   if (run('T')) try {
     const cx = await L.newContext(b, { plainStart: true, viewport: { width: 1440, height: 900 } });
