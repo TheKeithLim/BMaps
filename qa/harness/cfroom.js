@@ -81,6 +81,9 @@ const heroTok = (p, id) => p.evaluate((id) => { const T = window.__T; const t = 
   // R6: a token the DM deletes isn't placed again; "Place token" brings it back
   await dm.evaluate(() => { const T = window.__T; T.UI.setLayer('tokens'); const t = T.State.tokens.find(t => t.cfHero === 'h_brin'); T.SelectionManager.setSelection('tokens', [t.id]); T.State.selectedTokenId = t.id; });
   await dm.mouse.move(700, 400); await dm.keyboard.press('Delete'); await dm.waitForTimeout(300);
+  // Since B13 a Herobinder hero asks before it is removed
+  const asked = await dm.evaluate(() => { const m = document.getElementById('prompt-modal'); return m && m.classList.contains('visible') ? document.getElementById('prompt-modal-title').textContent : ''; });
+  if (asked) { await dm.click('#btn-prompt-confirm'); await dm.waitForTimeout(300); }
   const gone = !(await heroTok(dm, 'h_brin'));
   await dm.waitForTimeout(7000);
   const stillGone = !(await heroTok(dm, 'h_brin'));

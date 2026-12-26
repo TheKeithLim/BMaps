@@ -137,6 +137,32 @@ const RPC = {
     S.events[key] = ev; t.waiting.push(ev);
     return { id: ev.id, status: ev.status };
   },
+  // Undo of an earlier cf_table_hp event (contract C8)
+  cf_table_undo(a, t) {
+    if (S.oldDb || S.noUndo) return { __status: 404, message: 'Could not find the function public.cf_table_undo' };
+    const key = String(a.p_event_key || '');
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) return err('cf:bad-key');
+    if (!t.joined.includes(a.p_hero)) return err('cf:not-joined');
+    S.undos = S.undos || {};
+    const of = S.events[String(a.p_of || '')];
+    if (!of || of.hero !== a.p_hero || !['damage', 'heal'].includes(of.kind)) return err('cf:no-event');
+    if (S.tooLate || Date.now() - Date.parse(of.created_at) > 24 * 3600e3) return err('cf:too-late');
+    const touched = Array.isArray(S.touched) ? S.touched : [];
+    if (of.status === 'waiting') {
+      t.waiting = t.waiting.filter(w => w !== of);
+      of.status = 'cancelled';
+      S.undos[key] = { of: of.key, status: 'cancelled', touched: [] };
+      return { status: 'cancelled', touched: [] };
+    }
+    if (of.status === 'applied') {
+      of.status = 'undoing';
+      (t.undoing = t.undoing || []).push(of);
+      S.undos[key] = { of: of.key, status: 'undoing', touched };
+      return { status: 'undoing', touched };
+    }
+    // A repeat: the state as it is now
+    return { status: of.status, touched: (S.undos[key] && S.undos[key].touched) || [] };
+  },
   cf_table_condition(a, t) {
     if (S.oldDb) return { __status: 404, message: 'Could not find the function' };
     const key = String(a.p_event_key || '');
@@ -174,9 +200,11 @@ const RPC = {
       heroes: t.joined.map(id => { const h = S.heroes[id]; return { id: h.id, name: h.name, portrait: h.portrait, joined_at: h.joined_at || now(), updated_at: h.updated_at, hp: h.hp == null ? (h.max == null ? null : h.max) : h.hp, temp: h.temp, ward: h.ward, max: h.max, ac: h.ac, speed: h.speed, darkvision: h.darkvision,
         conditions: COND_IDS.filter(c => (h.conditions || []).includes(c)), exhaustion: h.exhaustion || 0, concentration: h.concentration ?? null,
         tickets: heroTickets(h.id), initiative_bonus: Number.isInteger(h.initiative_bonus) ? h.initiative_bonus : null, initiative: initOut(h.id),
+        undoing: (t.undoing || []).filter(e => e.hero === h.id).map(e => e.key),
         now: { ...projected(t, h), ...projectedConds(t, h) } }; }),
       waiting: t.waiting.map(w => ({ id: w.id, hero: w.hero, kind: w.kind, amount: w.amount, from: w.from, key: w.key, created_at: w.created_at })),
       waiting_conditions: (t.waitingC || []).map(w => ({ id: w.id, hero: w.hero, condition: w.condition, on: w.on, key: w.key, created_at: w.created_at })),
+      ...(S.noUndo ? {} : { undo: true }),
     };
   },
 };
@@ -199,6 +227,14 @@ const CTL = {
   apply() { for (const t of Object.values(S.tables)) { for (const id of t.joined) { const h = S.heroes[id]; const p = projected(t, h); if (p.hp == null) delete p.hp; Object.assign(h, p); h.updated_at = now(); } t.waiting.forEach(w => { w.status = 'applied'; }); t.waiting = [];
     for (const id of t.joined) { const h = S.heroes[id]; const c = projectedConds(t, h); h.conditions = c.conditions; h.concentration = c.concentration; }
     (t.waitingC || []).forEach(w => { w.status = 'applied'; }); t.waitingC = []; } return { ok: true }; },
+  // The sheet saves the reversal of every undo in progress
+  reverse() { for (const t of Object.values(S.tables)) { for (const e of t.undoing || []) { const h = S.heroes[e.hero]; const max = h.max; let hp = h.hp == null ? max : h.hp;
+      if (e.kind === 'damage') hp = max != null ? Math.min(max, hp + e.amount) : hp + e.amount; else hp = Math.max(0, hp - e.amount);
+      h.hp = hp; h.updated_at = now(); e.status = 'undone'; } t.undoing = []; } return { ok: true }; },
+  // A database without cf_table_undo (no "undo": true in reads)
+  undoOff(b) { S.noUndo = Boolean(b.on); return { ok: true }; },
+  tooLate(b) { S.tooLate = Boolean(b.on); return { ok: true }; },
+  touched(b) { S.touched = Array.isArray(b.list) ? b.list : []; return { ok: true }; },
   // A database without the condition columns (read has no conditions; cf_table_condition missing)
   oldDb(b) { S.oldDb = Boolean(b.on); return { ok: true }; },
   // The sheet opens BMaps with a new ticket; its hash shows in reads after delayMs (late) and lasts 10 minutes

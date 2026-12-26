@@ -687,12 +687,64 @@
       font-size: 12px;
     }
     .qbar-codm-del { margin-left: 14px; }
+    /* Delete sits apart from the other buttons, with a bin so it doesn't read as "close" */
+    .qbar-del-sep { width: 1px; align-self: stretch; margin: 2px 0 2px 8px; background: var(--border-strong); }
+    .qbar-delete { margin-left: 4px; }
+    .qbar-delete svg { display: block; }
+    /* Undo message after an HP change or a delete */
+    .undo-bar {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      z-index: 71;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: min(420px, calc(100% - 20px));
+      padding: 6px 6px 6px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--accent);
+      background: rgba(18, 22, 31, 0.97);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+    .undo-bar[hidden] { display: none; }
+    .undo-bar.no-undo { padding-right: 12px; }
+    .undo-bar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .undo-bar-btn { min-height: 32px; padding: 0 14px; font-weight: 700; color: var(--accent); flex: 0 0 auto; }
+    /* Another DM tab is open */
+    .dm-tab-notice {
+      position: absolute;
+      left: 50%;
+      top: 8px;
+      transform: translateX(-50%);
+      z-index: 39;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      max-width: calc(100% - 24px);
+      padding: 4px 6px 4px 12px;
+      border-radius: 8px;
+      border: 1px solid #c98a3c;
+      background: rgba(48, 34, 18, 0.95);
+      color: #f4dcb6;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .dm-tab-notice[hidden] { display: none; }
+    .dm-tab-notice-x { flex: 0 0 auto; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 17px; cursor: pointer; }
+    .dm-tab-notice-x:hover { background: rgba(255, 255, 255, 0.08); }
     body.is-codm .qbar-break { display: none !important; }
     @media (pointer: coarse) {
       .qbar-amt { height: 36px; width: 62px; font-size: 16px; }
       /* Touch: Delete on its own row, well clear of Damage and Heal */
       body.is-codm .qbar-break { display: block !important; flex-basis: 100%; height: 14px; }
       .qbar-codm-del { margin-left: 0; }
+      .qbar-del-sep { margin-left: 14px; }
+      .qbar-delete { margin-left: 8px; min-width: 40px; }
+      .undo-bar-btn { min-height: 44px; min-width: 64px; }
+      .dm-tab-notice-x { width: 36px; height: 36px; }
     }
     .codm-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
     .codm-row:first-of-type { border-top: 0; }
@@ -1571,6 +1623,7 @@
       gap: 8px;
     }
 
+    a.topbar-menu-item { text-decoration: none; }
     .topbar-menu-item:hover {
       background: var(--bg-hover);
       color: var(--accent);
@@ -3224,6 +3277,8 @@
             <button class="topbar-menu-item" id="btn-menu-save-campaign">Save Full Campaign JSON</button>
             <div class="topbar-menu-sep"></div>
             <button class="topbar-menu-item" id="btn-sample-map">Load Sample Dungeon</button>
+            <div class="topbar-menu-sep"></div>
+            <a class="topbar-menu-item" id="link-guildbinder" href="https://guildbinder.github.io/" target="_blank" rel="noopener">Guildbinder ↗</a>
           </div>
         </div>
         <button class="btn player-only" id="btn-tv-clean-mode" title="Hide toolbars for a 100% pure TV / projector battlemap (Esc exits)">
@@ -3577,6 +3632,8 @@
 
       <div class="live-edge dm-only" id="live-edge" aria-hidden="true"></div>
       <div class="toast" id="toast"></div>
+      <div class="undo-bar" id="undo-bar" role="status" aria-live="polite" hidden><span class="undo-bar-text"></span><button type="button" class="btn undo-bar-btn" id="btn-undo-bar" tabindex="-1">Undo</button></div>
+      <div class="dm-tab-notice dm-only" id="dm-tab-notice" role="status" hidden><span>Another Dungeonbinder DM tab is open in this browser. Your Player TV follows only the tab that opened it: close the extra tab to avoid mix-ups.</span><button type="button" class="dm-tab-notice-x" id="btn-dm-tab-notice-hide" aria-label="Hide this notice" title="Hide this notice">&times;</button></div>
 
       <!-- Exit TV Clean Mode Trigger (visible only in TV Clean Mode) -->
       <button class="btn btn-xs btn-exit-tv-mode" id="btn-exit-tv-mode" title="Exit TV Clean Mode (Esc)">✕ Exit TV Mode</button>
@@ -3611,7 +3668,8 @@
         <button class="btn qbar-btn" id="qbar-status-btn" title="Toggle status effects on this token">Status</button>
         <button class="btn qbar-btn dm-only" id="qbar-toggle-hidden" title="Hide or Unhide token for players" aria-label="Toggle hidden for players">Hide</button>
         <button class="btn qbar-btn dm-only" id="qbar-add-init" title="Add to Initiative / Open Tracker" aria-label="Add to Initiative">Init</button>
-        <button class="btn qbar-btn btn-danger dm-only" id="qbar-delete" title="Delete token (Del)" aria-label="Delete selected token">✕</button>
+        <span class="qbar-del-sep dm-only" aria-hidden="true"></span>
+        <button class="btn qbar-btn btn-danger dm-only qbar-delete" id="qbar-delete" title="Delete token" aria-label="Delete token"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg></button>
         <span class="qbar-break codm-only codm-monster-only" aria-hidden="true"></span>
         <button class="btn qbar-btn btn-danger codm-only codm-monster-only qbar-codm-del" id="qbar-codm-del" title="Delete this monster (asks first; the DM can undo it)">Delete</button>
       </div>
@@ -6582,13 +6640,11 @@
           UI.showToast(`Duplicated "${src.name}"`);
         },
 
-        deleteToken(id) {
+        deleteToken(id, { by = "dm", conn = null } = {}) {
           const idx = State.tokens.findIndex((t) => t.id === id);
           if (idx === -1) return;
           const [removed] = State.tokens.splice(idx, 1);
-          if (typeof UndoManager !== "undefined") {
-            UndoManager.recordDeleted(`Delete ${removed.name}`, "tokens", [removed]);
-          }
+          if (State.viewMode === "dm") HpUndo.noteDelete(UndoManager.savedTokens([removed]), { by, conn, label: `Deleted ${removed.name}` });
           if (State.viewMode === "dm") WaitingRoom.noteDeleted([removed]);
           if (State.selectedTokenId === id) {
             State.selectedTokenId = State.tokens[0]?.id || null;
@@ -6596,7 +6652,50 @@
           FogEngine.markDirty();
           UI.renderInspector();
           Renderer.requestRender();
-          UI.showToast(`Deleted "${removed.name}"`);
+          // The DM's own delete shows the undo message instead
+          if (by !== "dm") UI.showToast(`Deleted "${removed.name}"`);
+        },
+
+        // A token someone plays (a room player's hero or a Herobinder hero)
+        isOwned(tok) {
+          if (!tok || tok.type !== "player") return false;
+          if (tok.cfHero) return true;
+          RoomPlayers.ensure();
+          return (RoomPlayers.links || []).some(l => l && Array.isArray(l.heroes) && l.heroes.some(h => RoomPlayers.heroMatches(h, tok)));
+        },
+        // Delete from the quick bar, the inspector or the Del key: monsters and unowned tokens go at once (with
+        // Undo); a token someone plays asks first
+        requestDelete(ids) {
+          if (State.viewMode !== "dm") return;
+          const toks = (ids || []).map(id => State.tokens.find(t => t.id === id)).filter(Boolean);
+          if (!toks.length) return;
+          const go = () => {
+            const still = toks.filter(t => State.tokens.includes(t));
+            if (still.length === 1) { this.deleteToken(still[0].id); return; }
+            if (!still.length) return;
+            // Several at once: one step to undo
+            const gone = new Set(still.map(t => t.id));
+            HpUndo.noteDelete(UndoManager.savedTokens(still), { label: `Deleted ${still.length} tokens` });
+            WaitingRoom.noteDeleted(still);
+            State.tokens = State.tokens.filter(t => !gone.has(t.id));
+            SelectionManager.clear("tokens");
+            if (gone.has(State.selectedTokenId)) State.selectedTokenId = null;
+            FogEngine.markDirty();
+            UI.renderInspector();
+            UI.updateTokenQuickBar();
+            Renderer.requestRender();
+            SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
+          };
+          const owned = toks.filter(t => this.isOwned(t));
+          if (!owned.length) { go(); return; }
+          const more = toks.length - 1;
+          UI.openPromptModal({
+            title: more ? `Remove ${toks[0].name} and ${more} more from this map?` : `Remove ${toks[0].name} from this map?`,
+            label: owned.length === 1 ? `${owned[0].name} is played by someone at the table.` : `${owned.length} of these are played by people at the table.`,
+            hideInput: true,
+            confirmText: "Remove",
+            onConfirm: go
+          });
         },
 
         hitTest(wx, wy) {
@@ -9669,11 +9768,10 @@
 
           if (layer === "tokens") {
             const removed = State.tokens.filter(t => idSet.has(t.id));
-            if (typeof UndoManager !== "undefined") UndoManager.recordDeleted(label, "tokens", removed);
+            if (State.viewMode === "dm") HpUndo.noteDelete(UndoManager.savedTokens(removed), { label: removed.length === 1 ? `Deleted ${removed[0].name}` : `Deleted ${removed.length} tokens` });
             if (State.viewMode === "dm") WaitingRoom.noteDeleted(removed);
             State.tokens = State.tokens.filter(t => !idSet.has(t.id));
             this.clear("tokens");
-            UI.showToast(count === 1 ? "Deleted 1 token" : `Deleted ${count} tokens`);
           } else if (layer === "walls") {
             const removed = State.obstacles.filter(o => idSet.has(o.id));
             if (typeof UndoManager !== "undefined") UndoManager.recordDeleted(label, "walls", removed);
@@ -12202,7 +12300,7 @@
           this.activeSceneId = id;
           SelectionManager.clear();
           if (typeof TapPath !== "undefined") TapPath.clear();
-          if (typeof UndoManager !== "undefined") UndoManager.clear();
+          if (typeof UndoManager !== "undefined") UndoManager.clear({ keepSceneAware: true });
           if (typeof AoEManager !== "undefined") AoEManager.clearAll({ silent: true, broadcast: false });
           if (typeof InitiativeTracker !== "undefined") InitiativeTracker.clear({ silent: true, broadcast: false });
           State.drawingObstacle = null;
@@ -13079,6 +13177,15 @@
         handleAction(act, conn) {
           const g = this.grantFor(conn);
           if (!g || State.viewMode !== "dm") return;
+          if (act.kind === "codm-undo") {
+            // Only this Co-DM's own change, and only while it is still on the DM's undo stack
+            if (typeof act.id !== "string" || !/^u_[0-9a-f]{18}$/.test(act.id)) return;
+            const i = UndoManager.indexOf(act.id);
+            if (i === -1 || !UndoManager.stack[i].meta || UndoManager.stack[i].meta.by !== `codm:${g.id}`) return;
+            const label = UndoManager.stack[i].label;
+            if (UndoManager.undoById(act.id, `codm:${g.id}`)) this.logBy(g, `undid ${label}`);
+            return;
+          }
           const live = SceneManager.isViewingLiveScene();
           const liveScene = live ? null : SceneManager.getLiveScene();
           const pool = live ? State.tokens : ((liveScene && liveScene.snapshot && liveScene.snapshot.tokens) || []);
@@ -13105,12 +13212,14 @@
             const delta = act.dir === "damage" ? -amt : amt;
             this.logBy(g, `${act.dir === "damage" ? `${amt} damage to` : `healed ${amt} on`} ${tok.name}`);
             // A CharForge hero: the same path as the DM's own change (queued, sent once)
-            if (CharForge.linkedDelta(tok, delta)) { done(); return; }
+            const undoOpts = { by: `codm:${g.id}`, sceneId: live ? SceneManager.activeSceneId : SceneManager.liveSceneId, conn };
+            if (CharForge.linkedDelta(tok, delta, undoOpts)) { done(); return; }
             const prev = Number(tok.hp) || 0;
             const max = Math.max(0, Number(tok.maxHp) || 0);
             tok.hp = Math.max(0, Math.min(max, prev + delta));
             const diff = tok.hp - prev;
             if (diff !== 0 && typeof TableChat !== "undefined") TableChat.logHpDelta(tok, diff);
+            HpUndo.note(tok, diff, undoOpts);
             done();
           } else if (act.kind === "codm-status") {
             const st = String(act.status || "");
@@ -13134,7 +13243,7 @@
           } else if (act.kind === "codm-delete") {
             if (tok.type !== "monster") return;
             this.logBy(g, `deleted ${tok.name}`);
-            TokenManager.deleteToken(tok.id);
+            TokenManager.deleteToken(tok.id, { by: `codm:${g.id}`, conn });
             if (SelectionManager.isSelected("tokens", tok.id)) SelectionManager.clear("tokens");
             done();
           }
@@ -13262,6 +13371,7 @@
             const was = this.me.coDm || Boolean(this.storedSecret(OnlineRoom.roomCode));
             this.dropSecret();
             this.setMe(this.me.num, false);
+            HpUndo.hide();
             if (was) UI.showToast("You're no longer a Co-DM.");
           }
         },
@@ -14448,6 +14558,10 @@
                 if (this.role === "client" && conn === this.hostConn) CoDm.onClientMessage(msg);
                 return;
               }
+              if (msg && msg.type === "codm-undo-id") {
+                if (this.role === "client" && conn === this.hostConn) HpUndo.onCoDmMessage(msg);
+                return;
+              }
               // Who plays which hero: to this device only, or from a player's page (checked on the DM's page)
               if (msg && /^hero-(link|unlinked|ask|wait|name-refused|ticket-failed)$/.test(msg.type)) {
                 if (this.role === "client" && conn === this.hostConn) RoomPlayers.onClientMessage(msg);
@@ -14873,6 +14987,41 @@
         boundDmSeenAt: 0,
         BOUND_DM_TIMEOUT_MS: 20000,
         _otherDmTabsWarned: new Set(),
+        // Other DM tabs in this browser, by tab id: when each was last heard (dm-alive every 3 s)
+        _otherDms: new Map(),
+        _otherDmHidden: false,
+        OTHER_DM_SILENT_MS: 8000,
+        noteOtherDm(msg) {
+          if (!msg || typeof msg.senderId !== "string" || msg.senderId === this.tabId) return;
+          if (msg.type === "dm-bye") this._otherDms.delete(msg.senderId);
+          else {
+            // A tab not seen before shows the notice again, also where it was hidden
+            if (!this._otherDms.has(msg.senderId) && !this._otherDmTabsWarned.has(msg.senderId)) this._otherDmHidden = false;
+            this._otherDmTabsWarned.add(msg.senderId);
+            this._otherDms.set(msg.senderId, Date.now());
+          }
+          this.updateOtherDmNotice();
+          if (!this._otherDmTimer) this._otherDmTimer = setInterval(() => this.updateOtherDmNotice(), 2000);
+        },
+        otherDmTabs() {
+          const now = Date.now();
+          for (const [id, at] of this._otherDms) if (now - at > this.OTHER_DM_SILENT_MS) this._otherDms.delete(id);
+          return this._otherDms.size;
+        },
+        updateOtherDmNotice() {
+          const el = document.getElementById("dm-tab-notice");
+          const n = this.otherDmTabs();
+          if (!n && this._otherDmTimer) { clearInterval(this._otherDmTimer); this._otherDmTimer = null; }
+          if (!el) return;
+          const show = n > 0 && !this._otherDmHidden && State.viewMode === "dm";
+          if (el.hidden === !show) return;
+          el.hidden = !show;
+          if (typeof HpUndo !== "undefined") HpUndo.place();
+        },
+        hideOtherDmNotice() {
+          this._otherDmHidden = true;
+          this.updateOtherDmNotice();
+        },
         channel: null,
         playerWindows: [],
         isPoppedOutPlayer: false,
@@ -14917,6 +15066,7 @@
               for (const w of this.playerWindows) { try { w.postMessage(m, "*"); } catch (_) {} }
             };
             setInterval(() => postLight("dm-alive"), 3000);
+            setTimeout(() => postLight("dm-alive"), 300);
             window.addEventListener("pagehide", () => postLight("dm-bye"));
           } else {
             // Player TV tells its DM it is still open (and when it closes) so Share shows the real status
@@ -15077,11 +15227,8 @@
           const fromDm = Boolean(msg.fromDm) || (Boolean(sourcePeerConn) && !isDmTab);
           if (isDmTab) {
             if (msg.fromDm) {
-              // Another DM tab in this browser: warn once, never apply its traffic
-              if (!this._otherDmTabsWarned.has(msg.senderId) && msg.type !== "dm-bye") {
-                this._otherDmTabsWarned.add(msg.senderId);
-                UI.showToast("Another Dungeonbinder DM tab is open in this browser. Your Player TV follows only the tab that opened it — close the extra tab to avoid mix-ups.");
-              }
+              // Another DM tab in this browser: a notice while it's open, never apply its traffic
+              this.noteOtherDm(msg);
               return false;
             }
             // Player traffic addressed to a different DM tab
@@ -15920,6 +16067,7 @@
               this.deleted = Array.isArray(rec.deleted) ? rec.deleted.filter(x => typeof x === "string").slice(0, 200) : [];
               this.condSync = rec.condSync === true;
               this.initSync = rec.initSync === true;
+              this.undoSync = rec.undoSync === true;
             }
           } catch (_) {}
           try {
@@ -15939,7 +16087,8 @@
             const okHp = (e) => (e.kind === "damage" || e.kind === "heal") && Number.isInteger(e.amount) && e.amount >= 1 && e.amount <= 999;
             const okCond = (e) => e.kind === "condition" && typeof e.on === "boolean"
               && ((CF_CONDITIONS[e.condition] && e.spell == null) || (e.condition === "concentrating" && e.on === false && cleanSpell(e.spell) !== null));
-            this.queue = Array.isArray(q) ? q.filter(e => e && typeof e.hero === "string" && (okHp(e) || okCond(e))
+            const okUndo = (e) => e.kind === "undo" && /^[A-Za-z0-9_-]{8,64}$/.test(String(e.of || ""));
+            this.queue = Array.isArray(q) ? q.filter(e => e && typeof e.hero === "string" && (okHp(e) || okCond(e) || okUndo(e))
               && /^[A-Za-z0-9_-]{8,64}$/.test(String(e.key || ""))).slice(0, 500) : [];
           } catch (_) { this.queue = []; }
           this.pruneQueue();
@@ -15968,7 +16117,7 @@
         saveStored() {
           try {
             if (!this.key) { localStorage.removeItem(this.STORE_KEY); return; }
-            localStorage.setItem(this.STORE_KEY, JSON.stringify({ key: this.key, table: this.table, room: this.room || null, deleted: this.deleted || [], condSync: this.condSync === true, initSync: this.initSync === true }));
+            localStorage.setItem(this.STORE_KEY, JSON.stringify({ key: this.key, table: this.table, room: this.room || null, deleted: this.deleted || [], condSync: this.condSync === true, initSync: this.initSync === true, undoSync: this.undoSync === true }));
           } catch (_) {}
         },
         saveQueue() {
@@ -16213,8 +16362,13 @@
           this.pruneQueue();
           while (this.running && this.queue.length > 0) {
             const ev = this.queue[0];
+            // Sent at least once: an undo can no longer just drop it (the answer may have been lost)
+            if (ev.kind !== "undo" && !ev.tried) { ev.tried = true; this.saveQueue(); }
             try {
-              if (ev.kind === "condition") {
+              if (ev.kind === "undo") {
+                const r = await this.rpc("cf_table_undo", { p_key: this.key, p_hero: ev.hero, p_of: ev.of, p_event_key: ev.key });
+                this.undoAnswered(ev, r);
+              } else if (ev.kind === "condition") {
                 await this.rpc("cf_table_condition", { p_key: this.key, p_hero: ev.hero, p_condition: ev.condition, p_on: ev.on, p_event_key: ev.key, p_spell: ev.condition === "concentrating" ? ev.spell : null });
               } else {
                 await this.rpc("cf_table_hp", { p_key: this.key, p_hero: ev.hero, p_kind: ev.kind, p_amount: ev.amount, p_event_key: ev.key });
@@ -16222,6 +16376,24 @@
             } catch (e) {
               const code = String(e && e.code || "");
               if (code === "local:offline" || code === "cf:rate" || code === "cf:bad-table") throw e;
+              if (ev.kind === "undo" && (code === "cf:no-event" || code === "cf:too-late" || code === "cf:bad-payload" || code === "cf:bad-key" || code === "cf:not-joined")) {
+                this.queue.shift(); this.saveQueue();
+                // An undo of a change whose answer was lost: no event means it never arrived, so nothing to say
+                if (!(code === "cf:no-event" && ev.unsure)) {
+                  const tok = State.tokens.find(t => t.cfHero === ev.hero);
+                  UI.showToast(`${tok ? tok.name + ": " : ""}${code === "cf:not-joined" ? "the hero has left the table: nothing to undo" : "That change can't be undone any more"}`);
+                }
+                this.refreshHero(ev.hero);
+                continue;
+              }
+              if (ev.kind === "undo" && (code === "http:404" || /could not find the function|PGRST202/i.test(code))) {
+                // An older database without cf_table_undo
+                this.queue.shift(); this.saveQueue();
+                this.undoSync = false; this.saveStored();
+                UI.showToast("Herobinder can't undo changes yet: that undo wasn't sent");
+                this.refreshHero(ev.hero);
+                continue;
+              }
               if (code === "cf:bad-payload" || code === "cf:bad-key" || code === "cf:not-joined") {
                 // This change can never be accepted: drop it and say so
                 this.queue.shift(); this.saveQueue();
@@ -16237,7 +16409,7 @@
             }
             // Accepted (or already accepted earlier under the same key)
             if (this.queue[0] === ev) this.queue.shift(); else this.queue = this.queue.filter(x => x !== ev);
-            this.accepted.push({ ev, at: Date.now() });
+            if (ev.kind !== "undo") this.accepted.push({ ev, at: Date.now() });
             this.saveQueue();
           }
           return null;
@@ -16255,6 +16427,7 @@
           this.room = null;
           this.condSync = false;
           this.initSync = false;
+          this.undoSync = false;
           this.initQueue = []; this.initSent = {}; this.saveInit();
           this.dead = false;
           this._seenOnLive = {};
@@ -16306,11 +16479,49 @@
           return [...this.accepted.map(a => a.ev), ...this.queue]
             .filter(e => e.hero === heroId && e.table === tid && !inWaiting.has(e.key));
         },
-        hpPendingFor(heroId) { return this.pendingFor(heroId).filter(e => e.kind !== "condition"); },
-        // The ⧗ mark counts HP changes only
+        hpPendingFor(heroId) { return this.pendingFor(heroId).filter(e => e.kind === "damage" || e.kind === "heal"); },
+        // The ⧗ mark counts HP changes and undos not yet saved on the sheet
         waitingFor(heroId) {
           const w = ((this.last && this.last.waiting) || []).filter(x => x && x.hero === heroId).length;
-          return w + this.hpPendingFor(heroId).length;
+          const h = this.heroFromRead(heroId);
+          const undoing = h && Array.isArray(h.undoing) ? h.undoing.length : 0;
+          const tid = this.table && this.table.id;
+          const myUndos = this.queue.filter(e => e.kind === "undo" && e.hero === heroId && e.table === tid).length;
+          return w + undoing + myUndos + this.hpPendingFor(heroId).length;
+        },
+        // Undo on the sheet: the database says so in its reads ("undo": true)
+        undoOn() { return this.undoSync === true; },
+        // Undo each event by its key: unsent ones are dropped here, sent ones asked of the sheet (cf_table_undo)
+        undoKeys(heroId, keys, name) {
+          const tid = this.table && this.table.id;
+          let dropped = 0, asked = 0, blocked = 0;
+          for (const k of keys) {
+            const qi = this.queue.findIndex(e => e.key === k);
+            const ev = qi !== -1 ? this.queue[qi] : null;
+            if (ev && !ev.tried) {
+              this.queue.splice(qi, 1); dropped++;
+              // No read yet (the sheet unreachable since a reload): take it back off the token by hand
+              if (!this.heroFromRead(heroId)) {
+                const tok = this.allLinkedTokens().find(t => t.cfHero === heroId);
+                if (tok) { const p = this.project({ hp: tok.hp, temp: tok.tempHp, ward: tok.ward }, tok.maxHp, [{ kind: ev.kind === "damage" ? "heal" : "damage", amount: ev.amount }]); this.applyHero(heroId, { hp: p.hp, tempHp: p.temp, ward: p.ward }); }
+              }
+              continue;
+            }
+            if (!this.undoOn() || !tid) { blocked++; continue; }
+            // Sent (or sent without an answer): never apply it again here, ask the sheet to undo it
+            if (ev) this.queue.splice(this.queue.indexOf(ev), 1);
+            this.accepted = this.accepted.filter(a => a.ev.key !== k);
+            if (this.queue.some(e => e.kind === "undo" && e.of === k)) continue;
+            this.queue.push({ hero: heroId, kind: "undo", of: k, key: this.makeEventKey(), at: Date.now(), table: tid, unsure: Boolean(ev) });
+            asked++;
+          }
+          this.saveQueue();
+          // (without a read, refreshHero would add the last queued change again)
+          if (heroId && this.heroFromRead(heroId)) this.refreshHero(heroId);
+          if (asked) this.kick();
+          if (blocked && !dropped && !asked) return `${name}: Herobinder can't undo changes yet`;
+          if (blocked) return `${name}: part of that change can't be undone yet (Herobinder)`;
+          return `↩ Undid on ${name}'s sheet`;
         },
 
         // Damage uses ward, then temp, then HP; healing never goes past max
@@ -16381,10 +16592,23 @@
             this.applyHero(heroId, { conditions: Object.keys(CF_CONDITIONS).filter(c => on.has(c)), spell, exhaustion: tok.cfExhaustion || 0 });
             return;
           }
-          const p = this.project({ hp: tok.hp, temp: tok.tempHp, ward: tok.ward }, tok.maxHp, ev && ev.hero === heroId && ev.kind !== "condition" ? [ev] : []);
+          const p = this.project({ hp: tok.hp, temp: tok.tempHp, ward: tok.ward }, tok.maxHp, ev && ev.hero === heroId && (ev.kind === "damage" || ev.kind === "heal") ? [ev] : []);
           this.applyHero(heroId, { hp: p.hp, tempHp: p.temp, ward: p.ward });
         },
 
+        // The sheet's answer to an undo: what the hit changed that undoing it doesn't bring back
+        undoAnswered(ev, r) {
+          const touched = r && Array.isArray(r.touched) ? r.touched.filter(x => x === "concentration" || x === "death-saves") : [];
+          if (!touched.length) return;
+          const tok = this.allLinkedTokens().find(t => t.cfHero === ev.hero);
+          const name = tok ? tok.name : "Hero";
+          const parts = [];
+          if (touched.includes("concentration")) parts.push("Concentration isn't restored");
+          if (touched.includes("death-saves")) parts.push("Death saves aren't restored");
+          const msg = `${name}: ${parts.join(". ")}.`;
+          UI.showToast(msg);
+          if (typeof TableChat !== "undefined") TableChat.logEvent(msg, { category: "status", secret: true });
+        },
         onRead(r) {
           if (!r || typeof r !== "object" || r.v !== 1) throw Object.assign(new Error("bad read"), { code: "local:bad-read" });
           this.last = {
@@ -16396,6 +16620,8 @@
             waitingConditions: Array.isArray(r.waiting_conditions) ? r.waiting_conditions.filter(w => w && typeof w === "object").slice(0, 500) : []
           };
           this.lastReadAt = Date.now();
+          // Remember (with the table) whether the database can undo changes on the sheet
+          if ((r.undo === true) !== (this.undoSync === true)) { this.undoSync = r.undo === true; this.saveStored(); }
           // Remember (with the table) whether CharForge sends conditions, for the time before the next read after a reload
           if (this.last.heroes.length > 0) {
             const has = this.last.heroes.some(h => h.now && typeof h.now === "object" && Array.isArray(h.now.conditions));
@@ -16988,7 +17214,7 @@
 
         // A linked token's HP buttons and box only queue the raw change; the sheet works it out.
         // Returns true when it handled the change (also for a refused one).
-        linkedDelta(tok, delta) {
+        linkedDelta(tok, delta, undoOpts = {}) {
           if (!this.isLinked(tok)) return false;
           const d = Math.round(Number(delta));
           if (!Number.isFinite(d) || d === 0) return true;
@@ -16996,6 +17222,7 @@
           if (!ev) { UI.showToast("This Herobinder table isn't ready yet: HP change not sent"); return true; }
           // Logged once, when the DM makes it (changes made on the sheet are not logged)
           if (typeof TableChat !== "undefined") TableChat.logHpDelta(tok, d < 0 ? -ev.amount : ev.amount);
+          HpUndo.note(tok, d < 0 ? -ev.amount : ev.amount, { ...undoOpts, key: ev.key });
           State.hasUnsavedChanges = true;
           return true;
         },
@@ -17127,12 +17354,17 @@
         stack: [],
         maxSize: 30,
 
-        push(label, undoFn) {
+        push(label, undoFn, meta = null) {
           if (State.viewMode !== "dm" || typeof undoFn !== "function") return;
           State.hasUnsavedChanges = true;
-          this.stack.push({ label: label || "Edit", undoFn });
+          this.stack.push({ label: label || "Edit", undoFn, meta });
           if (this.stack.length > this.maxSize) this.stack.shift();
         },
+        // Steps made by HpUndo carry an id (and who made them), so one step can be undone from its message
+        indexOf(id) { return this.stack.findIndex(s => s.meta && s.meta.id === id); },
+        has(id) { return this.indexOf(id) !== -1; },
+        remove(id) { const i = this.indexOf(id); if (i !== -1) this.stack.splice(i, 1); },
+        relabel(id, label) { const i = this.indexOf(id); if (i !== -1) this.stack[i].label = label; },
 
         peekLabel() {
           return this.stack.length > 0 ? this.stack[this.stack.length - 1].label : null;
@@ -17158,6 +17390,17 @@
                 if (lit) { lit.x = b.x; lit.y = b.y; }
               }
             }
+          });
+        },
+
+        // Deleted tokens as they were, pictures kept by hash
+        savedTokens(items) {
+          return (items || []).map(item => {
+            const avHash = item.avatarDataUrl ? AvatarStore.register(item.avatarDataUrl) : (item.avatarHash || null);
+            const c = JSON.parse(JSON.stringify({ ...item, avatarDataUrl: null }));
+            c.avatarHash = avHash;
+            delete c.avatarDataUrl;
+            return c;
           });
         },
 
@@ -17217,8 +17460,9 @@
           });
         },
 
-        clear() {
-          this.stack = [];
+        // A scene switch keeps the HP and delete steps: they know their own scene (HpUndo.find)
+        clear({ keepSceneAware = false } = {}) {
+          this.stack = keepSceneAware ? this.stack.filter(s => s.meta && (s.meta.kind === "hp" || s.meta.kind === "delete")) : [];
         },
 
         canUndo() {
@@ -17227,16 +17471,223 @@
 
         undo() {
           if (State.viewMode !== "dm" || this.stack.length === 0) return false;
-          const entry = this.stack.pop();
-          entry.undoFn();
-          SelectionManager.clear();
-          if (typeof TapPath !== "undefined") TapPath.clear();
+          return this.finish(this.stack.pop());
+        },
+        // One step by its id (the Undo button, or a Co-DM's own change: by must match)
+        undoById(id, by = null) {
+          if (State.viewMode !== "dm") return false;
+          const i = this.indexOf(id);
+          if (i === -1 || (by !== null && this.stack[i].meta.by !== by)) return false;
+          const [entry] = this.stack.splice(i, 1);
+          return this.finish(entry, { remote: by !== null && by !== "dm" });
+        },
+        finish(entry, { remote = false } = {}) {
+          const msg = entry.undoFn();
+          // A Co-DM's undo doesn't touch the DM's own selection or tool; undoing an HP change keeps the token selected
+          if (!remote && !(entry.meta && entry.meta.kind === "hp")) {
+            SelectionManager.clear();
+            if (typeof TapPath !== "undefined") TapPath.clear();
+          }
           FogEngine.markDirty();
           UI.renderInspector();
+          UI.updateTokenQuickBar();
+          if (typeof InitiativeTracker !== "undefined" && InitiativeTracker.isOpen) InitiativeTracker.render();
           Renderer.requestRender();
-          SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
-          UI.showToast(`↩ Undid: ${entry.label}`);
+          SyncManager.broadcastNow({ includeMap: false, includeFog: false });
+          if (!remote) UI.showToast(typeof msg === "string" ? msg : `↩ Undid: ${entry.label}`);
+          if (entry.meta && entry.meta.id) HpUndo.hide(entry.meta.id);
           return true;
+        }
+      };
+
+      /* Undo for health changes and deletes (B13): a short message with an Undo button, also on phones.
+         Each change is one UndoManager step, so the button and Ctrl+Z do the same thing. Presses on one
+         token by the same person within 2 s join into one change. Undo adds back what the change really
+         did (after clamping), so later changes stay. Herobinder heroes are undone by event on the sheet. */
+      const HpUndo = {
+        JOIN_MS: 2000,
+        SHOW_MS: 8000,
+        _open: null,
+        _shown: null,   // { id, timer, remote }
+        newId() {
+          const a = new Uint8Array(9); crypto.getRandomValues(a);
+          return "u_" + Array.from(a, b => b.toString(16).padStart(2, "0")).join("");
+        },
+        // A token by id on its own scene: the active one in State.tokens, any other in its snapshot
+        find(id, sceneId) {
+          if (!sceneId || sceneId === SceneManager.activeSceneId) {
+            const t = State.tokens.find(x => x && x.id === id);
+            if (t) return { tok: t, active: true };
+            if (!sceneId) return null;
+          }
+          const sc = (SceneManager.scenes || []).find(x => x.id === sceneId);
+          if (!sc || sceneId === SceneManager.activeSceneId) return null;
+          const t = sc.snapshot && Array.isArray(sc.snapshot.tokens) ? sc.snapshot.tokens.find(x => x && x.id === id) : null;
+          return t ? { tok: t, active: false, sc } : null;
+        },
+        hpLabel(e) {
+          const it = e.items[0];
+          return it.diff < 0 ? `${it.name}: ${-it.diff} damage` : `${it.name}: healed ${it.diff}`;
+        },
+        // After an HP change: diff is what it really did (after clamping); for a Herobinder hero the raw change and its event key
+        note(tok, diff, { by = "dm", sceneId = SceneManager.activeSceneId, key = null, conn = null } = {}) {
+          if (State.viewMode !== "dm" || !tok || !Number.isFinite(diff) || diff === 0) return null;
+          const now = Date.now();
+          let e = this._open;
+          if (e && (e.kind !== "hp" || e.by !== by || e.sceneId !== sceneId || e.items[0].id !== tok.id || now - e.last > this.JOIN_MS || !UndoManager.has(e.id))) e = null;
+          if (e) {
+            const it = e.items[0];
+            it.diff += diff;
+            if (key) it.keys.push(key);
+            e.last = now;
+            if (it.diff === 0) {
+              // Damage and healing joined to nothing: nothing to undo
+              UndoManager.remove(e.id);
+              this._open = null;
+              this.hide(e.id);
+              if (conn) CoDm.sendTo(conn, { type: "codm-undo-id", id: e.id, label: "", gone: true });
+              return null;
+            }
+            e.label = this.hpLabel(e);
+            UndoManager.relabel(e.id, e.label);
+          } else {
+            e = { id: this.newId(), kind: "hp", by, sceneId, at: now, last: now,
+              items: [{ id: tok.id, name: String(tok.name || "Token").slice(0, 60), hero: tok.cfHero || null, diff, keys: key ? [key] : [] }] };
+            e.label = this.hpLabel(e);
+            UndoManager.push(e.label, () => this.undoHp(e), { id: e.id, by, kind: "hp" });
+            this._open = e;
+          }
+          this.offer(e, conn);
+          return e;
+        },
+        // After a delete: the tokens as they were, and the scene they were on
+        noteDelete(saved, { by = "dm", sceneId = SceneManager.activeSceneId, conn = null, label = null } = {}) {
+          if (State.viewMode !== "dm" || !Array.isArray(saved) || !saved.length) return null;
+          const e = { id: this.newId(), kind: "delete", by, sceneId, at: Date.now(), saved };
+          e.label = label || (saved.length === 1 ? `Deleted ${saved[0].name}` : `Deleted ${saved.length} tokens`);
+          UndoManager.push(e.label, () => this.undoDelete(e), { id: e.id, by, kind: "delete" });
+          if (this._open) this._open = null;
+          this.offer(e, conn);
+          return e;
+        },
+        canUndo(e) {
+          if (e.kind !== "hp") return true;
+          const it = e.items[0];
+          // A Herobinder hero: the button only where the database can undo (an unsent change can still be dropped by Ctrl+Z)
+          return !it.keys.length || CharForge.undoOn();
+        },
+        // The DM's own change: the message here. A Co-DM's: the id goes to that Co-DM's page only
+        offer(e, conn) {
+          const can = this.canUndo(e);
+          if (e.by === "dm") this.show(e.id, e.label, can, false);
+          else if (conn) CoDm.sendTo(conn, { type: "codm-undo-id", id: e.id, label: e.label, can });
+        },
+        undoHp(e) {
+          if (this._open === e) this._open = null;
+          const it = e.items[0];
+          if (it.keys.length) return CharForge.undoKeys(it.hero, it.keys, it.name);
+          const f = this.find(it.id, e.sceneId);
+          if (!f) return `${it.name} is gone: nothing to undo`;
+          const tok = f.tok;
+          const prev = Math.max(0, Number(tok.hp) || 0);
+          const max = Math.max(0, Number(tok.maxHp) || 0);
+          tok.hp = Math.max(0, Math.min(max, prev - it.diff));
+          const real = tok.hp - prev;
+          if (real !== 0 && typeof TableChat !== "undefined") TableChat.logHpDelta(tok, real, { undone: true });
+          State.hasUnsavedChanges = true;
+          return real === 0 ? `${it.name}: nothing left to undo` : `↩ Undid: ${e.label}`;
+        },
+        undoDelete(e) {
+          const sc = (SceneManager.scenes || []).find(x => x.id === e.sceneId);
+          const active = !SceneManager.scenes || !SceneManager.scenes.length || e.sceneId === SceneManager.activeSceneId;
+          if (!active && !sc) return "That scene is gone: nothing to undo";
+          const list = active ? State.tokens : (sc.snapshot && Array.isArray(sc.snapshot.tokens) ? sc.snapshot.tokens : null);
+          if (!list) return "That scene can't take the token back";
+          const have = new Set(list.map(t => t && t.id));
+          let n = 0;
+          for (const s of e.saved) {
+            if (have.has(s.id)) continue;
+            const url = s.avatarHash ? AvatarStore.resolve(s.avatarHash) : null;
+            const t = { ...s, statuses: [...(s.statuses || [])] };
+            if (active) { if (url) TokenManager.getAvatarImage(url); t.avatarDataUrl = url; }
+            list.push(t);
+            n++;
+          }
+          // It is no longer a deleted hero there: Send to players and Herobinder reads may bring it again
+          const scene = sc || (SceneManager.getActiveScene && SceneManager.getActiveScene());
+          const players = e.saved.filter(t => t && t.type === "player");
+          if (scene && players.length) {
+            const keys = new Set(players.map(t => WaitingRoom.partyKey(t)));
+            if (Array.isArray(scene.partyGone)) scene.partyGone = scene.partyGone.filter(k => !keys.has(k));
+            const cf = new Set(players.filter(t => t.cfHero).map(t => `${scene.id}:${t.cfHero}`));
+            if (cf.size && Array.isArray(CharForge.deleted)) { CharForge.deleted = CharForge.deleted.filter(k => !cf.has(k)); CharForge.saveStored(); }
+            const ids = new Set(players.map(t => t.id));
+            RoomPlayers.ensure();
+            if (Array.isArray(RoomPlayers.gone) && RoomPlayers.gone.some(x => ids.has(x))) { RoomPlayers.gone = RoomPlayers.gone.filter(x => !ids.has(x)); RoomPlayers.save(); }
+          }
+          State.hasUnsavedChanges = true;
+          if (!n) return "Already back on the map";
+          return `↩ Undid: ${e.label}`;
+        },
+        // The message: never over the quick bar, the party-spot banner, the phone sheet or the dock
+        show(id, label, can, remote) {
+          const bar = document.getElementById("undo-bar");
+          if (!bar) return;
+          if (this._shown) clearTimeout(this._shown.timer);
+          bar.querySelector(".undo-bar-text").textContent = label;
+          const btn = document.getElementById("btn-undo-bar");
+          btn.hidden = !can;
+          bar.classList.toggle("no-undo", !can);
+          bar.hidden = false;
+          this._shown = { id, remote, timer: setTimeout(() => this.hide(id), this.SHOW_MS) };
+          this.place();
+        },
+        hide(id = null) {
+          if (!this._shown || (id && this._shown.id !== id)) return;
+          clearTimeout(this._shown.timer);
+          this._shown = null;
+          const bar = document.getElementById("undo-bar");
+          if (bar) bar.hidden = true;
+        },
+        place() {
+          const bar = document.getElementById("undo-bar");
+          const vp = document.getElementById("viewport");
+          if (!bar || bar.hidden || !vp) return;
+          const v = vp.getBoundingClientRect();
+          const avoid = ["#token-quick-bar.visible", "#party-spot-banner", "#map-dock", "#dm-tab-notice:not([hidden])"]
+            .map(q => document.querySelector(q)).filter(el => el && el.offsetParent !== null).map(el => el.getBoundingClientRect());
+          // The phone sheet covers the bottom of the map
+          let bottomLimit = v.bottom;
+          const sheet = document.getElementById("rightbar");
+          if (sheet && window.matchMedia("(max-width: 768px)").matches) { const r = sheet.getBoundingClientRect(); if (r.height > 0 && r.top < v.bottom) bottomLimit = Math.min(bottomLimit, r.top); }
+          bar.style.left = "0px"; bar.style.top = "0px";
+          const w = bar.offsetWidth, h = bar.offsetHeight, m = 10;
+          const xs = [m, Math.max(m, (v.width - w) / 2), Math.max(m, v.width - w - m)];
+          const ys = [Math.max(m, bottomLimit - v.top - h - m), Math.max(m, bottomLimit - v.top - h - 64), 56, m];
+          const hits = (x, y) => avoid.some(r => !(v.left + x + w <= r.left || v.left + x >= r.right || v.top + y + h <= r.top || v.top + y >= r.bottom));
+          let pick = null;
+          for (const y of ys) { for (const x of xs) { if (!hits(x, y)) { pick = { x, y }; break; } } if (pick) break; }
+          if (!pick) pick = { x: xs[0], y: ys[0] };
+          bar.style.left = `${Math.round(pick.x)}px`;
+          bar.style.top = `${Math.round(pick.y)}px`;
+        },
+        press() {
+          const sh = this._shown;
+          if (!sh) return;
+          this.hide(sh.id);
+          // The inspector is drawn again: the focus goes back to the same field
+          const a = document.activeElement;
+          const focusId = a && a !== document.body && a.id ? a.id : null;
+          if (sh.remote) SyncManager.sendPlayerAction({ kind: "codm-undo", id: sh.id });
+          else if (!UndoManager.undoById(sh.id)) UI.showToast("That change can't be undone any more");
+          if (focusId && document.activeElement !== a) { const el = document.getElementById(focusId); if (el && el.focus) el.focus({ preventScroll: true }); }
+        },
+        // On a Co-DM's page: the DM's page tells it the id of the change it just made
+        onCoDmMessage(msg) {
+          if (State.viewMode !== "player" || !CoDm.isCoDmClient()) return;
+          if (typeof msg.id !== "string" || !/^u_[0-9a-f]{18}$/.test(msg.id)) return;
+          if (msg.gone) { this.hide(msg.id); return; }
+          this.show(msg.id, String(msg.label || "").slice(0, 80), msg.can !== false, true);
         }
       };
 
@@ -18584,9 +19035,10 @@
           return entry;
         },
 
-        logHpDelta(tok, delta) {
+        logHpDelta(tok, delta, { undone = false } = {}) {
           if (!tok || !Number.isFinite(delta) || delta === 0) return;
-          const prev = this._hpBatches.get(tok.id);
+          const bkey = undone ? `${tok.id}|undo` : tok.id;
+          const prev = this._hpBatches.get(bkey);
           if (prev) clearTimeout(prev.timer);
           const batch = {
             name: tok.name,
@@ -18597,7 +19049,7 @@
             timer: null
           };
           batch.timer = setTimeout(() => {
-            this._hpBatches.delete(tok.id);
+            this._hpBatches.delete(bkey);
             if (batch.delta === 0) return;
             const liveTok = TokenManager.getById(tok.id);
             const curHp = liveTok ? liveTok.hp : batch.hp;
@@ -18606,17 +19058,18 @@
             const isDmg = batch.delta < 0;
             const amt = Math.abs(batch.delta);
             const downTag = isDmg && curHp <= 0 ? " — DOWN!" : "";
-            const msg = isDmg
+            const pre = undone ? "Undone: " : "";
+            const msg = pre + (isDmg
               ? `${batch.name} took ${amt} damage (${curHp}/${curMax} HP)${downTag}`
-              : `${batch.name} healed ${amt} HP (${curHp}/${curMax} HP)`;
+              : `${batch.name} healed ${amt} HP (${curHp}/${curMax} HP)`);
             // Players never see exact monster HP (same rule as sanitizePayloadForPlayers): show a health state instead
             const isMonster = (liveTok ? liveTok.type : tok.type) === "monster";
             let playerText = null;
             if (isMonster) {
               const state = curHp <= 0 ? "Down" : (curHp / Math.max(1, curMax) <= 0.5 ? "Bloodied" : "Healthy");
-              playerText = isDmg
+              playerText = pre + (isDmg
                 ? (curHp <= 0 ? `${batch.name} took ${amt} damage — DOWN!` : `${batch.name} took ${amt} damage (${state})`)
-                : `${batch.name} healed ${amt} HP (${state})`;
+                : `${batch.name} healed ${amt} HP (${state})`);
             }
             this.logEvent(msg, {
               category: isDmg ? "hp-dmg" : "hp-heal",
@@ -18624,7 +19077,7 @@
               playerText
             });
           }, 850);
-          this._hpBatches.set(tok.id, batch);
+          this._hpBatches.set(bkey, batch);
         },
 
         sendChatMessage(text, { emote = false, secret = false } = {}) {
@@ -23213,6 +23666,20 @@
       function bindCanvasEvents() {
         viewportEl.addEventListener("contextmenu", (e) => e.preventDefault());
 
+        // The undo message and the two-tab notice sit on the map but never act on it
+        ["undo-bar", "dm-tab-notice"].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          ["pointerdown", "pointerup", "pointermove", "mousedown", "mouseup", "click", "dblclick", "wheel", "touchstart"].forEach(ev => el.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev !== "wheel" && ev !== "touchstart" ? undefined : true }));
+        });
+        const undoBtn = document.getElementById("btn-undo-bar");
+        if (undoBtn) {
+          // Pressing Undo keeps the focus where it was (an HP box, the map)
+          undoBtn.addEventListener("pointerdown", (e) => e.preventDefault());
+          undoBtn.addEventListener("mousedown", (e) => e.preventDefault());
+          undoBtn.addEventListener("click", () => HpUndo.press());
+        }
+        document.getElementById("btn-dm-tab-notice-hide")?.addEventListener("click", () => SyncManager.hideOtherDmNotice());
         // Send to players is waiting for the party's starting spot: the next press on the map picks it
         const partyBanner = document.getElementById("party-spot-banner");
         if (partyBanner) {
@@ -25437,7 +25904,8 @@
             }
           } else if (State.viewMode === "dm" && (e.key === "Delete" || e.key === "Backspace") && ["tokens", "walls", "fog"].includes(State.activeLayer) && SelectionManager.count(State.activeLayer) > 0) {
             e.preventDefault();
-            SelectionManager.deleteSelected(State.activeLayer);
+            if (State.activeLayer === "tokens") TokenManager.requestDelete(SelectionManager.getIds("tokens"));
+            else SelectionManager.deleteSelected(State.activeLayer);
           } else if (State.viewMode === "dm" && State.activeTool === "select" && ["tokens", "walls", "fog"].includes(State.activeLayer) && SelectionManager.count(State.activeLayer) > 0 && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
             e.preventDefault();
             const s = State.grid.cellSize || 70;
@@ -28041,12 +28509,15 @@
 
               const updateHp = (hp, maxHp = sel.maxHp) => {
                 const prevHp = sel.hp;
+                const prevMax = sel.maxHp;
                 sel.maxHp = Math.max(1, Number(maxHp) || 1);
                 sel.hp = Math.max(0, Math.min(sel.maxHp, Number(hp) || 0));
                 const diff = sel.hp - prevHp;
                 if (diff !== 0 && typeof TableChat !== "undefined") {
                   TableChat.logHpDelta(sel, diff);
                 }
+                // A max HP edit isn't an HP change: no undo message for it
+                if (sel.maxHp === prevMax) HpUndo.note(sel, diff);
                 this.renderInspector();
                 Renderer.requestRender();
                 SyncManager.scheduleBroadcast({ includeMap: false, includeFog: false });
@@ -28198,7 +28669,7 @@
               const btnCopy = document.getElementById("btn-tok-copy");
               if (btnCopy) btnCopy.addEventListener("click", () => TokenManager.copySelected());
               document.getElementById("btn-tok-dup").addEventListener("click", () => TokenManager.duplicateSelected());
-              document.getElementById("btn-tok-del").addEventListener("click", () => TokenManager.deleteToken(sel.id));
+              document.getElementById("btn-tok-del").addEventListener("click", () => TokenManager.requestDelete([sel.id]));
               document.getElementById("btn-tok-add-to-set")?.addEventListener("click", () => {
                 MonsterSetManager.addTokensToSet([sel]);
               });
@@ -30135,6 +30606,7 @@
               if (diff !== 0 && typeof TableChat !== "undefined") {
                 TableChat.logHpDelta(tok, diff);
               }
+              HpUndo.note(tok, diff);
               State.hasUnsavedChanges = true;
               if (State.activeLayer === "tokens") this.renderInspector();
               if (typeof InitiativeTracker !== "undefined" && InitiativeTracker.isOpen) InitiativeTracker.render();
@@ -30164,7 +30636,7 @@
           });
           document.getElementById("qbar-delete")?.addEventListener("click", () => {
             const tok = TokenManager.getSelected();
-            if (tok) TokenManager.deleteToken(tok.id);
+            if (tok) TokenManager.requestDelete([tok.id]);
           });
           document.getElementById("qbar-codm-dmg")?.addEventListener("click", () => CoDm.sendHp("damage"));
           document.getElementById("qbar-codm-heal")?.addEventListener("click", () => CoDm.sendHp("heal"));
